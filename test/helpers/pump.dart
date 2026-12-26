@@ -8,6 +8,7 @@ import 'package:borrd/theme/styles.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 export 'overflow.dart';
@@ -67,6 +68,7 @@ Future<void> pumpAt(
   Brightness brightness = Brightness.light,
   Store? store,
   Clock? clock,
+  List<Override> overrides = const [],
 }) async {
   await loadFonts(tester);
   tester.view.devicePixelRatio = 1;
@@ -84,6 +86,7 @@ Future<void> pumpAt(
       overrides: [
         storeProvider.overrideWithValue(used),
         clockProvider.overrideWithValue(time),
+        ...overrides,
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
