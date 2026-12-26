@@ -176,6 +176,31 @@ void main() {
       expect(store.get('task', '9'), isNull);
     });
 
+    test('refuses to write what other devices would refuse', () {
+      final store = memory('a');
+      final limit = DateTime.utc(10000).millisecondsSinceEpoch - 1;
+      store.applyRemote([
+        Commit.create(
+          parents: const [],
+          device: 'b',
+          hlc: Hlc(limit, Hlc.maxCounter, 'b'),
+          message: 'Forged',
+          ops: [const Op(type: 'task', id: '1', field: 'a', value: 1)],
+        ),
+      ]);
+      final before = dump(store);
+      expect(
+        () => store.commit('Edit', [
+          set('1', {'a': 2}),
+        ]),
+        throwsFormatException,
+      );
+      expect(dump(store), before);
+      expect(store.history(), hasLength(1));
+      store.rebuild();
+      expect(dump(store), before);
+    });
+
     test('later edits to the given or returned values do not leak in', () {
       final store = memory();
       final tags = ['a'];
@@ -341,6 +366,27 @@ void main() {
         expect([for (final file in files) file.readAsBytesSync()], before);
       }
     });
+
+    // An open file cannot be replaced or deleted on Windows.
+    test(
+      'lets go of a file it refuses',
+      () {
+        final path = tempPath();
+        final db = sqlite3.open(path);
+        db.execute('CREATE TABLE notes(x)');
+        db.close();
+        expect(() => Store.open(path, clock: clock), throwsFormatException);
+        final open = [
+          for (final handle in Directory('/proc/self/fd').listSync())
+            if (handle is Link || handle is File)
+              if (_targetOf(handle.path).startsWith(path)) handle.path,
+        ];
+        expect(open, isEmpty);
+      },
+      skip: Directory('/proc/self/fd').existsSync()
+          ? false
+          : 'Counts open files in /proc',
+    );
 
     test('does not switch a foreign database to WAL', () {
       final path = tempPath();
@@ -692,4 +738,13 @@ void main() {
     ]);
     expect(dump(b), dump(a));
   });
+}
+
+/// Where a link in /proc leads, or nothing if it is gone already.
+String _targetOf(String link) {
+  try {
+    return Link(link).targetSync();
+  } on FileSystemException {
+    return '';
+  }
 }

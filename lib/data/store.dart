@@ -103,6 +103,9 @@ class Store {
   /// Naming a field that has a [FieldConflict] settles the conflict, so name
   /// only the fields the user edited, and give [Change.seen] to replace only
   /// the texts the user has seen.
+  ///
+  /// Throws [FormatException], and writes nothing, when other devices would
+  /// refuse the commit because the clock has passed the year 9999.
   Commit? commit(String message, List<Change> changes) {
     final drafts = <(String, String), _Draft>{};
     for (final change in changes) {
@@ -355,7 +358,7 @@ class Store {
       hlc: _clock.next(),
       message: message,
       ops: ops,
-    );
+    )..validate();
     _insert(commit);
     _derive([commit]);
     return commit;

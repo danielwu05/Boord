@@ -14,12 +14,12 @@ class StoreDatabase {
   factory StoreDatabase.memory() => _setUp(sqlite3.openInMemory());
 
   static StoreDatabase _setUp(Database db) {
+    final store = StoreDatabase._(db);
     try {
       db.execute('PRAGMA busy_timeout = 5000');
       // Closing the last connection to a file normally moves its WAL into it.
       // That must not happen to a file that turns out not to be ours.
       db.config.setIntConfig(_noCheckpointOnClose, 1);
-      final store = StoreDatabase._(db);
       _retryWhileBusy(() {
         store._isEmpty();
         db.execute('PRAGMA journal_mode = WAL');
@@ -36,7 +36,8 @@ class StoreDatabase {
       db.config.setIntConfig(_noCheckpointOnClose, 0);
       return store;
     } catch (_) {
-      db.close();
+      // Also ends the prepared statements, which would keep the file open.
+      store.close();
       rethrow;
     }
   }
