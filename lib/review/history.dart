@@ -19,6 +19,7 @@ class ReviewHistory {
 
   double? _targetRecall;
   DateTime? _now;
+  late DateTime _limit;
   String? _zone;
 
   /// Goes up whenever every computed state becomes out of date.
@@ -64,7 +65,7 @@ class ReviewHistory {
   /// The latest review of an item that counts at [now].
   Review? lastReview(ItemKind kind, String itemId, DateTime now) {
     final item = _items[kind]![itemId];
-    final known = item?.knownAt(now) ?? 0;
+    final known = item?.knownUntil(_limitFor(now)) ?? 0;
     return known == 0 ? null : item!.sorted[known - 1];
   }
 
@@ -77,8 +78,11 @@ class ReviewHistory {
   ) {
     final item = _items[kind]![itemId];
     if (item == null) return null;
-    _checkGeneration(engine, now);
-    final known = item.knownAt(now);
+    if (engine.targetRecall != _targetRecall) {
+      _targetRecall = engine.targetRecall;
+      _generation++;
+    }
+    final known = item.knownUntil(_limitFor(now));
     if (item.generation != _generation || item.known != known) {
       item
         ..state = engine.stateOf(kind, item.sorted, now)
@@ -95,10 +99,11 @@ class ReviewHistory {
     DateTime to,
     DateTime now,
   ) sync* {
+    final limit = _limitFor(now);
     for (final MapEntry(key: kind, value: items) in _items.entries) {
       for (final MapEntry(key: itemId, value: item) in items.entries) {
         final reviews = item.sorted;
-        var i = item.knownAt(now) - 1;
+        var i = item.knownUntil(limit) - 1;
         while (i >= 0 && !reviews[i].at.isBefore(to)) {
           i--;
         }
@@ -112,12 +117,11 @@ class ReviewHistory {
     }
   }
 
-  void _checkGeneration(ReviewEngine engine, DateTime now) {
-    if (engine.targetRecall != _targetRecall) {
-      _targetRecall = engine.targetRecall;
-      _generation++;
-    }
-    if (identical(now, _now)) return;
+  /// The time after which reviews do not count yet at [now]. Remembered,
+  /// because a queue asks for the same [now] once per item and arithmetic on
+  /// local times is slow.
+  DateTime _limitFor(DateTime now) {
+    if (identical(now, _now)) return _limit;
     _now = now;
     // Due dates follow the local calendar.
     final local = now.toLocal();
@@ -126,6 +130,7 @@ class ReviewHistory {
       _zone = zone;
       _generation++;
     }
+    return _limit = now.toUtc().add(clockTolerance);
   }
 }
 
@@ -158,9 +163,8 @@ class _Item {
     known = -1;
   }
 
-  /// How many reviews, from the oldest, are not in the future at [now].
-  int knownAt(DateTime now) {
-    final limit = now.add(clockTolerance);
+  /// How many reviews, from the oldest, are not after [limit].
+  int knownUntil(DateTime limit) {
     final all = sorted;
     var count = all.length;
     while (count > 0 && all[count - 1].at.isAfter(limit)) {
