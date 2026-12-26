@@ -1,9 +1,13 @@
 import 'dart:convert';
 
-import 'package:borrd/theme/borrd_theme.dart';
+import 'package:borrd/core/clock.dart';
+import 'package:borrd/data/providers.dart';
+import 'package:borrd/data/store.dart';
+import 'package:borrd/shell/app_frame.dart';
 import 'package:borrd/theme/styles.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 export 'overflow.dart';
@@ -32,8 +36,28 @@ Future<void> loadFonts(WidgetTester tester) async {
   _fontsLoaded = true;
 }
 
+/// The time in tests that do not set another: a Saturday morning.
+final testTime = DateTime(2026, 12, 26, 10);
+
+Store? _store;
+Clock? _clock;
+
+/// Makes every later [pumpAt] and `expectNoOverflowEverywhere` of this test use
+/// [store] and [clock], unless they are given others.
+void useStore(Store store, {Clock? clock}) {
+  _store = store;
+  _clock = clock;
+  addTearDown(() => _store = _clock = null);
+}
+
 /// Shows [widget] as the whole page of a window of [size]. Each call starts
 /// from fresh state.
+///
+/// It reads and writes [store], which is by default an empty one in memory that
+/// lasts for this call only, and takes the time from [clock], by default a
+/// [FakeClock] at [testTime]. Close a store of your own with `addTearDown`.
+///
+/// The style comes from the arguments and not from the stored settings.
 Future<void> pumpAt(
   WidgetTester tester,
   Widget widget, {
@@ -41,31 +65,34 @@ Future<void> pumpAt(
   double textScale = 1,
   StyleId style = StyleId.classic,
   Brightness brightness = Brightness.light,
+  Store? store,
+  Clock? clock,
 }) async {
   await loadFonts(tester);
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
+  final time = clock ?? _clock ?? FakeClock(testTime);
+  var used = store ?? _store;
+  if (used == null) {
+    final own = used = Store.memory(clock: time);
+    addTearDown(own.close);
+  }
   await tester.pumpWidget(
-    MaterialApp(
+    ProviderScope(
       key: UniqueKey(),
-      debugShowCheckedModeBanner: false,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(textScale)),
-        child: BorrdTheme(
+      overrides: [
+        storeProvider.overrideWithValue(used),
+        clockProvider.overrideWithValue(time),
+      ],
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        builder: (context, child) => AppFrame(
           tokens: resolveStyle(id: style, brightness: brightness),
-          child: Builder(
-            builder: (context) => ColoredBox(
-              color: BorrdTheme.of(context).background,
-              child: DefaultTextStyle(style: body(context), child: child!),
-            ),
-          ),
+          textSize: textScale,
+          child: child!,
         ),
-      ),
-      home: Builder(
-        builder: (context) =>
-            DefaultTextStyle(style: body(context), child: widget),
+        home: widget,
       ),
     ),
   );
