@@ -98,7 +98,8 @@ final badgeProvider = Provider.family<int, String>((ref, pageId) {
   return 0;
 });
 
-/// The blocks that exist on a page now, in their default order.
+/// Every block of a page, also the private ones, in their default order. To show
+/// them use `pageBlocksProvider`.
 final blocksProvider = Provider.family<List<BlockDef>, String>((ref, pageId) {
   final blocks = [...?ref.watch(pageProvider(pageId))?.blocks];
   if (pageId == todayPage) {
@@ -116,8 +117,7 @@ final blocksProvider = Provider.family<List<BlockDef>, String>((ref, pageId) {
       return order != 0 ? order : before[a]! - before[b]!;
     });
   }
-  final hidden = ref.watch(privateHiddenProvider);
-  return List.unmodifiable(blocks.where((b) => !hidden || !b.private));
+  return List.unmodifiable(blocks);
 });
 
 /// What the modules find for a trimmed query.

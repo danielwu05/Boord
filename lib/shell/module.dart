@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-export 'text_match.dart' show matches;
+export 'text_match.dart' show textMatches;
 
 /// The groups of the sidebar and the More sheet, in order.
 enum NavGroup {
@@ -173,7 +173,7 @@ abstract class FeatureModule {
   /// Blocks for the Today page.
   List<BlockDef> get todayBlocks => const [];
 
-  /// What [query] finds, best first; use `matches` to compare. The query is
+  /// What [query] finds, best first; use `textMatches` to compare. The query is
   /// trimmed. When it is empty only [SearchHit.actions] are shown.
   ///
   /// Use `ref.watch`, so that results stay current.

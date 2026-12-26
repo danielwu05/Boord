@@ -25,5 +25,5 @@ String _fold(String text) {
 
 /// Whether [text] contains [query], ignoring case and accents. An empty query
 /// matches everything.
-bool matches(String text, String query) =>
+bool textMatches(String text, String query) =>
     query.isEmpty || findMatch(text, query) != null;
