@@ -57,35 +57,64 @@ final _dayWord = RegExp(
   unicode: true,
 );
 
+// Nothing word-like, no colon and no decimal point right before a number.
+const _numberStart = '(?<!$_word|:|\\d[.,])';
+
+const _meridiem = r'(?:am|pm|a\.m\.|p\.m\.)';
+
+/// `3 pm`, `3:30pm` (groups 1 to 3) or `15:00`, `15h30` (groups 4 and 5).
+/// `1h30` to `4h30` are left to [_duration].
 final _time = RegExp(
-  '(?<!$_word|:|\\d[.,])'
-  r'([01]?\d|2[0-3])[:h]([0-5]\d)h?'
+  '$_numberStart'
+  '(?:(1[0-2]|0?[1-9])(?:[:h]([0-5]\\d))? ?($_meridiem)'
+  '|(?![1-4]h)([01]?\\d|2[0-3])[:h]([0-5]\\d)h?)'
   '(?!$_word|:\\d)',
   caseSensitive: false,
   unicode: true,
 );
 
+/// What may stand between the two ends of a range of times.
+final _rangeJoin = RegExp(r'^(?:\s*[-–]\s*|\s+to\s+)$', caseSensitive: false);
+
+/// A first end written as a bare hour, as in `3-4 pm`.
+final _bareHour = RegExp(
+  '$_numberStart(1[0-2]|0?[1-9])(?:\\s?[-–]\\s?|\\s+to\\s+)\$',
+  caseSensitive: false,
+  unicode: true,
+);
+
+const _hourUnit = '(?:hours?|h)';
 const _minuteUnit = 'min(?:s|utes?)?';
 
+/// Group 1 is the lower end of `5-10 min`; 2 to 4 are hours with minutes; 5 is
+/// minutes alone; 6 and 7 are `1h30`.
 final _duration = RegExp(
-  '(?<!$_word|:|\\d[.,])'
-  '(?:(\\d{1,4}) ?(?:hours?|h)(?: ?(\\d{1,2}) ?$_minuteUnit)?'
-  '|(\\d{1,4}) ?$_minuteUnit)'
+  '$_numberStart'
+  '(?:(\\d{1,4})[-–])?'
+  '(?:(\\d{1,4}) ?$_hourUnit'
+  '(?:(?: ?and)? ?(\\d{1,2}) ?$_minuteUnit'
+  '| ([0-5]\\d)(?!$_word|:|[.,]\\d| ?$_meridiem))?'
+  '|(\\d{1,4}) ?$_minuteUnit'
+  '|([1-4])h([0-5]\\d)(?! ?$_meridiem(?!$_word)))'
   '(?!$_word)',
   caseSensitive: false,
   unicode: true,
 );
+
+final _token = RegExp(r'\S+');
+final _extension = RegExp(r'\.[a-zA-Z0-9]');
 
 /// Words that belong to a following day, time or duration.
 const _leads = {'at', 'on', 'by', 'for', 'next'};
 
 final _asciiLetter = RegExp('[a-zA-Z]');
 final _wordChar = RegExp(_word, unicode: true);
-final _emptyBrackets = RegExp(r'\(\s*\)|\[\s*\]');
+const _brackets = {'(': ')', '[': ']'};
 
 /// Reads [text] as typed into quick capture with the [chosen] type selected.
 ///
-/// `a :: b` always makes a card. A day, time or duration changes the type only
+/// `a :: b`, spaced on at least one side, always makes a card. Days, times and
+/// durations inside links and paths are ignored. A day, time or duration changes the type only
 /// when a note was chosen; a task stays a task and takes them as its due date
 /// and length.
 CaptureGuess parseCapture(
@@ -95,7 +124,7 @@ CaptureGuess parseCapture(
 }) {
   final input = text.trim();
 
-  final split = input.indexOf('::');
+  final split = input.indexOf(_cardMark);
   if (split >= 0) {
     final front = input.substring(0, split).trim();
     final back = input.substring(split + 2).trim();
@@ -110,10 +139,15 @@ CaptureGuess parseCapture(
     }
   }
 
-  final dayMatch = _dayWord.firstMatch(input);
-  final timeMatch = _time.firstMatch(input);
-  final duration = _firstDuration(input);
-  final hasWhen = dayMatch != null || timeMatch != null;
+  // Same length as [input], so positions found here apply to both.
+  final readable = input.replaceAllMapped(
+    _token,
+    (m) => _isLink(m[0]!) ? '_' * m[0]!.length : m[0]!,
+  );
+  final dayMatch = _dayWord.firstMatch(readable);
+  final time = _firstTime(readable);
+  final duration = _firstDuration(readable);
+  final hasWhen = dayMatch != null || time != null;
 
   var type = chosen;
   if (chosen == CaptureType.note) {
@@ -126,11 +160,15 @@ CaptureGuess parseCapture(
 
   final usesWhen =
       hasWhen && (type == CaptureType.event || type == CaptureType.task);
-  final usesMinutes =
-      duration != null &&
-      (type == CaptureType.event ||
-          type == CaptureType.task ||
-          type == CaptureType.session);
+  final takesMinutes =
+      type == CaptureType.event ||
+      type == CaptureType.task ||
+      type == CaptureType.session;
+  // A range of times says the length itself, even for a study session.
+  final rangeMinutes = takesMinutes ? time?.minutes : null;
+  final usesTime = time != null && (usesWhen || rangeMinutes != null);
+  final usesDuration = duration != null && takesMinutes && rangeMinutes == null;
+  final minutes = rangeMinutes ?? (usesDuration ? duration.minutes : null);
 
   final dayWord = dayMatch?[0]!.toLowerCase();
   Day? due;
@@ -139,8 +177,8 @@ CaptureGuess parseCapture(
   if (usesWhen) {
     final local = now.toLocal();
     final today = Day.of(local);
-    final hour = timeMatch == null ? null : int.parse(timeMatch[1]!);
-    final minute = timeMatch == null ? null : int.parse(timeMatch[2]!);
+    final hour = time?.hour;
+    final minute = time?.minute;
     if (dayWord != null) {
       due = _dayFor(dayWord, today);
     } else {
@@ -167,35 +205,115 @@ CaptureGuess parseCapture(
         '${spokenDay == null ? '' : ' $spokenDay'}'
         '${clock == null ? '' : ' at $clock'}'
         '. It goes to the calendar.';
-  } else if (usesMinutes && type == CaptureType.session) {
-    hint = 'A ${duration.label} study session for the study log.';
+  } else if (minutes != null && type == CaptureType.session) {
+    final label = usesDuration ? duration.label : '$minutes-minute';
+    hint = 'A $label study session for the study log.';
   }
 
   return CaptureGuess(
     type: type,
     title: _without(input, [
-      if (usesWhen && dayMatch != null) dayMatch,
-      if (usesWhen && timeMatch != null) timeMatch,
-      if (usesMinutes) duration.match,
+      if (usesWhen && dayMatch != null)
+        (start: dayMatch.start, end: dayMatch.end),
+      if (usesTime) time.span,
+      if (usesDuration) duration.span,
     ]),
     start: start,
     due: due,
-    minutes: usesMinutes ? duration.minutes : null,
+    minutes: minutes,
     hint: hint,
   );
 }
 
-({Match match, int minutes, String label})? _firstDuration(String input) {
+/// `::` with a space on at least one side, so that `std::vector` is not a card.
+final _cardMark = RegExp(r'(?<=\s)::|::(?=\s)');
+
+bool _isLink(String token) {
+  if (token.contains('://') || token.startsWith('www.')) return true;
+  if (token.contains(r'\')) return true;
+  final slash = token.indexOf('/');
+  if (slash < 0) return false;
+  return slash != token.lastIndexOf('/') ||
+      token.startsWith('/') ||
+      token.startsWith('~') ||
+      token.startsWith('.') ||
+      _extension.hasMatch(token);
+}
+
+typedef _Span = ({int start, int end});
+
+/// The first time in [input]; [minutes] is set when it starts a range.
+({int hour, int minute, int? minutes, _Span span})? _firstTime(String input) {
+  final found = _time.allMatches(input).iterator;
+  if (!found.moveNext()) return null;
+  final first = found.current;
+  var (hour, minute) = _clockOf(first);
+  var start = first.start;
+  var end = first.end;
+  int? endsAt;
+
+  final before = start < 12 ? 0 : start - 12;
+  final bare = first[3] == null
+      ? null
+      : _bareHour.firstMatch(input.substring(before, start));
+  if (bare != null) {
+    // `3-4 pm`: the match is the end, and the start shares its am or pm
+    // unless only the other one puts it first, as in `11-1 pm`.
+    endsAt = hour * 60 + minute;
+    hour = int.parse(bare[1]!) % 12 + (hour >= 12 ? 12 : 0);
+    if (hour * 60 >= endsAt) hour = (hour + 12) % 24;
+    minute = 0;
+    start = before + bare.start;
+  } else if (found.moveNext() &&
+      _rangeJoin.hasMatch(input.substring(end, found.current.start))) {
+    final (toHour, toMinute) = _clockOf(found.current);
+    endsAt = toHour * 60 + toMinute;
+    end = found.current.end;
+  }
+
+  int? minutes;
+  if (endsAt != null) {
+    start = _leadStart(input, start, const {'from'});
+    final length = endsAt - (hour * 60 + minute);
+    if (length > 0) minutes = length;
+  }
+  return (
+    hour: hour,
+    minute: minute,
+    minutes: minutes,
+    span: (start: start, end: end),
+  );
+}
+
+(int, int) _clockOf(Match match) {
+  final meridiem = match[3]?.toLowerCase();
+  if (meridiem == null) return (int.parse(match[4]!), int.parse(match[5]!));
+  final hour = int.parse(match[1]!) % 12 + (meridiem[0] == 'p' ? 12 : 0);
+  return (hour, int.parse(match[2] ?? '0'));
+}
+
+({_Span span, int minutes, String label})? _firstDuration(String input) {
   for (final match in _duration.allMatches(input)) {
-    final hours = int.parse(match[1] ?? '0');
-    final extra = int.parse(match[2] ?? match[3] ?? '0');
-    final minutes = hours * 60 + extra;
+    final written = match[2] ?? match[6];
+    final hours = int.parse(written ?? '0');
+    final extra = match[3] ?? match[4] ?? match[5] ?? match[7];
+    final minutes = hours * 60 + int.parse(extra ?? '0');
     // Nothing, or more than a day, is not a study session.
     if (minutes == 0 || minutes > 24 * 60) continue;
-    final label = match[1] != null && match[2] == null
+    final label = written != null && extra == null
         ? '$hours-hour'
         : '$minutes-minute';
-    return (match: match, minutes: minutes, label: label);
+
+    // `10-5 min` is no range, so the first number stays in the title.
+    var start = match.start;
+    final lower = match[1];
+    final upper = int.parse(written ?? match[5] ?? '0');
+    if (lower != null && int.parse(lower) >= upper) start += lower.length + 1;
+    return (
+      span: (start: start, end: match.end),
+      minutes: minutes,
+      label: label,
+    );
   }
   return null;
 }
@@ -210,15 +328,33 @@ Day _dayFor(String word, Day today) {
 
 String _twoDigits(int n) => n.toString().padLeft(2, '0');
 
-/// [input] without the [matches] and the words leading into them, or [input]
+/// [input] without the [spans] and the words leading into them, or [input]
 /// itself when nothing would be left.
-String _without(String input, List<Match> matches) {
-  if (matches.isEmpty) return input;
-  matches.sort((a, b) => b.start - a.start);
+String _without(String input, List<_Span> spans) {
+  if (spans.isEmpty) return input;
+  spans.sort((a, b) => b.start - a.start);
   var title = input;
-  for (final match in matches) {
-    final left = title.substring(0, _leadStart(title, match.start)).trimRight();
-    final right = title.substring(match.end).trimLeft();
+  for (final span in spans) {
+    final lead = _leadStart(title, span.start, _leads);
+    var left = title.substring(0, lead).trimRight();
+    var right = title.substring(span.end).trimLeft();
+
+    // Brackets go only when this removal is what emptied them.
+    var l = left.length;
+    var r = 0;
+    while (l > 0 && r < right.length && _brackets[left[l - 1]] == right[r]) {
+      l--;
+      r++;
+      while (l > 0 && left[l - 1].trim().isEmpty) {
+        l--;
+      }
+      while (r < right.length && right[r].trim().isEmpty) {
+        r++;
+      }
+    }
+    left = left.substring(0, l);
+    right = right.substring(r);
+
     if (left.isEmpty) {
       title = _stripStart(right, ',;:-–—.!?');
     } else if (right.isEmpty) {
@@ -229,13 +365,13 @@ String _without(String input, List<Match> matches) {
       title = '$left $right';
     }
   }
-  title = title.replaceAll(_emptyBrackets, '').trim();
+  title = title.trim();
   return title.isEmpty ? input : title;
 }
 
-/// Where the run of lead words ending just before [start] begins. Walked by
-/// hand so that very long text stays linear.
-int _leadStart(String text, int start) {
+/// Where the run of [words] ending just before [start] begins. Walked by hand
+/// so that very long text stays linear.
+int _leadStart(String text, int start, Set<String> words) {
   var from = start;
   while (true) {
     var end = from;
@@ -247,7 +383,7 @@ int _leadStart(String text, int start) {
     while (begin > 0 && _asciiLetter.hasMatch(text[begin - 1])) {
       begin--;
     }
-    if (!_leads.contains(text.substring(begin, end).toLowerCase())) return from;
+    if (!words.contains(text.substring(begin, end).toLowerCase())) return from;
     if (begin > 0 && _wordChar.hasMatch(text[begin - 1])) return from;
     from = begin;
   }
