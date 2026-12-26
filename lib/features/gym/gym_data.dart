@@ -6,6 +6,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/repo.dart';
 import '../../data/settings.dart';
+import '../../shell/format.dart';
 
 const weekdayNames = [
   'Monday',
@@ -98,14 +99,8 @@ List<(Exercise, Exercise?)> pairUp(List<Exercise> now, List<Exercise> before) {
 }
 
 /// `Sat 26 Dec 2026`, in the order the user chose.
-String dateText(Day day, DateOrder order) {
-  final date = DateTime(day.year, day.month, day.date);
-  return switch (order) {
-    DateOrder.dmy => DateFormat('EEE d MMM y', 'en_US').format(date),
-    DateOrder.mdy => DateFormat('EEE, MMM d, y', 'en_US').format(date),
-    DateOrder.ymd => '${DateFormat('EEE', 'en_US').format(date)} ${day.key}',
-  };
-}
+String dateText(Day day, DateOrder order) =>
+    '${formatShortDay(day, order)} ${day.year}';
 
 /// Exchanges the workouts of two weekdays in one commit.
 void swapDays(Repos repos, GymDay a, GymDay b) {

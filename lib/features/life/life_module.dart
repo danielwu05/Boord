@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../shell/module.dart';
-import '../../shell/unbuilt.dart';
+import 'life_page.dart';
 
 class LifeModule extends FeatureModule {
   const LifeModule();
@@ -13,10 +13,9 @@ class LifeModule extends FeatureModule {
       title: 'Weeks of life',
       icon: Icons.grid_on_outlined,
       group: NavGroup.life,
-      builder: _build,
+      builder: _page,
     ),
   ];
 
-  static Widget _build(BuildContext context) =>
-      const UnbuiltPage('Weeks of life');
+  static Widget _page(BuildContext context) => const LifePage();
 }
