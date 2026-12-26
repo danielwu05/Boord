@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:borrd/platform/secure_store.dart';
@@ -13,15 +14,27 @@ class _Native {
   PlatformException? error;
   bool dropsWrites = false;
 
+  /// Reads fail once something was written.
+  bool unreadableAfterWrite = false;
+  bool _written = false;
+
+  /// Methods that never answer.
+  final hangs = <String>{};
+
   Future<Object?> handle(MethodCall call) async {
     final args = call.arguments as Map<Object?, Object?>;
     options.add(args['options']! as Map<Object?, Object?>);
+    if (hangs.contains(call.method)) await Completer<void>().future;
     if (error case final error?) throw error;
+    if (call.method == 'read' && unreadableAfterWrite && _written) {
+      throw PlatformException(code: 'Libsecret error');
+    }
     final key = args['key']! as String;
     switch (call.method) {
       case 'read':
         return values[key];
       case 'write':
+        _written = true;
         if (!dropsWrites) values[key] = args['value']! as String;
       case 'delete':
         if (!dropsWrites) values.remove(key);
@@ -31,6 +44,14 @@ class _Native {
     return null;
   }
 }
+
+const _platforms = [
+  TargetPlatform.android,
+  TargetPlatform.iOS,
+  TargetPlatform.linux,
+  TargetPlatform.macOS,
+  TargetPlatform.windows,
+];
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -107,29 +128,109 @@ void main() {
     await expectLater(restarted.read('k'), fails('keyring is not available'));
   });
 
-  for (final platform in [TargetPlatform.linux, TargetPlatform.windows]) {
+  for (final platform in _platforms) {
     test(
       'a stored value that vanished on ${platform.name} is an error',
       () async {
         debugDefaultTargetPlatformOverride = platform;
         await store.write('k', 'v');
         native.values.clear();
-        await expectLater(store.read('k'), fails());
+        await expectLater(store.read('k'), fails('lost'));
         await store.write('k', 'again');
         expect(await store.read('k'), 'again');
       },
     );
+
+    test('an error without a mark on ${platform.name}', () async {
+      debugDefaultTargetPlatformOverride = platform;
+      native.error = PlatformException(code: 'broken');
+      if (platform == TargetPlatform.linux) {
+        expect(await store.read('k'), isNull);
+      } else {
+        await expectLater(store.read('k'), fails('not available'));
+      }
+    });
   }
 
-  test(
-    'an empty answer is trusted on iOS, where a new phone has none',
-    () async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      await store.write('k', 'v');
-      native.values.clear();
-      expect(await store.read('k'), isNull);
-    },
-  );
+  group('a failed write without a mark', () {
+    // As after a crash between storing the value and marking it.
+    setUp(() => native.values['k'] = 'old');
+
+    test('puts the earlier value back when it cannot be checked', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      native.unreadableAfterWrite = true;
+      await expectLater(store.write('k', 'new'), fails());
+      expect(native.values, {'k': 'old'});
+      native.unreadableAfterWrite = false;
+      expect(await store.read('k'), 'old');
+    });
+
+    test('keeps the earlier value when the write is dropped', () async {
+      native.dropsWrites = true;
+      await expectLater(store.write('k', 'new'), fails());
+      native.dropsWrites = false;
+      expect(await store.read('k'), 'old');
+    });
+
+    test('never deletes what could not be read before', () async {
+      native.error = keyringMissing;
+      await expectLater(store.write('k', 'new'), fails());
+      native.error = null;
+      expect(await store.read('k'), 'old');
+    });
+  });
+
+  test('a new value that cannot be checked is taken out again', () async {
+    native.unreadableAfterWrite = true;
+    await expectLater(store.write('k', 'new'), fails());
+    expect(native.values, isEmpty);
+  });
+
+  test('a call that never answers ends in an error', () async {
+    store = PluginSecureStore(
+      folder: () async => folder,
+      patience: const Duration(milliseconds: 20),
+    );
+    await store.write('k', 'v');
+    native.hangs.add('read');
+    await expectLater(store.read('k'), fails('did not answer'));
+    await expectLater(store.write('k', 'w'), fails('did not answer'));
+    expect(native.values, {'k': 'v'}, reason: 'nothing was written');
+    native.hangs
+      ..clear()
+      ..add('write');
+    await expectLater(store.write('k', 'w'), fails('did not answer'));
+    native.hangs.clear();
+    expect(await store.read('k'), 'v');
+  });
+
+  test('the mark path is offered on Linux while a value is marked', () async {
+    expect(await store.markPath('k'), isNull);
+    await store.write('k', 'v');
+    final path = await store.markPath('k');
+    expect(path, '${folder.path}/secure_store/k.stored');
+    native.error = keyringMissing;
+    await expectLater(store.read('k'), fails());
+    await File(path!).delete();
+    expect(await store.read('k'), isNull, reason: 'deleting it resets the key');
+    native.error = null;
+    await store.write('k', 'v');
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    expect(await store.markPath('k'), isNull);
+  });
+
+  test('iOS keeps the marks in a folder that backups leave out', () async {
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final asked = <String>[];
+    messenger.setMockMethodCallHandler(paths, (call) async {
+      asked.add(call.method);
+      return folder.path;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await PluginSecureStore().write('k', 'v');
+    expect(asked.toSet(), {'getApplicationCacheDirectory'});
+  });
 
   test('a value found without a mark is marked again', () async {
     native.values['k'] = 'v';

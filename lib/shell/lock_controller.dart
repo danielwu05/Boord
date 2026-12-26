@@ -1,27 +1,13 @@
-import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data' show BytesBuilder;
 
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import '../core/clock.dart';
 import '../platform/biometrics.dart';
 import '../platform/secure_store.dart';
+import 'pin_record.dart';
 
-/// What the lock covers.
-enum LockScope { app, diary }
-
-/// How long the app may stay in the background before it locks again.
-enum RelockDelay {
-  none(Duration.zero),
-  oneMinute(Duration(minutes: 1)),
-  fiveMinutes(Duration(minutes: 5));
-
-  const RelockDelay(this.duration);
-
-  final Duration duration;
-}
+export 'pin_record.dart' show LockScope, PinHash, RelockDelay;
 
 enum LockFailure {
   /// Not four digits. Not counted as an attempt.
@@ -47,6 +33,9 @@ enum LockFailure {
   /// The app was locked again before the check ended.
   interrupted,
 
+  /// The check itself broke. The PIN may be right.
+  checkFailed,
+
   /// Unlock first.
   locked,
 }
@@ -71,13 +60,6 @@ class LockResult {
   bool get ok => failure == null;
 }
 
-/// Turns a PIN into the 32 bytes that are stored.
-typedef PinHash = Future<Uint8List> Function(
-  String pin,
-  Uint8List salt,
-  int iterations,
-);
-
 /// Locks the app, or only the diary, behind a 4-digit PIN or biometrics.
 ///
 /// This keeps other people who pick up the device out of the app. It does
@@ -93,7 +75,7 @@ class LockController extends ChangeNotifier {
     required this._biometrics,
     required this._clock,
     Duration Function()? uptime,
-    this._hash = _hashInBackground,
+    this._hash = hashPin,
   }) : _uptime = uptime ?? _stopwatch();
 
   static const _key = 'app_lock';
@@ -111,8 +93,11 @@ class LockController extends ChangeNotifier {
   final Duration Function() _uptime;
   final PinHash _hash;
 
-  _SavedPin? _pin;
+  PinRecord? _pin;
   String? _problem;
+
+  /// Whether the [problem] is the store's, and not a damaged record.
+  bool _storeFailed = false;
   bool _loaded = false;
   bool _locked = true;
   bool _disposed = false;
@@ -123,10 +108,30 @@ class LockController extends ChangeNotifier {
   Duration _wait = Duration.zero;
   late _Moment _waitStart = _now();
 
+  /// How long a phone may take to show the app again after a biometric prompt
+  /// that hid it.
+  static const _promptReturn = Duration(seconds: 10);
+
   _Moment? _leftAt;
+
+  /// Whether the app went to the background while the prompt was open. That may
+  /// be the prompt's own doing, so a success undoes the lock it caused.
+  bool _leftDuringPrompt = false;
+
+  /// Whether a prompt succeeded and the app has yet to become visible again.
+  bool _returnsFromPrompt = false;
+
+  /// The open biometric prompt, shared by everyone who asks meanwhile.
+  Future<_Proof>? _prompt;
+
+  /// PIN checks that have not ended, so a double tap counts once.
+  final _checks = <Object, Future<LockResult>>{};
 
   /// Changes on every lock, so an older unlock cannot undo a newer lock.
   int _lockCount = 0;
+
+  /// The same, but without locks that an open prompt may have caused.
+  int _firmLockCount = 0;
   Future<void> _queue = Future.value();
 
   /// False until [load] has finished. The app counts as locked until then.
@@ -159,54 +164,70 @@ class LockController extends ChangeNotifier {
   /// there is a [problem].
   Future<void> load() => _inTurn(_load);
 
-  /// Locks now, if a PIN is set.
-  void lockNow() {
-    if (!hasPin) return;
-    _lockCount++;
-    if (_locked) return;
-    _locked = true;
-    _tell();
+  /// The file to delete by hand to get back in after the system keyring was
+  /// lost, for the help text next to the [problem]. Null when there is no such
+  /// problem or no such file.
+  Future<String?> resetPath() async {
+    if (!_storeFailed) return null;
+    try {
+      return await _store.markPath(_key);
+    } catch (_) {
+      return null;
+    }
   }
 
+  /// Locks now, if a PIN is set.
+  void lockNow() => _lock(firm: true);
+
   /// Call when the app is no longer visible (hidden or paused), not when it
-  /// only loses focus: a biometric prompt does that too.
+  /// only loses focus.
   void didEnterBackground() {
-    _leftAt ??= _now();
-    if (_relockDelay == RelockDelay.none) lockNow();
+    if (_returnsFromPrompt) return;
+    if (_leftAt == null) {
+      _leftAt = _now();
+      _leftDuringPrompt = _prompt != null;
+    }
+    if (_relockDelay == RelockDelay.none) _lock(firm: !_leftDuringPrompt);
   }
 
   /// Call when the app is visible again, before it draws.
   void didReturn() {
     final leftAt = _leftAt;
+    final firm = !_leftDuringPrompt;
+    var allowed = _relockDelay.duration;
+    if (_returnsFromPrompt && allowed < _promptReturn) allowed = _promptReturn;
     _leftAt = null;
+    _leftDuringPrompt = false;
+    _returnsFromPrompt = false;
     if (leftAt == null) return;
-    if (_since(leftAt) >= _relockDelay.duration || _clockWentBack(leftAt)) {
-      lockNow();
-    }
+    if (_since(leftAt) >= allowed || _clockWentBack(leftAt)) _lock(firm: firm);
   }
 
+  /// The same PIN sent again while it is being checked is one attempt.
   Future<LockResult> unlockWithPin(String pin) {
     if (!_isPin(pin)) return Future.value(_invalidPin);
     final lockCount = _lockCount;
-    return _inTurn(() async {
-      await _load();
-      if (!hasPin) return const LockResult.ok();
-      final checked = await _check(pin);
-      return checked.ok ? _unlock(lockCount) : checked;
+    return _once((pin, lockCount), () {
+      return _inTurn(() async {
+        await _load();
+        if (!hasPin) return const LockResult.ok();
+        final checked = await _check(pin);
+        if (!checked.ok) return checked;
+        return lockCount == _lockCount ? _unlock() : _interrupted;
+      });
     });
   }
 
   /// Also works while there is a [problem], as it proves who is there without
   /// the saved PIN.
   Future<LockResult> unlockWithBiometrics() async {
-    final lockCount = _lockCount;
     await load();
     if (!hasPin) return const LockResult.ok();
-    final asked = await _askBiometrics('Unlock borrd');
-    if (!asked.ok) return asked;
+    final proof = await _askBiometrics('Unlock borrd');
+    if (!proof.result.ok) return proof.result;
     return _inTurn(() async {
       await _forgetAttempts();
-      return _unlock(lockCount);
+      return proof.firmLockCount == _firmLockCount ? _unlock() : _interrupted;
     });
   }
 
@@ -214,25 +235,34 @@ class LockController extends ChangeNotifier {
   ///
   /// When one is already set, this needs [currentPin], or asks for biometrics
   /// if that is null. A wrong [currentPin] counts as a failed attempt.
-  Future<LockResult> setPin(String? pin, {String? currentPin}) async {
-    if (pin != null && !_isPin(pin)) return _invalidPin;
-    if (currentPin != null && !_isPin(currentPin)) return _invalidPin;
-    await load();
-    var proven = false;
-    if (hasPin && currentPin == null) {
-      final asked = await _askBiometrics(
-        pin == null ? 'Remove the borrd PIN' : 'Change the borrd PIN',
-      );
-      if (!asked.ok) return asked;
-      proven = true;
+  Future<LockResult> setPin(String? pin, {String? currentPin}) {
+    if (pin != null && !_isPin(pin)) return Future.value(_invalidPin);
+    if (currentPin != null && !_isPin(currentPin)) {
+      return Future.value(_invalidPin);
     }
-    return _inTurn(() async {
-      if (hasPin && !proven) {
-        if (currentPin == null) return _proofNeeded;
-        final checked = await _check(currentPin);
-        if (!checked.ok) return checked;
+    return _once((pin, currentPin, _lockCount), () async {
+      await load();
+      _Proof? proof;
+      if (hasPin && currentPin == null) {
+        proof = await _askBiometrics(
+          pin == null ? 'Remove the borrd PIN' : 'Change the borrd PIN',
+        );
+        if (!proof.result.ok) return proof.result;
       }
-      return pin == null ? _removePin() : _savePin(pin);
+      return _inTurn(() async {
+        if (proof != null) {
+          if (proof.firmLockCount != _firmLockCount) return _interrupted;
+          // The prompt itself may have locked an open app.
+          if (proof.wasOpen) _unlock();
+        } else if (hasPin) {
+          if (currentPin == null) return _proofNeeded;
+          final lockCount = _lockCount;
+          final checked = await _check(currentPin);
+          if (!checked.ok) return checked;
+          if (lockCount != _lockCount) return _interrupted;
+        }
+        return pin == null ? _removePin() : _savePin(pin);
+      });
     });
   }
 
@@ -251,14 +281,18 @@ class LockController extends ChangeNotifier {
 
   Future<void> _load() async {
     if (_loaded && _problem == null) return;
+    _storeFailed = false;
     try {
       final text = await _store.read(_key);
-      _pin = text == null ? null : _SavedPin.parse(text);
-      _problem = null;
-    } on SecureStoreException catch (error) {
-      _problem = '${error.message} Your PIN cannot be checked.';
-    } catch (_) {
-      _problem = 'The saved PIN is damaged and cannot be checked.';
+      try {
+        _pin = text == null ? null : PinRecord.parse(text);
+        _problem = null;
+      } catch (_) {
+        _problem = 'The saved PIN is damaged and cannot be checked.';
+      }
+    } catch (error) {
+      _problem = '${_reason(error)} Your PIN cannot be checked.';
+      _storeFailed = true;
     }
     final pin = _pin;
     if (pin != null && _problem == null) {
@@ -294,7 +328,9 @@ class LockController extends ChangeNotifier {
     if (refused != null) return refused;
     _pin = counted;
     _startWait(_delayAfter(counted.failures));
-    if (sameBytes(await _hash(pin, saved.salt, saved.iterations), saved.hash)) {
+    final hash = await _tryHash(pin, saved.salt, saved.iterations);
+    if (hash == null) return _checkFailed;
+    if (sameBytes(hash, saved.hash)) {
       await _forgetAttempts();
       return const LockResult.ok();
     }
@@ -317,13 +353,7 @@ class LockController extends ChangeNotifier {
     await _write(cleared, '');
   }
 
-  LockResult _unlock(int lockCount) {
-    if (lockCount != _lockCount) {
-      return const LockResult.failed(
-        LockFailure.interrupted,
-        'borrd was locked again. Try once more.',
-      );
-    }
+  LockResult _unlock() {
     if (_locked) {
       _locked = false;
       _tell();
@@ -331,33 +361,85 @@ class LockController extends ChangeNotifier {
     return const LockResult.ok();
   }
 
-  Future<LockResult> _askBiometrics(String reason) async =>
-      switch (await _biometrics.authenticate(reason)) {
-        BiometricResult.success => const LockResult.ok(),
-        BiometricResult.cancelled => const LockResult.failed(
-          LockFailure.cancelled,
-          'Cancelled.',
-        ),
-        BiometricResult.failed => const LockResult.failed(
-          LockFailure.biometricsFailed,
-          'Not recognised. Try again or use your PIN.',
-        ),
-        BiometricResult.lockedOut => const LockResult.failed(
-          LockFailure.biometricsFailed,
-          'Too many tries. Use your PIN.',
-        ),
-        BiometricResult.unavailable => _proofNeeded,
-      };
+  void _lock({required bool firm}) {
+    if (!hasPin) return;
+    _lockCount++;
+    if (firm) _firmLockCount++;
+    if (_locked) return;
+    _locked = true;
+    _tell();
+  }
+
+  /// Runs [job] unless the same one is still running, and shares its result.
+  Future<LockResult> _once(Object key, Future<LockResult> Function() job) =>
+      _checks[key] ??= job().whenComplete(() {
+        _checks.remove(key);
+      });
+
+  Future<_Proof> _askBiometrics(String reason) =>
+      _prompt ??= _openPrompt(reason);
+
+  Future<_Proof> _openPrompt(String reason) async {
+    final firmLockCount = _firmLockCount;
+    final wasOpen = !_locked;
+    var answer = BiometricResult.failed;
+    try {
+      answer = await _biometrics.authenticate(reason);
+    } catch (_) {
+      // Counts as failed.
+    }
+    _prompt = null;
+    if (answer == BiometricResult.success && _leftAt != null) {
+      // Someone was here just now, so only the time from here on counts.
+      if (_leftDuringPrompt) {
+        _returnsFromPrompt = true;
+        _leftAt = _now();
+      }
+    }
+    _leftDuringPrompt = false;
+    final result = switch (answer) {
+      BiometricResult.success => const LockResult.ok(),
+      BiometricResult.cancelled => const LockResult.failed(
+        LockFailure.cancelled,
+        'Cancelled.',
+      ),
+      BiometricResult.failed => const LockResult.failed(
+        LockFailure.biometricsFailed,
+        'Not recognised. Try again or use your PIN.',
+      ),
+      BiometricResult.lockedOut => const LockResult.failed(
+        LockFailure.biometricsFailed,
+        'Too many tries. Use your PIN.',
+      ),
+      BiometricResult.unavailable => _proofNeeded,
+    };
+    return (result: result, firmLockCount: firmLockCount, wasOpen: wasOpen);
+  }
+
+  /// Null when hashing itself broke.
+  Future<Uint8List?> _tryHash(
+    String pin,
+    Uint8List salt,
+    int iterations,
+  ) async {
+    try {
+      return await _hash(pin, salt, iterations);
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<LockResult> _savePin(String pin) async {
     final random = Random.secure();
     final salt = Uint8List.fromList(
       List.generate(16, (_) => random.nextInt(256)),
     );
-    final saved = _SavedPin(
+    final hash = await _tryHash(pin, salt, _iterations);
+    if (hash == null) return _checkFailed;
+    final saved = PinRecord(
       salt: salt,
       iterations: _iterations,
-      hash: await _hash(pin, salt, _iterations),
+      hash: hash,
       scope: _scope,
       relockDelay: _relockDelay,
       failures: 0,
@@ -367,6 +449,7 @@ class LockController extends ChangeNotifier {
     if (refused != null) return refused;
     _pin = saved;
     _problem = null;
+    _storeFailed = false;
     _startWait(Duration.zero);
     _tell();
     return const LockResult.ok();
@@ -378,6 +461,7 @@ class LockController extends ChangeNotifier {
     if (refused != null) return refused;
     _pin = null;
     _problem = null;
+    _storeFailed = false;
     _locked = false;
     _startWait(Duration.zero);
     _tell();
@@ -409,17 +493,21 @@ class LockController extends ChangeNotifier {
   });
 
   /// Null when the change was stored, otherwise the reason it was not.
-  Future<LockResult?> _write(_SavedPin? pin, String consequence) async {
+  Future<LockResult?> _write(PinRecord? pin, String consequence) async {
     try {
       await _store.write(_key, pin?.toText());
       return null;
-    } on SecureStoreException catch (error) {
+    } catch (error) {
       return LockResult.failed(
         LockFailure.storeUnavailable,
-        '${error.message} $consequence',
+        '${_reason(error)} $consequence',
       );
     }
   }
+
+  String _reason(Object error) => error is SecureStoreException
+      ? error.message
+      : 'The secure storage did not work.';
 
   /// Runs [job] after the ones before it, so two attempts at once are counted
   /// one after the other.
@@ -458,6 +546,9 @@ class LockController extends ChangeNotifier {
 
 typedef _Moment = ({DateTime wall, Duration uptime});
 
+/// The answer of a biometric prompt, with how things stood when it opened.
+typedef _Proof = ({LockResult result, int firmLockCount, bool wasOpen});
+
 Duration Function() _stopwatch() {
   final watch = Stopwatch()..start();
   return () => watch.elapsed;
@@ -466,6 +557,16 @@ Duration Function() _stopwatch() {
 const _invalidPin = LockResult.failed(
   LockFailure.invalidPin,
   'A PIN has 4 digits.',
+);
+
+const _interrupted = LockResult.failed(
+  LockFailure.interrupted,
+  'borrd was locked again. Try once more.',
+);
+
+const _checkFailed = LockResult.failed(
+  LockFailure.checkFailed,
+  'Something went wrong. Try again.',
 );
 
 const _proofNeeded = LockResult.failed(
@@ -486,129 +587,3 @@ Duration _delayAfter(int failures) => switch (failures) {
   8 => const Duration(minutes: 15),
   _ => const Duration(hours: 1),
 };
-
-/// What the secure store holds.
-class _SavedPin {
-  _SavedPin({
-    required this.salt,
-    required this.iterations,
-    required this.hash,
-    required this.scope,
-    required this.relockDelay,
-    required this.failures,
-    required this.lastFailure,
-  });
-
-  /// Throws on anything that is not a complete, sensible record.
-  factory _SavedPin.parse(String text) {
-    final json = jsonDecode(text) as Map<String, Object?>;
-    final pin = _SavedPin(
-      salt: base64Decode(json['salt']! as String),
-      iterations: json['iterations']! as int,
-      hash: base64Decode(json['hash']! as String),
-      scope: LockScope.values.byName(json['scope']! as String),
-      relockDelay: RelockDelay.values.byName(json['relock']! as String),
-      failures: json['failures']! as int,
-      lastFailure: DateTime.fromMillisecondsSinceEpoch(
-        json['lastFailure']! as int,
-        isUtc: true,
-      ),
-    );
-    if (pin.salt.length < 16 ||
-        pin.hash.length != 32 ||
-        pin.iterations < 1 ||
-        pin.iterations > 10000000 ||
-        pin.failures < 0) {
-      throw const FormatException('damaged PIN record');
-    }
-    return pin;
-  }
-
-  final Uint8List salt;
-  final int iterations;
-  final Uint8List hash;
-  final LockScope scope;
-  final RelockDelay relockDelay;
-
-  /// Wrong PINs in a row.
-  final int failures;
-  final DateTime lastFailure;
-
-  _SavedPin withAttempt(int failures, DateTime at) =>
-      _copy(failures: failures, lastFailure: at);
-
-  _SavedPin withSettings(LockScope scope, RelockDelay relockDelay) =>
-      _copy(scope: scope, relockDelay: relockDelay);
-
-  _SavedPin _copy({
-    LockScope? scope,
-    RelockDelay? relockDelay,
-    int? failures,
-    DateTime? lastFailure,
-  }) => _SavedPin(
-    salt: salt,
-    iterations: iterations,
-    hash: hash,
-    scope: scope ?? this.scope,
-    relockDelay: relockDelay ?? this.relockDelay,
-    failures: failures ?? this.failures,
-    lastFailure: lastFailure ?? this.lastFailure,
-  );
-
-  String toText() => jsonEncode({
-    'salt': base64Encode(salt),
-    'iterations': iterations,
-    'hash': base64Encode(hash),
-    'scope': scope.name,
-    'relock': relockDelay.name,
-    'failures': failures,
-    'lastFailure': lastFailure.millisecondsSinceEpoch,
-  });
-}
-
-Future<Uint8List> _hashInBackground(
-  String pin,
-  Uint8List salt,
-  int iterations,
-) => compute((job) => pbkdf2(utf8.encode(job.$1), job.$2, job.$3, 32), (
-  pin,
-  salt,
-  iterations,
-));
-
-/// PBKDF2-HMAC-SHA256 as in RFC 8018. Slow on purpose: call it in an isolate.
-@visibleForTesting
-Uint8List pbkdf2(
-  List<int> password,
-  List<int> salt,
-  int iterations,
-  int length,
-) {
-  final mac = Hmac(sha256, password);
-  final output = BytesBuilder();
-  for (var index = 1; output.length < length; index++) {
-    final number = ByteData(4)..setUint32(0, index);
-    var round = mac.convert([...salt, ...number.buffer.asUint8List()]).bytes;
-    final block = Uint8List.fromList(round);
-    for (var i = 1; i < iterations; i++) {
-      round = mac.convert(round).bytes;
-      for (var j = 0; j < block.length; j++) {
-        block[j] ^= round[j];
-      }
-    }
-    output.add(block);
-  }
-  return Uint8List.sublistView(output.takeBytes(), 0, length);
-}
-
-/// Compares without stopping at the first difference, so the time taken says
-/// nothing about how much was right.
-@visibleForTesting
-bool sameBytes(List<int> a, List<int> b) {
-  if (a.length != b.length) return false;
-  var difference = 0;
-  for (var i = 0; i < a.length; i++) {
-    difference |= a[i] ^ b[i];
-  }
-  return difference == 0;
-}

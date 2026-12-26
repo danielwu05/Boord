@@ -1,16 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:io';
 
 import 'package:borrd/core/clock.dart';
 import 'package:borrd/platform/biometrics.dart';
 import 'package:borrd/platform/secure_store.dart';
 import 'package:borrd/shell/lock_controller.dart';
+import 'package:borrd/shell/pin_record.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-String _hex(List<int> bytes) =>
-    bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
 /// Fast stand-in for the real hash, which has its own tests.
 Future<Uint8List> _quickHash(
@@ -19,6 +19,34 @@ Future<Uint8List> _quickHash(
   int iterations,
 ) async =>
     Uint8List.fromList(sha256.convert([...salt, ...utf8.encode(pin)]).bytes);
+
+/// A biometric prompt that stays open until the test answers it.
+class _OpenPrompt implements Biometrics {
+  int prompts = 0;
+  late Completer<BiometricResult> _answer;
+
+  @override
+  Future<bool> available() async => true;
+
+  @override
+  Future<BiometricResult> authenticate(String reason) {
+    prompts++;
+    return (_answer = Completer()).future;
+  }
+
+  void answer(BiometricResult result) => _answer.complete(result);
+}
+
+/// Fails with something that is not a [SecureStoreException].
+class _BrokenStore extends FakeSecureStore {
+  bool broken = false;
+
+  @override
+  Future<void> write(String key, String? value) async {
+    if (broken) throw StateError('broken');
+    return super.write(key, value);
+  }
+}
 
 void main() {
   late FakeSecureStore store;
@@ -61,34 +89,7 @@ void main() {
     await restart();
   });
 
-  group('PBKDF2-HMAC-SHA256', () {
-    test('matches RFC 7914 section 11', () {
-      expect(
-        _hex(pbkdf2(utf8.encode('passwd'), utf8.encode('salt'), 1, 64)),
-        '55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc'
-        '49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783',
-      );
-      expect(
-        _hex(pbkdf2(utf8.encode('Password'), utf8.encode('NaCl'), 80000, 64)),
-        '4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56'
-        'a1d425a1225833549adb841b51c9b3176a272bdebba1d078478f62b397f33c8d',
-      );
-    });
-
-    test('cuts the output to the asked length', () {
-      expect(
-        _hex(pbkdf2(utf8.encode('password'), utf8.encode('salt'), 4096, 32)),
-        'c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a',
-      );
-      expect(pbkdf2(utf8.encode('p'), utf8.encode('s'), 1, 20), hasLength(20));
-    });
-
-    test('the comparison needs equal length and content', () {
-      expect(sameBytes([1, 2], [1, 2]), isTrue);
-      expect(sameBytes([1, 2], [1, 3]), isFalse);
-      expect(sameBytes([1, 2], [1, 2, 0]), isFalse);
-    });
-
+  group('the default hash', () {
     test('the real hash works through the controller', () async {
       lock = LockController(store: store, biometrics: biometrics, clock: clock);
       await lock.setPin('1234');
@@ -542,6 +543,301 @@ void main() {
     lock.lockNow();
     await lock.unlockWithPin('1234');
     expect(seen, [true, false]);
+  });
+
+  group('a prompt that pauses the app itself', () {
+    late _OpenPrompt prompt;
+
+    setUp(() async {
+      await lock.setPin('1234');
+      prompt = _OpenPrompt();
+      lock = LockController(
+        store: store,
+        biometrics: prompt,
+        clock: clock,
+        uptime: () => uptime,
+        hash: _quickHash,
+      );
+      await lock.load();
+    });
+
+    Future<Future<LockResult>> open() async {
+      final result = lock.unlockWithBiometrics();
+      await pumpEventQueue();
+      expect(prompt.prompts, 1);
+      return result;
+    }
+
+    test('unlocks when the app returns before the answer', () async {
+      final result = await open();
+      lock.didEnterBackground();
+      pass(const Duration(seconds: 5));
+      lock.didReturn();
+      prompt.answer(BiometricResult.success);
+      expect((await result).ok, isTrue);
+      expect(lock.isLocked, isFalse);
+    });
+
+    test('unlocks when the answer comes before the app returns', () async {
+      final result = await open();
+      lock.didEnterBackground();
+      lock.didEnterBackground();
+      pass(const Duration(minutes: 3));
+      prompt.answer(BiometricResult.success);
+      expect((await result).ok, isTrue);
+      pass(const Duration(seconds: 1));
+      lock.didReturn();
+      expect(lock.isLocked, isFalse);
+      lock.didEnterBackground();
+      expect(lock.isLocked, isTrue, reason: 'the next time counts again');
+    });
+
+    test('really leaving ends the prompt and stays locked', () async {
+      final result = await open();
+      lock.didEnterBackground();
+      prompt.answer(BiometricResult.cancelled);
+      expect((await result).failure, LockFailure.cancelled);
+      lock.didReturn();
+      expect(lock.isLocked, isTrue);
+    });
+
+    test('leaving after the answer locks', () async {
+      final result = await open();
+      lock.didEnterBackground();
+      lock.didReturn();
+      prompt.answer(BiometricResult.success);
+      await result;
+      lock.didEnterBackground();
+      expect(lock.isLocked, isTrue);
+    });
+
+    test('never coming back after a success locks too', () async {
+      final result = await open();
+      lock.didEnterBackground();
+      prompt.answer(BiometricResult.success);
+      await result;
+      pass(const Duration(minutes: 1));
+      lock.didReturn();
+      expect(lock.isLocked, isTrue);
+    });
+
+    test('an explicit lock during the prompt wins', () async {
+      final result = await open();
+      lock.didEnterBackground();
+      lock.lockNow();
+      lock.didReturn();
+      prompt.answer(BiometricResult.success);
+      expect((await result).failure, LockFailure.interrupted);
+      expect(lock.isLocked, isTrue);
+    });
+
+    test('works while the PIN cannot be read', () async {
+      store.problem = 'No keyring.';
+      lock = LockController(
+        store: store,
+        biometrics: prompt,
+        clock: clock,
+        uptime: () => uptime,
+      );
+      await lock.load();
+      final result = await open();
+      lock.didEnterBackground();
+      prompt.answer(BiometricResult.success);
+      expect((await result).ok, isTrue);
+      lock.didReturn();
+      expect(lock.isLocked, isFalse);
+      expect(lock.problem, isNotNull);
+    });
+
+    test('hides an open app meanwhile and gives it back', () async {
+      await lock.unlockWithPin('1234');
+      final result = lock.setPin('5678');
+      await pumpEventQueue();
+      lock.didEnterBackground();
+      expect(lock.isLocked, isTrue);
+      prompt.answer(BiometricResult.success);
+      expect((await result).ok, isTrue);
+      lock.didReturn();
+      expect(lock.isLocked, isFalse);
+    });
+
+    test('an explicit lock stops a removal', () async {
+      await lock.unlockWithPin('1234');
+      final result = lock.setPin(null);
+      await pumpEventQueue();
+      lock.lockNow();
+      prompt.answer(BiometricResult.success);
+      expect((await result).failure, LockFailure.interrupted);
+      expect(lock.hasPin, isTrue);
+      expect(lock.isLocked, isTrue);
+    });
+
+    test('a second call shares the open prompt', () async {
+      final first = await open();
+      final second = lock.unlockWithBiometrics();
+      await pumpEventQueue();
+      expect(prompt.prompts, 1);
+      prompt.answer(BiometricResult.success);
+      expect((await first).ok, isTrue);
+      expect((await second).ok, isTrue);
+      lock.lockNow();
+      unawaited(lock.unlockWithBiometrics());
+      await pumpEventQueue();
+      expect(prompt.prompts, 2);
+    });
+  });
+
+  test('a double-tapped wrong PIN counts once', () async {
+    await lock.setPin('1234');
+    lock.lockNow();
+    await wrong(3);
+    final results = await Future.wait([
+      lock.unlockWithPin('0000'),
+      lock.unlockWithPin('0000'),
+    ]);
+    expect(results.map((r) => r.failure), everyElement(LockFailure.wrongPin));
+    expect(lock.retryAfter, Duration.zero, reason: 'four in all');
+    await lock.unlockWithPin('0000');
+    expect(lock.retryAfter, const Duration(seconds: 30));
+  });
+
+  test('an unreadable PIN can be replaced after biometrics', () async {
+    await lock.setPin('1234');
+    store.values[store.values.keys.single] = 'damaged';
+    await restart();
+    expect(lock.problem, isNotNull);
+    biometrics.result = BiometricResult.success;
+    expect((await lock.setPin('5678')).ok, isTrue);
+    expect(lock.problem, isNull);
+    await restart();
+    expect((await lock.unlockWithPin('5678')).ok, isTrue);
+  });
+
+  test('unexpected errors become results and keep the lock', () async {
+    final broken = _BrokenStore();
+    store = broken;
+    await restart();
+    broken.broken = true;
+    expect((await lock.setPin('1234')).failure, LockFailure.storeUnavailable);
+    broken.broken = false;
+    lock = build(hash: (_, _, _) => throw StateError('no isolate'));
+    expect((await lock.setPin('1234')).failure, LockFailure.checkFailed);
+    expect(lock.hasPin, isFalse);
+    await restart();
+    await lock.setPin('1234');
+    lock = build(hash: (_, _, _) async => throw StateError('no isolate'));
+    final result = await lock.unlockWithPin('1234');
+    expect(result.failure, LockFailure.checkFailed);
+    expect(result.message, isNotEmpty);
+    expect(lock.isLocked, isTrue);
+  });
+
+  group('with the real store', () {
+    const channel = MethodChannel(
+      'plugins.it_nomads.com/flutter_secure_storage',
+    );
+    final values = <String, String>{};
+    PlatformException? error;
+    late Directory folder;
+    late PluginSecureStore real;
+
+    Future<LockController> start() async {
+      final started = LockController(
+        store: real,
+        biometrics: biometrics,
+        clock: clock,
+        uptime: () => uptime,
+        hash: _quickHash,
+      );
+      await started.load();
+      return started;
+    }
+
+    setUp(() async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      values.clear();
+      error = null;
+      folder = await Directory.systemTemp.createTemp('borrd_lock');
+      real = PluginSecureStore(folder: () async => folder);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (error case final error?) throw error;
+            final args = call.arguments as Map<Object?, Object?>;
+            final key = args['key']! as String;
+            if (call.method == 'read') return values[key];
+            if (call.method == 'delete') values.remove(key);
+            if (call.method == 'write') values[key] = args['value']! as String;
+            return null;
+          });
+    });
+    tearDown(() async {
+      debugDefaultTargetPlatformOverride = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+      await folder.delete(recursive: true);
+    });
+
+    for (final platform in [
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+      TargetPlatform.linux,
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    ]) {
+      test('a lost or unreadable PIN locks on ${platform.name}', () async {
+        debugDefaultTargetPlatformOverride = platform;
+        expect((await (await start()).setPin('1234')).ok, isTrue);
+        final saved = Map.of(values);
+        values.clear();
+        lock = await start();
+        expect(lock.locksApp, isTrue);
+        expect(lock.problem, contains('lost'));
+        final help = await lock.resetPath();
+        expect(help, platform == TargetPlatform.linux ? isNotNull : isNull);
+
+        values.addAll(saved);
+        error = PlatformException(code: 'broken');
+        lock = await start();
+        expect(lock.locksApp, isTrue);
+        expect(lock.problem, isNotNull);
+        error = null;
+        expect((await lock.unlockWithPin('1234')).ok, isTrue);
+        expect(await lock.resetPath(), isNull, reason: 'nothing to help with');
+      });
+    }
+
+    test(
+      'deleting the marker opens the app when the keyring is gone',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        await (await start()).setPin('1234');
+        error = PlatformException(code: 'Libsecret error');
+        lock = await start();
+        await File((await lock.resetPath())!).delete();
+        lock = await start();
+        expect(lock.isLocked, isFalse);
+      },
+    );
+  });
+
+  test('disposal during an unlock is quiet', () async {
+    await lock.setPin('1234');
+    final slow = Completer<void>();
+    lock = build(
+      hash: (pin, salt, n) async {
+        await slow.future;
+        return _quickHash(pin, salt, n);
+      },
+    );
+    await lock.load();
+    var told = 0;
+    lock.addListener(() => told++);
+    final pending = lock.unlockWithPin('1234');
+    await pumpEventQueue();
+    lock.dispose();
+    slow.complete();
+    expect((await pending).ok, isTrue);
+    expect(told, 0);
   });
 
   test('nothing is told after dispose', () async {
