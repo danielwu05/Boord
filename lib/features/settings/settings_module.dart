@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shell/module.dart';
-import '../../shell/unbuilt.dart';
+import 'settings_page.dart';
 
 class SettingsModule extends FeatureModule {
   const SettingsModule();
@@ -16,5 +17,20 @@ class SettingsModule extends FeatureModule {
     ),
   ];
 
-  static Widget _build(BuildContext context) => const UnbuiltPage('Settings');
+  static Widget _build(BuildContext context) => const SettingsPage();
+
+  @override
+  List<SearchHit> search(Ref ref, String query) => [
+    for (final section in settingsSections)
+      if ([
+        section.title,
+        ...section.words,
+      ].any((text) => textMatches(text, query)))
+        SearchHit(
+          kind: 'Settings',
+          title: section.title,
+          pageId: 'settings',
+          args: section.key,
+        ),
+  ];
 }
