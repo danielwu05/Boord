@@ -14,6 +14,8 @@ class _Native {
   PlatformException? error;
   bool dropsWrites = false;
 
+  bool readsFail = false;
+
   /// Reads fail once something was written.
   bool unreadableAfterWrite = false;
   bool _written = false;
@@ -26,7 +28,8 @@ class _Native {
     options.add(args['options']! as Map<Object?, Object?>);
     if (hangs.contains(call.method)) await Completer<void>().future;
     if (error case final error?) throw error;
-    if (call.method == 'read' && unreadableAfterWrite && _written) {
+    if (call.method == 'read' &&
+        (readsFail || unreadableAfterWrite && _written)) {
       throw PlatformException(code: 'Libsecret error');
     }
     final key = args['key']! as String;
@@ -173,10 +176,13 @@ void main() {
     });
 
     test('never deletes what could not be read before', () async {
-      native.error = keyringMissing;
+      native
+        ..readsFail = true
+        ..dropsWrites = true;
       await expectLater(store.write('k', 'new'), fails());
-      native.error = null;
-      expect(await store.read('k'), 'old');
+      native.dropsWrites = false;
+      await expectLater(store.write('k', 'new'), fails());
+      expect(native.values, isNotEmpty);
     });
   });
 
