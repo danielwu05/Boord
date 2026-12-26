@@ -28,7 +28,10 @@ void main() {
 
   Topic topic(String name) => container
       .read(topicRepoProvider)
-      .save(Topic(id: '', name: name), message: 'seed');
+      .save(
+        Topic(id: '', name: name),
+        message: 'seed',
+      );
   Flashcard card(Topic topic) => container
       .read(flashcardRepoProvider)
       .save(
@@ -116,7 +119,8 @@ void main() {
     review(inA, 1, daysAgo: 20);
     review(inB, 1, daysAgo: 20);
     final watchers = [
-      for (final t in [a, b]) container.listen(masteryProvider(t.id), (_, _) {}),
+      for (final t in [a, b])
+        container.listen(masteryProvider(t.id), (_, _) {}),
     ];
     final before = [for (final w in watchers) w.read()];
     // A new result for b would be seen, since its recall is lower by now.
