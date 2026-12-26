@@ -1,0 +1,234 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import '../theme/borrd_theme.dart';
+import 'dialog.dart';
+import 'field.dart';
+import 'framed.dart';
+import 'pressable.dart';
+
+/// A text box. Use [controller] or [initialValue], not both. With [maxLines]
+/// above 1 it starts at that height and grows with its text.
+class TextInput extends StatefulWidget {
+  const TextInput({
+    super.key,
+    this.controller,
+    this.initialValue,
+    this.hint,
+    this.onChanged,
+    this.onSubmitted,
+    this.focusNode,
+    this.keyboardType,
+    this.maxLines = 1,
+    this.obscure = false,
+    this.autofocus = false,
+  }) : assert(controller == null || initialValue == null);
+
+  final TextEditingController? controller;
+  final String? initialValue, hint;
+  final ValueChanged<String>? onChanged, onSubmitted;
+  final FocusNode? focusNode;
+  final TextInputType? keyboardType;
+  final int maxLines;
+  final bool obscure, autofocus;
+
+  @override
+  State<TextInput> createState() => _TextInputState();
+}
+
+class _TextInputState extends State<TextInput> {
+  late final _ownController = TextEditingController(text: widget.initialValue);
+  late final _ownFocus = FocusNode();
+
+  @override
+  void dispose() {
+    _ownController.dispose();
+    _ownFocus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = BorrdTheme.of(context);
+    final focus = widget.focusNode ?? _ownFocus;
+    OutlineInputBorder border(Color color) => OutlineInputBorder(
+      borderSide: BorderSide(color: color, width: max(1, tokens.borderWidth)),
+      borderRadius: BorderRadius.circular(tokens.r2),
+      gapPadding: 0,
+    );
+    // Text fields add Material's letter spacing unless told otherwise.
+    TextStyle text(Color color) =>
+        body(context, color: color).copyWith(letterSpacing: 0);
+    return ListenableBuilder(
+      listenable: focus,
+      builder: (context, child) =>
+          FocusRing(visible: focus.hasFocus, radius: tokens.r2, child: child!),
+      child: Semantics(
+        label: Field.labelOf(context),
+        child: Material(
+          type: MaterialType.transparency,
+          child: TextField(
+            controller: widget.controller ?? _ownController,
+            focusNode: focus,
+            onChanged: widget.onChanged,
+            onSubmitted: widget.onSubmitted,
+            keyboardType: widget.keyboardType,
+            minLines: widget.maxLines,
+            maxLines: widget.maxLines == 1 ? 1 : null,
+            obscureText: widget.obscure,
+            autofocus: widget.autofocus,
+            style: text(tokens.ink),
+            cursorColor: tokens.accent,
+            decoration: InputDecoration(
+              isDense: true,
+              filled: true,
+              fillColor: tokens.fill,
+              hoverColor: Colors.transparent,
+              hintText: widget.hint,
+              hintStyle: text(tokens.mute),
+              hintMaxLines: 10,
+              constraints: const BoxConstraints(minHeight: 44),
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 12 + max(1, tokens.borderWidth),
+                vertical: 10,
+              ),
+              enabledBorder: border(tokens.line),
+              focusedBorder: border(tokens.ink),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A choice of one out of a longer list, which opens in a dialog titled with
+/// the surrounding [Field]'s label.
+class SelectInput<T> extends StatelessWidget {
+  const SelectInput({
+    super.key,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+    this.hint = 'Choose',
+  });
+
+  final List<(T, String)> options;
+
+  /// A value that is not an option shows [hint].
+  final T? value;
+
+  /// Null disables the input.
+  final ValueChanged<T>? onChanged;
+
+  final String hint;
+
+  Future<void> _pick(BuildContext context, String title) async {
+    // Wrapped in a record, so that a null option differs from closing.
+    final picked = await showBorrdDialog<(T,)>(
+      context,
+      title: title,
+      builder: (context) => _Options<T>(options: options, value: value),
+    );
+    if (picked != null && context.mounted) onChanged?.call(picked.$1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = BorrdTheme.of(context);
+    final field = Field.labelOf(context);
+    String? current;
+    for (final (option, text) in options) {
+      if (option == value) current = text;
+    }
+    return Pressable(
+      onTap: onChanged == null ? null : () => _pick(context, field ?? hint),
+      label: [?field, current ?? hint].join(', '),
+      minSize: 44,
+      radius: tokens.r2,
+      builder: (context, active) => Opacity(
+        opacity: onChanged == null ? 0.4 : 1,
+        child: Framed(
+          color: active ? tokens.fill2 : tokens.fill,
+          borderColor: tokens.line,
+          borderWidth: max(1, tokens.borderWidth),
+          radius: tokens.r2,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: _IconAtEnd(
+            text: current ?? hint,
+            style: body(
+              context,
+              color: current == null ? tokens.mute : tokens.ink,
+            ),
+            icon: Icons.expand_more,
+            iconColor: tokens.mute,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Options<T> extends StatelessWidget {
+  const _Options({required this.options, required this.value});
+
+  final List<(T, String)> options;
+  final T? value;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = BorrdTheme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (option, text) in options)
+          Pressable(
+            onTap: () => Navigator.pop(context, (option,)),
+            selected: option == value,
+            autofocus: option == value,
+            minSize: 44,
+            radius: tokens.r2,
+            builder: (context, active) => Framed(
+              color: active ? tokens.fill2 : null,
+              radius: tokens.r2,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: _IconAtEnd(
+                text: text,
+                style: body(
+                  context,
+                  weight: option == value ? FontWeight.w700 : FontWeight.w400,
+                ),
+                icon: option == value ? Icons.check : null,
+                iconColor: tokens.accent,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _IconAtEnd extends StatelessWidget {
+  const _IconAtEnd({
+    required this.text,
+    required this.style,
+    required this.icon,
+    required this.iconColor,
+  });
+
+  final String text;
+  final TextStyle style;
+  final IconData? icon;
+  final Color iconColor;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 8,
+    children: [
+      Expanded(child: Text(text, style: style)),
+      if (icon != null)
+        Icon(icon, size: 20, color: iconColor, applyTextScaling: true),
+    ],
+  );
+}

@@ -1,0 +1,72 @@
+import 'package:flutter/widgets.dart';
+
+import '../theme/borrd_theme.dart';
+import 'screen_size.dart';
+import 'seg.dart';
+import 'side_row.dart';
+
+/// The top of a page: a line of context, the title, and the page's actions
+/// beside it or, where there is no room, below it.
+class PageHeader extends StatelessWidget {
+  const PageHeader({
+    super.key,
+    required this.title,
+    this.sub,
+    this.actions = const [],
+  });
+
+  final String title;
+  final String? sub;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = ScreenSize.of(context) == ScreenSize.phone;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 4,
+        children: [
+          if (sub != null)
+            Text(
+              sub!,
+              style: body(
+                context,
+                size: 14.4,
+                color: BorrdTheme.of(context).mute,
+              ),
+            ),
+          SideRow(
+            gap: 16,
+            runGap: 10,
+            minMain: 260,
+            strict: true,
+            main: Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: display(
+                  context,
+                  size: phone ? 24 : 30.4,
+                  weight: FontWeight.w700,
+                ),
+              ),
+            ),
+            trailing: actions.isEmpty
+                ? null
+                : JoinSegments(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: actions,
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
