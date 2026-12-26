@@ -672,6 +672,20 @@ void main() {
       expect(lock.isLocked, isTrue);
     });
 
+    test('an unlock prompt cannot approve a removal', () async {
+      final unlock = await open();
+      final removal = lock.setPin(null);
+      await pumpEventQueue();
+      prompt.answer(BiometricResult.success);
+      expect((await unlock).ok, isTrue);
+      await pumpEventQueue();
+      expect(lock.hasPin, isTrue);
+      expect(prompt.prompts, 2, reason: 'the removal asks for itself');
+      prompt.answer(BiometricResult.cancelled);
+      expect((await removal).failure, LockFailure.cancelled);
+      expect(lock.hasPin, isTrue);
+    });
+
     test('a second call shares the open prompt', () async {
       final first = await open();
       final second = lock.unlockWithBiometrics();
@@ -711,6 +725,20 @@ void main() {
     expect(lock.problem, isNull);
     await restart();
     expect((await lock.unlockWithPin('5678')).ok, isTrue);
+  });
+
+  test('deleting the marker is not suggested for a locked keyring', () async {
+    await lock.setPin('1234');
+    store
+      ..mark = '/marks/app_lock.stored'
+      ..problem = 'The system keyring is locked. Unlock it and try again.'
+      ..temporary = true;
+    await restart();
+    expect(lock.problem, contains('Unlock it'));
+    expect(await lock.resetPath(), isNull);
+    store.temporary = false;
+    await restart();
+    expect(await lock.resetPath(), '/marks/app_lock.stored');
   });
 
   test('unexpected errors become results and keep the lock', () async {

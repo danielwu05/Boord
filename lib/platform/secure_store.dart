@@ -26,11 +26,19 @@ abstract class SecureStore {
 }
 
 class SecureStoreException implements Exception {
-  const SecureStoreException(this.message, [this.cause]);
+  const SecureStoreException(
+    this.message, {
+    this.cause,
+    this.temporary = false,
+  });
 
   /// A sentence that can be shown to the user.
   final String message;
   final Object? cause;
+
+  /// Whether waiting or unlocking the keyring may help, so that nothing should
+  /// be given up as lost.
+  final bool temporary;
 
   @override
   String toString() => 'SecureStoreException: $message ($cause)';
@@ -81,6 +89,12 @@ class PluginSecureStore implements SecureStore {
       ? getApplicationCacheDirectory()
       : getApplicationSupportDirectory();
 
+  /// What each key should hold after the last write in this run: the new value,
+  /// or the earlier one if the write failed. Keys whose earlier value could
+  /// not be read are left out.
+  final _wanted = <String, String?>{};
+  Future<void> _queue = Future.value();
+
   static bool get _onLinux => defaultTargetPlatform == TargetPlatform.linux;
 
   String get _place =>
@@ -93,8 +107,27 @@ class PluginSecureStore implements SecureStore {
 
   Future<String?> _get(String key) => _plugin.read(key: key).timeout(_patience);
 
-  Future<void> _put(String key, String? value) =>
-      _plugin.write(key: key, value: value).timeout(_patience);
+  Future<void> _put(String key, String? value) {
+    final call = _plugin.write(key: key, value: value);
+    return call.timeout(
+      _patience,
+      onTimeout: () {
+        // It may still take effect, even after a later write.
+        unawaited(
+          call.then((_) {}, onError: (_) {}).then((_) => _restoreLater(key)),
+        );
+        throw TimeoutException(null, _patience);
+      },
+    );
+  }
+
+  /// Runs [job] after the ones before it, so late repairs, reads and writes
+  /// never mix.
+  Future<T> _inTurn<T>(Future<T> Function() job) {
+    final result = _queue.then((_) => job());
+    _queue = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
 
   @override
   Future<String?> markPath(String key) async {
@@ -103,7 +136,13 @@ class PluginSecureStore implements SecureStore {
   }
 
   @override
-  Future<String?> read(String key) async {
+  Future<String?> read(String key) => _inTurn(() => _read(key));
+
+  @override
+  Future<void> write(String key, String? value) =>
+      _inTurn(() => _write(key, value));
+
+  Future<String?> _read(String key) async {
     final String? value;
     try {
       value = await _get(key);
@@ -111,7 +150,9 @@ class PluginSecureStore implements SecureStore {
       if (_onLinux && !await _isMarked(key)) return null;
       throw _explain(error);
     }
-    if (value != null) {
+    // A value that only a late call brought back is about to go again.
+    final unwanted = _wanted.containsKey(key) && _wanted[key] == null;
+    if (value != null && !unwanted) {
       try {
         await (await _mark(key)).create(recursive: true);
       } catch (_) {
@@ -123,53 +164,63 @@ class PluginSecureStore implements SecureStore {
     throw SecureStoreException('The $_place lost a value that borrd saved.');
   }
 
-  @override
-  Future<void> write(String key, String? value) async {
+  Future<void> _write(String key, String? value) async {
     final wasMarked = await _isMarked(key);
-    String? earlier;
-    var earlierKnown = false;
     try {
-      earlier = await _get(key);
-      earlierKnown = true;
+      final earlier = await _get(key);
+      _wanted.putIfAbsent(key, () => earlier);
     } on TimeoutException catch (error) {
       throw _explain(error);
     } catch (_) {
       // An unreadable value may be replaced, but is never deleted by mistake.
     }
+    var answered = false;
     try {
       final mark = await _mark(key);
       // Marked last and unmarked first, so closing the app halfway never
       // leaves a mark without a value.
       if (value == null && wasMarked) await mark.delete();
       await _put(key, value);
+      answered = true;
       // The Linux version ignores a refused write, so look again.
       if (await _get(key) != value) {
         throw const FormatException('the value did not read back');
       }
       if (value != null) await mark.create(recursive: true);
+      _wanted[key] = value;
     } catch (error) {
-      final undone = _undo(key, earlier, known: earlierKnown, mark: wasMarked);
-      // After a timeout the undo waits behind the stuck call, so do not.
-      if (error is! TimeoutException) await undone;
+      // The mark is settled here, before anyone can try again. Late repairs
+      // only touch the value.
+      if (wasMarked) await _markAgain(key);
+      if (error is! TimeoutException) {
+        await _restore(key);
+      } else if (answered) {
+        unawaited(_restoreLater(key));
+      }
       throw _explain(error);
     }
   }
 
-  /// Puts back what was there before a failed write. Never throws: the first
-  /// error is the one worth reporting.
-  Future<void> _undo(
-    String key,
-    String? earlier, {
-    required bool known,
-    required bool mark,
-  }) async {
+  Future<void> _markAgain(String key) async {
     try {
-      if (known) await _put(key, earlier);
-    } catch (_) {}
-    try {
-      if (mark) await (await _mark(key)).create(recursive: true);
-    } catch (_) {}
+      await (await _mark(key)).create(recursive: true);
+    } catch (_) {
+      // The error of the write is the one worth reporting.
+    }
   }
+
+  /// Makes the store hold what is wanted, after a write that failed or came
+  /// too late. Never throws.
+  Future<void> _restore(String key) async {
+    if (!_wanted.containsKey(key)) return;
+    try {
+      await _put(key, _wanted[key]);
+    } catch (_) {
+      // The error of the write is the one worth reporting.
+    }
+  }
+
+  Future<void> _restoreLater(String key) => _inTurn(() => _restore(key));
 
   Future<bool> _isMarked(String key) async {
     try {
@@ -183,13 +234,19 @@ class PluginSecureStore implements SecureStore {
     if (error is PlatformException && error.code == 'KeyringLocked') {
       return SecureStoreException(
         'The $_place is locked. Unlock it and try again.',
-        error,
+        cause: error,
+        temporary: true,
       );
     }
     if (error is TimeoutException) {
-      return SecureStoreException('The $_place did not answer in time.', error);
+      return SecureStoreException(
+        'The $_place did not answer in time. '
+        '${_onLinux ? 'Unlock it and try again.' : 'Try again.'}',
+        cause: error,
+        temporary: true,
+      );
     }
-    return SecureStoreException('The $_place is not available.', error);
+    return SecureStoreException('The $_place is not available.', cause: error);
   }
 }
 
@@ -198,20 +255,25 @@ class FakeSecureStore implements SecureStore {
   final values = <String, String>{};
   String? problem;
 
+  /// Whether the [problem] may go away by itself.
+  bool temporary = false;
+
   /// What [markPath] answers for a stored key.
   String? mark;
 
   @override
   Future<String?> read(String key) async {
     if (problem case final problem? when values.containsKey(key)) {
-      throw SecureStoreException(problem);
+      throw SecureStoreException(problem, temporary: temporary);
     }
     return values[key];
   }
 
   @override
   Future<void> write(String key, String? value) async {
-    if (problem case final problem?) throw SecureStoreException(problem);
+    if (problem case final problem?) {
+      throw SecureStoreException(problem, temporary: temporary);
+    }
     value == null ? values.remove(key) : values[key] = value;
   }
 

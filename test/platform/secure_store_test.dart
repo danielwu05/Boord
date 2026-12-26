@@ -20,13 +20,37 @@ class _Native {
   bool unreadableAfterWrite = false;
   bool _written = false;
 
-  /// Methods that never answer.
+  /// The next read after a write is held too.
+  bool get hangsAfterWrite => _hangsAfterWrite;
+  bool _hangsAfterWrite = false;
+  set hangsAfterWrite(bool on) {
+    _hangsAfterWrite = on;
+    _written = false;
+  }
+
+  /// Methods that take effect and answer only after [release].
   final hangs = <String>{};
+  final _held = <Completer<void>>[];
+
+  /// Lets the held calls through, in order, as a keyring that wakes up does.
+  Future<void> release() async {
+    hangs.clear();
+    for (final call in _held) {
+      call.complete();
+      await pumpEventQueue();
+    }
+    _held.clear();
+  }
 
   Future<Object?> handle(MethodCall call) async {
     final args = call.arguments as Map<Object?, Object?>;
     options.add(args['options']! as Map<Object?, Object?>);
-    if (hangs.contains(call.method)) await Completer<void>().future;
+    if (hangs.contains(call.method) ||
+        call.method == 'read' && hangsAfterWrite && _written) {
+      final held = Completer<void>();
+      _held.add(held);
+      await held.future;
+    }
     if (error case final error?) throw error;
     if (call.method == 'read' &&
         (readsFail || unreadableAfterWrite && _written)) {
@@ -208,6 +232,108 @@ void main() {
     await expectLater(store.write('k', 'w'), fails('did not answer'));
     native.hangs.clear();
     expect(await store.read('k'), 'v');
+  });
+
+  for (final platform in [TargetPlatform.linux, TargetPlatform.android]) {
+    group('a call that answers late on ${platform.name}', () {
+      const patience = Duration(milliseconds: 40);
+
+      setUp(() {
+        debugDefaultTargetPlatformOverride = platform;
+        store = PluginSecureStore(
+          folder: () async => folder,
+          patience: patience,
+        );
+      });
+
+      /// What a restarted app finds after every late step has run.
+      Future<String?> afterRestart() async {
+        await native.release();
+        await Future<void>.delayed(patience * 4);
+        await pumpEventQueue();
+        final restarted = PluginSecureStore(folder: () async => folder);
+        await restarted.read('k');
+        return restarted.read('k');
+      }
+
+      test('removal times out, retry succeeds', () async {
+        await store.write('k', 'v');
+        native.hangs.addAll(['write', 'delete']);
+        await expectLater(store.write('k', null), fails('in time'));
+        native.hangs.clear();
+        await store.write('k', null);
+        expect(await afterRestart(), isNull);
+        expect(native.values, isEmpty);
+      });
+
+      test('removal times out while the retry waits', () async {
+        await store.write('k', 'v');
+        native.hangs.add('delete');
+        await expectLater(store.write('k', null), fails('in time'));
+        await native.release();
+        await store.write('k', null);
+        expect(await afterRestart(), isNull);
+      });
+
+      test('a change times out, another one succeeds', () async {
+        await store.write('k', 'old');
+        native.hangs.add('write');
+        await expectLater(store.write('k', 'first'), fails('in time'));
+        native.hangs.clear();
+        await store.write('k', 'second');
+        expect(await afterRestart(), 'second');
+      });
+
+      test('a first value times out, then nothing is wanted', () async {
+        native.hangs.add('write');
+        await expectLater(store.write('k', 'first'), fails('in time'));
+        native.hangs.clear();
+        await store.write('k', null);
+        expect(await afterRestart(), isNull);
+      });
+
+      test('a failed change or removal is taken back', () async {
+        await store.write('k', 'old');
+        for (final value in ['new', null]) {
+          native.hangs.addAll(['write', 'delete']);
+          await expectLater(store.write('k', value), fails('in time'));
+          expect(await afterRestart(), 'old', reason: '$value');
+        }
+      });
+
+      test('a check that times out is taken back too', () async {
+        await store.write('k', 'old');
+        native.hangsAfterWrite = true;
+        await expectLater(store.write('k', 'new'), fails('in time'));
+        native.hangsAfterWrite = false;
+        expect(await afterRestart(), 'old');
+      });
+    });
+  }
+
+  test('only a lost or missing value is reported as lasting', () async {
+    Future<bool> temporary() => store
+        .read('k')
+        .then<bool>((_) => fail('no error'))
+        .onError<SecureStoreException>((error, _) => error.temporary);
+
+    store = PluginSecureStore(
+      folder: () async => folder,
+      patience: const Duration(milliseconds: 20),
+    );
+    await store.write('k', 'v');
+    native.error = keyringMissing;
+    expect(await temporary(), isFalse);
+    native.error = PlatformException(code: 'KeyringLocked');
+    expect(await temporary(), isTrue);
+    await expectLater(store.read('k'), fails('Unlock it'));
+    native.error = null;
+    native.hangs.add('read');
+    expect(await temporary(), isTrue);
+    await expectLater(store.read('k'), fails('Unlock it'));
+    await native.release();
+    native.values.clear();
+    expect(await temporary(), isFalse);
   });
 
   test('the mark path is offered on Linux while a value is marked', () async {

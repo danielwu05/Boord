@@ -96,8 +96,9 @@ class LockController extends ChangeNotifier {
   PinRecord? _pin;
   String? _problem;
 
-  /// Whether the [problem] is the store's, and not a damaged record.
-  bool _storeFailed = false;
+  /// Whether the [problem] is a store or value that is gone, and not one that is
+  /// only locked or slow, nor a damaged record.
+  bool _storeLost = false;
   bool _loaded = false;
   bool _locked = true;
   bool _disposed = false;
@@ -121,8 +122,9 @@ class LockController extends ChangeNotifier {
   /// Whether a prompt succeeded and the app has yet to become visible again.
   bool _returnsFromPrompt = false;
 
-  /// The open biometric prompt, shared by everyone who asks meanwhile.
+  /// The open biometric prompt and what it asks for.
   Future<_Proof>? _prompt;
+  String? _promptReason;
 
   /// PIN checks that have not ended, so a double tap counts once.
   final _checks = <Object, Future<LockResult>>{};
@@ -166,9 +168,9 @@ class LockController extends ChangeNotifier {
 
   /// The file to delete by hand to get back in after the system keyring was
   /// lost, for the help text next to the [problem]. Null when there is no such
-  /// problem or no such file.
+  /// problem or no such file, and while the keyring is only locked or slow.
   Future<String?> resetPath() async {
-    if (!_storeFailed) return null;
+    if (!_storeLost) return null;
     try {
       return await _store.markPath(_key);
     } catch (_) {
@@ -179,8 +181,8 @@ class LockController extends ChangeNotifier {
   /// Locks now, if a PIN is set.
   void lockNow() => _lock(firm: true);
 
-  /// Call when the app is no longer visible (hidden or paused), not when it
-  /// only loses focus.
+  /// Call when the app is no longer visible, in `AppLifecycleListener.onHide`,
+  /// not when it only loses focus.
   void didEnterBackground() {
     if (_returnsFromPrompt) return;
     if (_leftAt == null) {
@@ -190,7 +192,8 @@ class LockController extends ChangeNotifier {
     if (_relockDelay == RelockDelay.none) _lock(firm: !_leftDuringPrompt);
   }
 
-  /// Call when the app is visible again, before it draws.
+  /// Call when the app is visible again, before the first frame: in
+  /// `AppLifecycleListener.onShow`, as `resumed` comes too late.
   void didReturn() {
     final leftAt = _leftAt;
     final firm = !_leftDuringPrompt;
@@ -281,7 +284,7 @@ class LockController extends ChangeNotifier {
 
   Future<void> _load() async {
     if (_loaded && _problem == null) return;
-    _storeFailed = false;
+    _storeLost = false;
     try {
       final text = await _store.read(_key);
       try {
@@ -292,7 +295,7 @@ class LockController extends ChangeNotifier {
       }
     } catch (error) {
       _problem = '${_reason(error)} Your PIN cannot be checked.';
-      _storeFailed = true;
+      _storeLost = error is SecureStoreException && !error.temporary;
     }
     final pin = _pin;
     if (pin != null && _problem == null) {
@@ -376,8 +379,15 @@ class LockController extends ChangeNotifier {
         _checks.remove(key);
       });
 
-  Future<_Proof> _askBiometrics(String reason) =>
-      _prompt ??= _openPrompt(reason);
+  /// Shares an open prompt that asks for the same thing, and waits for any
+  /// other: a yes to unlocking is not a yes to removing the PIN.
+  Future<_Proof> _askBiometrics(String reason) async {
+    while (_prompt != null && _promptReason != reason) {
+      await _prompt;
+    }
+    _promptReason = reason;
+    return _prompt ??= _openPrompt(reason);
+  }
 
   Future<_Proof> _openPrompt(String reason) async {
     final firmLockCount = _firmLockCount;
@@ -449,7 +459,7 @@ class LockController extends ChangeNotifier {
     if (refused != null) return refused;
     _pin = saved;
     _problem = null;
-    _storeFailed = false;
+    _storeLost = false;
     _startWait(Duration.zero);
     _tell();
     return const LockResult.ok();
@@ -461,7 +471,7 @@ class LockController extends ChangeNotifier {
     if (refused != null) return refused;
     _pin = null;
     _problem = null;
-    _storeFailed = false;
+    _storeLost = false;
     _locked = false;
     _startWait(Duration.zero);
     _tell();
