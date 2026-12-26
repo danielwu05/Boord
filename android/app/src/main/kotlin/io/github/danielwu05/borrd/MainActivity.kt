@@ -1,5 +1,6 @@
 package io.github.danielwu05.borrd
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// The biometric prompt needs a FragmentActivity.
+class MainActivity : FlutterFragmentActivity()
