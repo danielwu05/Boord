@@ -1,48 +1,58 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 
-import 'theme/borrd_theme.dart';
-import 'theme/styles.dart';
-import 'ui/logo.dart';
+import 'app.dart';
+import 'core/clock.dart';
+import 'data/providers.dart';
+import 'data/store.dart';
+import 'start_error.dart';
 
-void main() => runApp(const BorrdApp());
-
-class BorrdApp extends StatelessWidget {
-  const BorrdApp({super.key});
-
-  @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'borrd',
-    debugShowCheckedModeBanner: false,
-    builder: (context, child) => BorrdTheme(
-      tokens: resolveStyle(
-        id: StyleId.classic,
-        brightness: MediaQuery.platformBrightnessOf(context),
-      ),
-      child: child!,
-    ),
-    home: const _StartPage(),
-  );
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await start();
 }
 
-class _StartPage extends StatelessWidget {
-  const _StartPage();
+/// Opens the database in the folder [support] gives and shows the app, or shows
+/// why that failed.
+Future<void> start({
+  Future<Directory> Function() support = getApplicationSupportDirectory,
+  Clock clock = const SystemClock(),
+}) async => runApp(await openApp(support: support, clock: clock));
 
-  @override
-  Widget build(BuildContext context) => ColoredBox(
-    key: const Key('page'),
-    color: BorrdTheme.of(context).background,
-    child: Center(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 12,
-        children: [
-          const BorrdLogo(),
-          Text(
-            'borrd',
-            style: display(context, size: 30, weight: FontWeight.w700),
-          ),
-        ],
-      ),
-    ),
-  );
+/// What [start] shows.
+Future<Widget> openApp({
+  required Future<Directory> Function() support,
+  required Clock clock,
+}) async {
+  String? path;
+  try {
+    final folder = await support();
+    path = '${folder.path}${Platform.pathSeparator}borrd.db';
+    folder.createSync(recursive: true);
+    final file = File(path);
+    if (file.existsSync() && file.lengthSync() == 0) {
+      // Opening it would quietly start a new database in its place.
+      throw const FormatException(
+        'The file is empty. If it had data in it, restore a copy of it. If '
+        'you never used borrd on this device, delete the file.',
+      );
+    }
+    final store = Store.open(path, clock: clock);
+    return ProviderScope(
+      overrides: [
+        storeProvider.overrideWithValue(store),
+        clockProvider.overrideWithValue(clock),
+      ],
+      child: const BorrdApp(),
+    );
+  } catch (error) {
+    return StartError(
+      path: path,
+      error: error,
+      onRetry: () => start(support: support, clock: clock),
+    );
+  }
 }

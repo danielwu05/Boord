@@ -15,6 +15,40 @@ class BorrdLogo extends StatelessWidget {
   );
 }
 
+/// The name borrd as it is always written, with its second r in the accent
+/// colour.
+class Wordmark extends StatelessWidget {
+  const Wordmark({super.key, this.size = 23.2});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = BorrdTheme.of(context);
+    return Text.rich(
+      TextSpan(
+        children: [
+          const TextSpan(text: 'bor'),
+          TextSpan(
+            text: 'r',
+            style: TextStyle(color: tokens.accent),
+          ),
+          const TextSpan(text: 'd'),
+        ],
+      ),
+      semanticsLabel: 'borrd',
+      style: TextStyle(
+        fontFamily: 'Bodoni Moda',
+        fontStyle: FontStyle.italic,
+        fontWeight: FontWeight.w700,
+        fontSize: size,
+        height: 1.2,
+        color: tokens.ink,
+      ),
+    );
+  }
+}
+
 const _viewBox = Rect.fromLTWH(120, 40, 1300, 1900);
 
 /// The mark's outline in the coordinates of its view box.

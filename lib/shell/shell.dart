@@ -1,0 +1,355 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart' show Icons;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../theme/borrd_theme.dart';
+import '../ui/ui.dart' hide TextInput;
+import 'block_page.dart';
+import 'module.dart';
+import 'nav.dart';
+import 'nav_sections.dart';
+import 'registry.dart';
+import 'page_top.dart';
+import 'quick_capture.dart';
+import 'search.dart';
+import 'sidebar.dart';
+import 'tabs_bar.dart';
+
+/// The app's frame: the navigation, the page that is open, and the buttons for
+/// search and quick capture that float over it.
+class Shell extends ConsumerStatefulWidget {
+  const Shell({super.key});
+
+  @override
+  ConsumerState<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends ConsumerState<Shell> {
+  /// Badges and pages may need the review queue, which takes a moment to build
+  /// with a long history, so the first frame goes without them.
+  bool _started = false;
+  bool _searching = false;
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _started = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    super.dispose();
+  }
+
+  Future<void> _search() async {
+    if (_searching) return;
+    _searching = true;
+    await openSearch(context);
+    _searching = false;
+  }
+
+  /// Not a Shortcuts widget, since those only work while something below them
+  /// has focus.
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent || !TickerMode.valuesOf(context).enabled) {
+      return false;
+    }
+    final keys = HardwareKeyboard.instance;
+    final command = keys.isControlPressed || keys.isMetaPressed;
+    if (command &&
+        !keys.isAltPressed &&
+        !keys.isShiftPressed &&
+        event.logicalKey == LogicalKeyboardKey.keyK) {
+      _search();
+      return true;
+    }
+    if (!command &&
+        event.character == '/' &&
+        (ModalRoute.of(context)?.isCurrent ?? true) &&
+        !_isTyping()) {
+      _search();
+      return true;
+    }
+    return false;
+  }
+
+  static bool _isTyping() {
+    final focused = FocusManager.instance.primaryFocus?.context;
+    return focused != null &&
+        (focused.widget is EditableText ||
+            focused.findAncestorWidgetOfExactType<EditableText>() != null);
+  }
+
+  /// Dialogs are routes above this one, so the system closes those first.
+  void _back() {
+    if (ref.read(backStepsProvider).take()) return;
+    final start = ref.read(startPageProvider);
+    if (ref.read(currentPageProvider).id != start.id) {
+      ref.read(navProvider.notifier).go(start.id);
+    } else {
+      SystemNavigator.pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final narrow = ScreenSize.of(context).isNarrow;
+    final sidebar = !narrow && !ref.watch(sidebarHiddenProvider);
+    final media = MediaQuery.of(context);
+    final keyboard = media.viewInsets.bottom;
+    final tabs = narrow && keyboard == 0;
+    final visit = ref.watch(navProvider);
+
+    final area = MediaQuery.removePadding(
+      context: context,
+      removeLeft: sidebar,
+      removeBottom: tabs || keyboard > 0,
+      child: MediaQuery.removeViewInsets(
+        context: context,
+        removeBottom: true,
+        child: Stack(
+          children: [
+            if (_started)
+              Positioned.fill(
+                // The same page keeps its state when the window is resized.
+                child: PageHost(
+                  key: GlobalObjectKey(visit),
+                  visit: visit,
+                  showBrand: !sidebar,
+                ),
+              ),
+            _Floating(
+              narrow: narrow,
+              showCapture: keyboard == 0,
+              onSearch: _search,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _back();
+      },
+      child: Padding(
+        padding: EdgeInsets.only(bottom: keyboard),
+        child: Column(
+          children: [
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (sidebar) Sidebar(showBadges: _started),
+                  Expanded(child: area),
+                ],
+              ),
+            ),
+            if (tabs) TabsBar(showBadges: _started),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One page as the shell shows it: with its margins and scrolling, and with the
+/// brand above it where there is no sidebar.
+class PageHost extends ConsumerWidget {
+  const PageHost({super.key, required this.visit, this.showBrand = false});
+
+  final Visit visit;
+  final bool showBrand;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final PageDef page =
+        ref.watch(pageProvider(visit.page)) ?? ref.watch(startPageProvider);
+    final insets = MediaQuery.paddingOf(context);
+    final width = MediaQuery.sizeOf(context).width;
+    final margin = (width * 0.025).clamp(14.0, 32.0);
+    final builder = page.builder;
+    final content = VisitScope(
+      visit: page.id == visit.page ? visit : Visit(page.id),
+      child: KeyedSubtree(
+        key: const ValueKey('page'),
+        child: builder == null
+            ? BlockPage(page, key: ValueKey(page.id))
+            : Builder(key: ValueKey(page.id), builder: builder),
+      ),
+    );
+    final brand = showBrand
+        ? Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            // Beside the buttons that float there.
+            padding: EdgeInsets.only(
+              right: ScreenSize.of(context).isNarrow ? 48 : 104,
+            ),
+            margin: const EdgeInsets.only(bottom: 16),
+            child: const Brand(),
+          )
+        : null;
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        final side = max(margin, (box.maxWidth - 1600) / 2);
+        final around = EdgeInsets.fromLTRB(
+          side + insets.left,
+          margin + insets.top + (showBrand ? 0 : 6),
+          side + insets.right,
+          0,
+        );
+        // The margins above already keep clear of the system's bars.
+        return MediaQuery.removePadding(
+          context: context,
+          removeLeft: true,
+          removeTop: true,
+          removeRight: true,
+          child: page.scrolls || builder == null
+              ? SingleChildScrollView(
+                  primary: true,
+                  padding: around.copyWith(
+                    bottom: margin + pageEnd + insets.bottom,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [?brand, content],
+                  ),
+                )
+              : Padding(
+                  padding: around,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ?brand,
+                      Expanded(key: const ValueKey('rest'), child: content),
+                    ],
+                  ),
+                ),
+        );
+      },
+    );
+  }
+}
+
+/// The round buttons over the page. They stay in place while it scrolls.
+class _Floating extends ConsumerWidget {
+  const _Floating({
+    required this.narrow,
+    required this.showCapture,
+    required this.onSearch,
+  });
+
+  final bool narrow, showCapture;
+  final VoidCallback onSearch;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final insets = MediaQuery.paddingOf(context);
+    final right = (narrow ? 10.0 : 14.0) + insets.right;
+    final hidden = ref.watch(sidebarHiddenProvider);
+    return Positioned.fill(
+      child: Stack(
+        children: [
+          Positioned(
+            top: 14 + insets.top,
+            right: right,
+            child: Row(
+              spacing: 8,
+              children: [
+                if (!narrow)
+                  _RoundButton(
+                    hidden ? Icons.view_sidebar_outlined : Icons.view_sidebar,
+                    label: hidden ? 'Show side menu' : 'Hide side menu',
+                    size: 48,
+                    mirrored: true,
+                    onTap: ref.read(sidebarHiddenProvider.notifier).toggle,
+                  ),
+                _RoundButton(
+                  Icons.search,
+                  label: 'Search',
+                  size: narrow ? 44 : 48,
+                  onTap: onSearch,
+                ),
+              ],
+            ),
+          ),
+          if (showCapture)
+            Positioned(
+              bottom: 14 + insets.bottom,
+              right: right,
+              child: _RoundButton(
+                Icons.add,
+                label: 'Quick capture',
+                size: narrow ? 44 : 48,
+                primary: true,
+                onTap: () => openQuickCapture(context),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton(
+    this.icon, {
+    required this.label,
+    required this.size,
+    required this.onTap,
+    this.primary = false,
+    this.mirrored = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final double size;
+  final VoidCallback onTap;
+  final bool primary, mirrored;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = BorrdTheme.of(context);
+    return Pressable(
+      onTap: onTap,
+      label: label,
+      minSize: size,
+      radius: size / 2,
+      builder: (context, active) => Framed(
+        color: primary
+            ? Color.lerp(tokens.accent, tokens.ink, active ? 0.15 : 0)
+            : (active ? tokens.fill2 : tokens.card),
+        borderColor: primary ? tokens.accent : tokens.ink,
+        borderWidth: 1.5,
+        radius: size / 2,
+        shadow: const [
+          BoxShadow(
+            color: Color(0x260b1f4b),
+            offset: Offset(0, 2),
+            blurRadius: 10,
+          ),
+        ],
+        child: SizedBox.square(
+          dimension: size - 3,
+          child: Transform.flip(
+            flipX: mirrored,
+            child: Icon(
+              icon,
+              size: primary ? 26 : 22,
+              color: primary ? tokens.onAccent : tokens.ink,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

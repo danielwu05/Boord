@@ -1,33 +1,50 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/providers.dart';
+import 'module.dart';
 import 'registry.dart';
 
 /// One stay on a page.
 class Visit {
-  const Visit({this.page, this.args, this.serial = 0});
+  const Visit(this.page, [this.args]);
 
-  /// Null for the start page.
-  final String? page;
+  final String page;
 
   /// What was given to [goTo].
   final Object? args;
-
-  /// Different for each visit. A new visit starts with fresh widget state.
-  final int serial;
 }
 
 /// Where the user is. Read it to know; use [goTo] to move.
 final navProvider = NotifierProvider<Nav, Visit>(Nav.new);
 
 class Nav extends Notifier<Visit> {
+  // Read once: changing the start page must not move the user.
   @override
-  Visit build() => const Visit();
+  Visit build() => Visit(ref.read(settingsProvider).startPage);
 
-  /// Opens a page, or the start page for null.
-  void go(String? page, {Object? args}) =>
-      state = Visit(page: page, args: args, serial: state.serial + 1);
+  /// Never the same object twice, so each call starts the page afresh.
+  void go(String page, {Object? args}) => state = Visit(page, args);
+
+  @override
+  bool updateShouldNotify(Visit previous, Visit next) => true;
 }
+
+/// The page the app opens on.
+final startPageProvider = Provider<PageDef>((ref) {
+  final id = ref.watch(settingsProvider.select((s) => s.startPage));
+  return ref.watch(pageProvider(id)) ??
+      ref.watch(pageProvider(todayPage)) ??
+      ref.watch(pagesProvider).first;
+});
+
+/// The page on screen. It is the start page while the one that was asked for
+/// is hidden or unknown.
+final currentPageProvider = Provider<PageDef>(
+  (ref) =>
+      ref.watch(pageProvider(ref.watch(navProvider).page)) ??
+      ref.watch(startPageProvider),
+);
 
 /// Opens the page [pageId] and closes any dialogs above it.
 ///
