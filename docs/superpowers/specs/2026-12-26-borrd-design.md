@@ -252,12 +252,12 @@ The player must not become a way around the user's Chronos limits.
   extension, which cannot see borrd's player. There borrd plays the video itself, asks
   Chronos whether YouTube is allowed, and reports the time watched. This needs a small
   local connection that Chronos would have to offer.
-- **(call)** Starting from Chronos: on phones, a "Tap words" button in its internal browser
+- **(call)** Starting from Chronos: on phones, a button (name undecided, "Decode" proposed) in its internal browser
   turns on tappable subtitles for the video already open, without leaving Chronos. On
-  computers, an "Open in borrd" button from the existing Chronos extension opens the
+  computers, the same button from the existing Chronos extension opens the
   video in borrd at the same moment. Both can also save the video to a borrd topic. The
   buttons show only when borrd is installed.
-- Time watched with "Tap words" on, or in borrd, counts toward the normal YouTube limit
+- Time watched with tappable words on, or in borrd, counts toward the normal YouTube limit
   (decided by the user).
 - borrd has a setting to change this. The user's own files always play in borrd.
 - Chronos needs changes first: on phones, open a specific video (today it opens a
