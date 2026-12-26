@@ -81,6 +81,50 @@ void main() {
     }
   });
 
+  testWidgets('Escape closes it from inside a text field', (tester) async {
+    await open(tester, child: const TextInput(autofocus: true));
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isTrue,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('dialog')), findsNothing);
+  });
+
+  testWidgets('focus returns to the button that opened it', (tester) async {
+    await pumpAt(
+      tester,
+      Builder(
+        builder: (context) => Column(
+          children: [
+            Btn('Before', onPressed: () {}),
+            Btn(
+              'Open',
+              onPressed: () => showBorrdDialog<void>(
+                context,
+                title: 'Topic',
+                builder: (_) => const TextInput(autofocus: true),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    Finder ring() => find.ancestor(
+      of: find.text('Open'),
+      matching: find.byWidgetPredicate((w) => w is FocusRing && w.visible),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(ring(), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(ring(), findsOneWidget);
+  });
+
   testWidgets('stays above the on-screen keyboard', (tester) async {
     await open(tester);
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);

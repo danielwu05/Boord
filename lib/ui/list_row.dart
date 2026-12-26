@@ -10,7 +10,9 @@ import 'side_row.dart';
 /// of its [Column].
 ///
 /// Long text is cut and opens on tap. When the row itself has an [onTap], the
-/// text wraps instead. A `ProgressBar` in [trailing] needs a width.
+/// text wraps instead, but cut text in [trailing], such as a long chip, no
+/// longer opens by itself: where the row leads must show it in full. Wrap it in
+/// `OpensInFull` to say so. A `ProgressBar` in [trailing] needs a width.
 class ListRow extends StatelessWidget {
   const ListRow({
     super.key,

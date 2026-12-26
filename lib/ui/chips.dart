@@ -8,7 +8,8 @@ import 'framed.dart';
 import 'pressable.dart';
 
 /// A small label. [accent] marks something that needs attention; [dotColor]
-/// makes it a tag.
+/// makes it a tag. A long text is cut and opens on tap, except inside a
+/// tappable row: what the row opens must show it in full.
 class ChipLabel extends StatelessWidget {
   const ChipLabel(this.text, {super.key, this.accent = false, this.dotColor});
 

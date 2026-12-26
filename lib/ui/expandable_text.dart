@@ -8,7 +8,8 @@ import 'pressable.dart';
 /// in full on tap. Text that fits is not tappable.
 ///
 /// With text scaling above 100% it wraps instead of being cut. Inside
-/// something tappable it leaves the tap to that.
+/// something tappable it leaves the tap to that: then the tap must lead to
+/// the full text, and the author says so with [OpensInFull].
 class ExpandableText extends StatefulWidget {
   const ExpandableText(this.text, {super.key, this.style, this.frame});
 
@@ -30,11 +31,15 @@ class _ExpandableTextState extends State<ExpandableText> {
   @override
   void didUpdateWidget(ExpandableText old) {
     super.didUpdateWidget(old);
-    if (old.text != widget.text) _open = false;
+    if (old.text != widget.text) _open = _cut = false;
   }
 
   void _report(bool cut) {
-    if (mounted && !_open && cut != _cut) setState(() => _cut = cut);
+    if (_open || cut == _cut) return;
+    // The state may not change while painting.
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_open && cut != _cut) setState(() => _cut = cut);
+    });
   }
 
   @override
@@ -42,7 +47,7 @@ class _ExpandableTextState extends State<ExpandableText> {
     final scaler = MediaQuery.textScalerOf(context);
     final wraps = _open || scaler.scale(100) > 100;
     final text = _CutReporter(
-      onChanged: _report,
+      onPaint: _report,
       child: Text(
         widget.text,
         style: widget.style,
@@ -53,7 +58,7 @@ class _ExpandableTextState extends State<ExpandableText> {
     final canToggle = (_cut || _open) && !Pressable.isInside(context);
     return HitSlop(
       child: Pressable(
-        button: false,
+        button: canToggle,
         minSize: 0,
         radius: 4,
         expanded: canToggle ? _open : null,
@@ -78,43 +83,39 @@ class OpensInFull extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
-/// Tells whether the paragraph below it had to cut its text.
+/// Tells at every paint whether the paragraph below it had to cut its text.
+///
+/// Not at layout: in a box of fixed size the paragraph is laid out again
+/// without its parents, but it is never painted without them.
 class _CutReporter extends SingleChildRenderObjectWidget {
-  const _CutReporter({required this.onChanged, required Text super.child});
+  const _CutReporter({required this.onPaint, required Text super.child});
 
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool> onPaint;
 
   @override
   _RenderCutReporter createRenderObject(BuildContext context) =>
-      _RenderCutReporter(onChanged);
+      _RenderCutReporter(onPaint);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderCutReporter renderObject,
-  ) => renderObject.onChanged = onChanged;
+  ) => renderObject.onPaint = onPaint;
 }
 
 class _RenderCutReporter extends RenderProxyBox {
-  _RenderCutReporter(this.onChanged);
+  _RenderCutReporter(this.onPaint);
 
-  ValueChanged<bool> onChanged;
-  bool? _last;
+  ValueChanged<bool> onPaint;
 
   @override
-  void performLayout() {
-    super.performLayout();
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
     // Selectable text has more objects between here and the paragraph.
     RenderObject paragraph = child!;
     while (paragraph is RenderObjectWithChildMixin) {
       paragraph = paragraph.child!;
     }
-    final cut = (paragraph as RenderParagraph).didExceedMaxLines;
-    if (cut == _last) return;
-    _last = cut;
-    // The state may not change during layout.
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (attached) onChanged(cut);
-    });
+    onPaint((paragraph as RenderParagraph).didExceedMaxLines);
   }
 }

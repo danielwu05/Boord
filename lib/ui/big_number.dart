@@ -34,7 +34,7 @@ class _BigNumberState extends State<BigNumber> {
     final phone = ScreenSize.of(context) == ScreenSize.phone;
     return Pressable(
       onTap: shortened ? () => setState(() => _showExact = !_showExact) : null,
-      button: false,
+      button: shortened,
       label: '$exact ${widget.label}',
       minSize: shortened ? 36 : 0,
       radius: tokens.r1,

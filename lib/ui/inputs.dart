@@ -10,6 +10,10 @@ import 'pressable.dart';
 
 /// A text box. Use [controller] or [initialValue], not both. With [maxLines]
 /// above 1 it starts at that height and grows with its text.
+///
+/// [initialValue] is read once. Where the same place shows one record after
+/// another, give it a key such as `ValueKey(record.id)`. Without it, the text
+/// of the previous record stays, and is then saved to the wrong one.
 class TextInput extends StatefulWidget {
   const TextInput({
     super.key,
@@ -64,37 +68,39 @@ class _TextInputState extends State<TextInput> {
       listenable: focus,
       builder: (context, child) =>
           FocusRing(visible: focus.hasFocus, radius: tokens.r2, child: child!),
-      child: Semantics(
-        label: Field.labelOf(context),
-        child: Material(
-          type: MaterialType.transparency,
-          child: TextField(
-            controller: widget.controller ?? _ownController,
-            focusNode: focus,
-            onChanged: widget.onChanged,
-            onSubmitted: widget.onSubmitted,
-            keyboardType: widget.keyboardType,
-            minLines: widget.maxLines,
-            maxLines: widget.maxLines == 1 ? 1 : null,
-            obscureText: widget.obscure,
-            autofocus: widget.autofocus,
-            style: text(tokens.ink),
-            cursorColor: tokens.accent,
-            decoration: InputDecoration(
-              isDense: true,
-              filled: true,
-              fillColor: tokens.fill,
-              hoverColor: Colors.transparent,
-              hintText: widget.hint,
-              hintStyle: text(tokens.mute),
-              hintMaxLines: 10,
-              constraints: const BoxConstraints(minHeight: 44),
-              contentPadding: EdgeInsets.symmetric(
-                horizontal: 12 + max(1, tokens.borderWidth),
-                vertical: 10,
+      child: FieldCaption(
+        builder: (context, caption) => Semantics(
+          label: caption,
+          child: Material(
+            type: MaterialType.transparency,
+            child: TextField(
+              controller: widget.controller ?? _ownController,
+              focusNode: focus,
+              onChanged: widget.onChanged,
+              onSubmitted: widget.onSubmitted,
+              keyboardType: widget.keyboardType,
+              minLines: widget.maxLines,
+              maxLines: widget.maxLines == 1 ? 1 : null,
+              obscureText: widget.obscure,
+              autofocus: widget.autofocus,
+              style: text(tokens.ink),
+              cursorColor: tokens.accent,
+              decoration: InputDecoration(
+                isDense: true,
+                filled: true,
+                fillColor: tokens.fill,
+                hoverColor: Colors.transparent,
+                hintText: widget.hint,
+                hintStyle: text(tokens.mute),
+                hintMaxLines: 10,
+                constraints: const BoxConstraints(minHeight: 44),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 12 + max(1, tokens.borderWidth),
+                  vertical: 10,
+                ),
+                enabledBorder: border(tokens.line),
+                focusedBorder: border(tokens.ink),
               ),
-              enabledBorder: border(tokens.line),
-              focusedBorder: border(tokens.ink),
             ),
           ),
         ),
@@ -105,7 +111,7 @@ class _TextInputState extends State<TextInput> {
 
 /// A choice of one out of a longer list, which opens in a dialog titled with
 /// the surrounding [Field]'s label.
-class SelectInput<T> extends StatelessWidget {
+class SelectInput<T> extends StatefulWidget {
   const SelectInput({
     super.key,
     required this.options,
@@ -124,27 +130,35 @@ class SelectInput<T> extends StatelessWidget {
 
   final String hint;
 
-  Future<void> _pick(BuildContext context, String title) async {
+  @override
+  State<SelectInput<T>> createState() => _SelectInputState<T>();
+}
+
+class _SelectInputState<T> extends State<SelectInput<T>> {
+  Future<void> _pick(String title) async {
     // Wrapped in a record, so that a null option differs from closing.
     final picked = await showBorrdDialog<(T,)>(
       context,
       title: title,
-      builder: (context) => _Options<T>(options: options, value: value),
+      builder: (context) =>
+          _Options<T>(options: widget.options, value: widget.value),
     );
-    if (picked != null && context.mounted) onChanged?.call(picked.$1);
+    if (picked != null && mounted) widget.onChanged?.call(picked.$1);
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => FieldCaption(builder: _build);
+
+  Widget _build(BuildContext context, String? caption) {
+    final SelectInput(:options, :value, :onChanged, :hint) = widget;
     final tokens = BorrdTheme.of(context);
-    final field = Field.labelOf(context);
     String? current;
     for (final (option, text) in options) {
       if (option == value) current = text;
     }
     return Pressable(
-      onTap: onChanged == null ? null : () => _pick(context, field ?? hint),
-      label: [?field, current ?? hint].join(', '),
+      onTap: onChanged == null ? null : () => _pick(caption ?? hint),
+      label: [?caption, current ?? hint].join(', '),
       minSize: 44,
       radius: tokens.r2,
       builder: (context, active) => Opacity(

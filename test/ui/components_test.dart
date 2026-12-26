@@ -5,7 +5,7 @@ import 'package:borrd/theme/styles.dart';
 import 'package:borrd/ui/list_row.dart' show RowLine;
 import 'package:borrd/ui/ui.dart';
 import 'package:flutter/material.dart' show Icons, SelectionArea;
-import 'package:flutter/semantics.dart' show SemanticsData;
+import 'package:flutter/semantics.dart' show SemanticsData, SemanticsNode;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -190,6 +190,85 @@ void main() {
       await tester.tap(tappable());
       await tester.pump();
       expect(tester.getSize(tappable()).height, greaterThan(line));
+    });
+
+    group('in a box of fixed size', () {
+      // The paragraph is then laid out again without its parents.
+      Future<void> expectOpens(
+        WidgetTester tester,
+        Widget Function(BuildContext context, bool changed) build,
+      ) async {
+        final changed = ValueNotifier(false);
+        addTearDown(changed.dispose);
+        await pumpAt(
+          tester,
+          Center(
+            child: SizedBox(
+              width: 200,
+              height: 60,
+              child: ValueListenableBuilder(
+                valueListenable: changed,
+                builder: (context, changed, _) => build(context, changed),
+              ),
+            ),
+          ),
+        );
+        Pressable pressable() => tester.widget(find.byType(Pressable));
+        expect(pressable().onTap, isNull);
+        changed.value = true;
+        await tester.pump();
+        await tester.pump();
+        expect(pressable().onTap, isNotNull);
+      }
+
+      testWidgets('it notices longer text', (tester) async {
+        await expectOpens(
+          tester,
+          (_, changed) => ExpandableText(changed ? long : 'Short'),
+        );
+      });
+
+      testWidgets('it notices a larger inherited style', (tester) async {
+        const text = ExpandableText('Entropy and heat');
+        await expectOpens(
+          tester,
+          (context, changed) => DefaultTextStyle(
+            style: DefaultTextStyle.of(context).style
+                .copyWith(fontSize: changed ? 40 : 16),
+            child: text,
+          ),
+        );
+      });
+    });
+
+    testWidgets('new text that fits is not tappable, not even for a frame', (
+      tester,
+    ) async {
+      final text = ValueNotifier(long);
+      addTearDown(text.dispose);
+      await pumpAt(
+        tester,
+        page([
+          ValueListenableBuilder(
+            valueListenable: text,
+            builder: (_, text, _) => ExpandableText(text),
+          ),
+        ]),
+      );
+      Pressable pressable() => tester.widget(find.byType(Pressable));
+      expect(pressable().onTap, isNotNull);
+      text.value = 'Short';
+      await tester.pump();
+      expect(pressable().onTap, isNull);
+      // And cut text after cut text still opens.
+      text.value = long;
+      await tester.pump();
+      await tester.pump();
+      expect(pressable().onTap, isNotNull);
+      text.value = '$long again';
+      await tester.pump();
+      await tester.pump();
+      expect(pressable().onTap, isNotNull);
     });
 
     testWidgets('works in a selection area', (tester) async {
@@ -388,6 +467,84 @@ void main() {
         contains('Topic'),
       );
     });
+  });
+
+  testWidgets('text and numbers that open on tap are buttons', (tester) async {
+    await pumpAt(
+      tester,
+      page([
+        const ExpandableText(long),
+        const ExpandableText('Short'),
+        const BigNumber(value: '12.8k', exact: '12,840', label: 'due'),
+        const BigNumber(value: '36', label: 'overdue'),
+      ]),
+    );
+    bool isButton(String label) => tester
+        .getSemantics(find.bySemanticsLabel(label))
+        .getSemanticsData()
+        .flagsCollection
+        .isButton;
+    expect(isButton(long), isTrue);
+    expect(isButton('Short'), isFalse);
+    expect(isButton('12,840 due'), isTrue);
+    expect(isButton('36 overdue'), isFalse);
+  });
+
+  testWidgets('a field caption is read once', (tester) async {
+    Future<int> timesRead(Widget input) async {
+      await pumpAt(tester, page([Field(label: 'Topic', child: input)]));
+      await tester.pump();
+      var count = 0;
+      void visit(SemanticsNode node) {
+        count += 'Topic'.allMatches(node.label).length;
+        node.visitChildren((child) {
+          visit(child);
+          return true;
+        });
+      }
+
+      visit(tester.getSemantics(find.byType(Overlay).first));
+      return count;
+    }
+
+    final select = SelectInput<int>(
+      options: const [(1, 'Physics')],
+      value: 1,
+      onChanged: (_) {},
+    );
+    expect(await timesRead(const TextInput()), 1);
+    expect(await timesRead(select), 1);
+    expect(await timesRead(Row(children: [Expanded(child: select)])), 1);
+    // Options do not read the caption, so it stays readable itself.
+    expect(
+      await timesRead(
+        Seg<int>(options: const [(1, 'Day')], value: 1, onChanged: (_) {}),
+      ),
+      1,
+    );
+  });
+
+  testWidgets('a caption is read again when its input is replaced', (
+    tester,
+  ) async {
+    final typing = ValueNotifier(true);
+    addTearDown(typing.dispose);
+    await pumpAt(
+      tester,
+      page([
+        ValueListenableBuilder(
+          valueListenable: typing,
+          builder: (_, typing, _) => Field(
+            label: 'Topic',
+            child: typing ? const TextInput() : const Text('Fixed'),
+          ),
+        ),
+      ]),
+    );
+    typing.value = false;
+    await tester.pump();
+    await tester.pump();
+    expect(find.bySemanticsLabel(RegExp('Topic')), findsOneWidget);
   });
 
   testWidgets('BigNumber shows the exact number on tap', (tester) async {
@@ -633,6 +790,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(picked, 2);
     expect(find.text('French'), findsNothing);
+  });
+
+  testWidgets('SelectInput calls the callback it has when the list closes', (
+    tester,
+  ) async {
+    final used = <String>[];
+    final name = ValueNotifier('old');
+    addTearDown(name.dispose);
+    await pumpAt(
+      tester,
+      page([
+        ValueListenableBuilder(
+          valueListenable: name,
+          builder: (_, name, _) => SelectInput<int>(
+            options: const [(1, 'Physics'), (2, 'French')],
+            value: 1,
+            onChanged: (v) => used.add('$name $v'),
+          ),
+        ),
+      ]),
+    );
+    await tester.tap(find.text('Physics'));
+    await tester.pumpAndSettle();
+    name.value = 'new';
+    await tester.pump();
+    await tester.tap(find.text('French'));
+    await tester.pumpAndSettle();
+    expect(used, ['new 2']);
   });
 
   testWidgets('components use the style', (tester) async {
