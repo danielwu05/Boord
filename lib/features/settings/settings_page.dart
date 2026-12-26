@@ -7,7 +7,9 @@ import '../../shell/nav.dart';
 import '../../shell/page_top.dart';
 import '../../ui/ui.dart';
 import 'appearance_section.dart';
+import 'data_section.dart';
 import 'planning_section.dart';
+import 'privacy_section.dart';
 import 'region_section.dart';
 import 'study_section.dart';
 
@@ -63,8 +65,29 @@ const settingsSections = [
     words: ['Target recall', 'Most reviews a day', 'New cards a day'],
     builder: _study,
   ),
-  // Task 6b: the 'privacy' section goes here, in `privacy_section.dart`.
-  // Task 6b: the 'data' section goes here, in `data_section.dart`.
+  SettingsSection(
+    key: 'privacy',
+    title: 'Privacy and security',
+    words: [
+      'App lock',
+      'PIN',
+      'Fingerprint',
+      'Face',
+      'Show diary text in previews',
+    ],
+    builder: _privacy,
+  ),
+  SettingsSection(
+    key: 'data',
+    title: 'Data',
+    words: [
+      'Back up everything',
+      'Restore a backup',
+      'Export everything as Markdown',
+      'History',
+    ],
+    builder: _data,
+  ),
   SettingsSection(
     key: 'planning',
     title: 'Planning style',
@@ -76,6 +99,8 @@ const settingsSections = [
 Widget _appearance(BuildContext context) => const AppearanceSection();
 Widget _region(BuildContext context) => const RegionSection();
 Widget _study(BuildContext context) => const StudySection();
+Widget _privacy(BuildContext context) => const PrivacySection();
+Widget _data(BuildContext context) => const DataSection();
 Widget _planning(BuildContext context) => const PlanningSection();
 
 class SettingsPage extends StatefulWidget {

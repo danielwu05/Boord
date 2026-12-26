@@ -10,6 +10,7 @@ import 'package:borrd/data/providers.dart';
 import 'package:borrd/data/record.dart';
 import 'package:borrd/data/store.dart';
 import 'package:borrd/data/zip.dart';
+import 'package:borrd/features/settings/data_section.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -106,7 +107,10 @@ void main() {
       container.listen(reviewQueueProvider, (_, _) {});
       container.listen(diaryEntriesProvider, (_, _) {});
       container.listen(tasksProvider, (_, _) {});
-      await timed('restore on screen', () => restoreBackup(shown, bytes));
+      await timed('restore on screen', () => restoreInto(container, bytes));
+      await timed('reading it all again', () async {
+        container.read(reviewQueueProvider);
+      });
       container.dispose();
       shown.close();
     },
