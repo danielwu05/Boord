@@ -221,6 +221,21 @@ void main() {
       expect(container.read(settingsProvider), mine);
     });
 
+    test('selecting a list tells only of changes to it', () {
+      final repo = container.read(settingsRepoProvider);
+      void change(Settings Function(Settings) edit) =>
+          repo.save(edit(container.read(settingsProvider)), message: 'm');
+      change((s) => s.copyWith(tabs: ['diary']));
+      final tabs = count(settingsProvider.select((s) => s.tabs));
+      final quickAccess = count(settingsProvider.select((s) => s.quickAccess));
+      change((s) => s.copyWith(dailyCap: 50));
+      container.read(settingsProvider);
+      expect((tabs(), quickAccess()), (0, 0));
+      change((s) => s.copyWith(tabs: ['gym']));
+      container.read(settingsProvider);
+      expect((tabs(), quickAccess()), (1, 0));
+    });
+
     test('two changes in a row are both kept', () {
       void change(Settings Function(Settings) edit) => container
           .read(settingsRepoProvider)
@@ -293,6 +308,38 @@ void main() {
       expect(changes(), 1);
       await pass(_minute);
       expect(changes(), 1);
+    });
+
+    timed('changes at midnight on days when the clocks change', (tester) async {
+      // The days of 2018 and 2026 that are not 24 hours long here. São Paulo
+      // changed its clocks at midnight itself in 2018.
+      final days = [
+        for (final year in [2018, 2026])
+          for (var d = Day(year, 1, 1); d.year == year; d = d.addDays(1))
+            if (d.addDays(1).at(0).difference(d.at(0)) !=
+                const Duration(days: 1))
+              d,
+      ];
+      if (days.isEmpty) {
+        markTestSkipped('No clock changes in this time zone');
+        return;
+      }
+      container.read(todayProvider);
+      for (final short in days) {
+        // The nights before and after it.
+        for (final day in [short.addDays(-1), short]) {
+          final midnight = day.addDays(1).at(0);
+          clock.current = midnight.subtract(const Duration(seconds: 30));
+          container.read(todayProvider.notifier).recheck();
+          expect(container.read(todayProvider), day);
+          clock.advance(const Duration(seconds: 29));
+          await tester.pump(const Duration(seconds: 29));
+          expect(container.read(todayProvider), day);
+          clock.advance(const Duration(seconds: 1, milliseconds: 1));
+          await tester.pump(const Duration(seconds: 1, milliseconds: 1));
+          expect(container.read(todayProvider), day.addDays(1));
+        }
+      }
     });
 
     timed('catches up after sleep, when timers stood still', (tester) async {

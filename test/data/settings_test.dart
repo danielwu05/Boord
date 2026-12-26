@@ -135,9 +135,40 @@ void main() {
       expect(s.weekStart, WeekStart.monday);
       expect(s.birthDate, isNull);
     }
-    expect(read({'tabs': null}).tabs, const Settings().tabs);
-    expect(read({'tabs': <Object?>[]}).tabs, isEmpty);
     expect(read({'startPage': ''}).startPage, 'today');
+  });
+
+  test('a damaged page list gives the defaults, an empty one stays empty', () {
+    const d = Settings();
+    for (final bad in <Object?>[
+      null,
+      'today',
+      [1, 2],
+      [null],
+      [''],
+      ['diary', 3],
+    ]) {
+      final s = read({'tabs': bad, 'quickAccess': bad});
+      expect((s.tabs, s.quickAccess), (d.tabs, d.quickAccess), reason: '$bad');
+    }
+    final empty = read({'tabs': <Object?>[], 'quickAccess': <Object?>[]});
+    expect(empty.tabs, isEmpty);
+    expect(empty.quickAccess, isEmpty);
+  });
+
+  test('equal page lists are the same object', () {
+    final a = read({
+      'tabs': ['diary', 'gym'],
+    });
+    final b = read({
+      'tabs': ['diary', 'gym'],
+      'userName': 'Ana',
+    });
+    expect(b.tabs, same(a.tabs));
+    expect(b.copyWith(userName: 'x').tabs, same(a.tabs));
+    expect(read(const {}).tabs, same(const Settings().tabs));
+    expect(a.copyWith(tabs: ['gym', 'diary']).tabs, ['gym', 'diary']);
+    expect(() => a.tabs.add('x'), throwsUnsupportedError);
   });
 
   test('the first weekday follows the Day numbering', () {

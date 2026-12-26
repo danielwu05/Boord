@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart' show Color, ThemeMode;
 
 import '../core/day.dart';
@@ -313,12 +315,23 @@ double _readDouble(
   required double max,
 }) => value is num && value.isFinite ? value.clamp(min, max).toDouble() : or;
 
-/// Page ids without repeats.
+/// Page ids without repeats, or [or] when the list is damaged. An empty list is
+/// a choice of the user.
+///
+/// Equal lists are the same object, so that `select` on a list notices only
+/// changes to it.
 List<String> _readPages(Object? value, List<String> or, {int? max}) {
-  if (value is! List) return or;
-  final pages = value.whereType<String>().toSet();
-  return List.unmodifiable(max == null ? pages : pages.take(max));
+  if (value is! List || value.any((id) => id is! String || id.isEmpty)) {
+    return or;
+  }
+  final pages = value.cast<String>().toSet().take(max ?? value.length);
+  final key = jsonEncode([...pages]);
+  if (key == jsonEncode(or)) return or;
+  return _pageLists[key] ??= List.unmodifiable(pages);
 }
+
+/// Every page list read so far. There are only as many as the user arranged.
+final _pageLists = <String, List<String>>{};
 
 final _hexColor = RegExp(r'^#[0-9a-fA-F]{6}$');
 

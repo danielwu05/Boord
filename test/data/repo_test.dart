@@ -633,6 +633,62 @@ void main() {
       );
     });
 
+    test('names are sorted without regard to accents or case', () {
+      void sorted<T extends Model>(
+        RecordType<T> type,
+        T Function(String id, String name) make,
+        String Function(T) name,
+      ) {
+        const names = [
+          'Zoology',
+          'Álgebra',
+          'algebra II',
+          'Algebra',
+          'E\u0301tica', // With a separate accent.
+          'Estatística',
+          'Çırak',
+          'Cinema',
+          'Física',
+          'Øre',
+          'Ozone',
+        ];
+        repos.commit('m', (batch) {
+          for (final (i, name) in names.indexed) {
+            batch.save(make('$i', name));
+          }
+          // Equal names keep the order they were made in.
+          batch.save(make('b', 'Zoology'));
+        });
+        final all = repos.of(type).all();
+        expect(all.map(name), [
+          'Algebra',
+          'Álgebra',
+          'algebra II',
+          'Cinema',
+          'Çırak',
+          'Estatística',
+          'E\u0301tica',
+          'Física',
+          'Øre',
+          'Ozone',
+          'Zoology',
+          'Zoology',
+        ]);
+        expect(all.last.id, 'b');
+      }
+
+      sorted(
+        RecordTypes.topic,
+        (id, name) => Topic(id: id, name: name),
+        (t) => t.name,
+      );
+      sorted(
+        RecordTypes.tag,
+        (id, name) => Tag(id: id, name: name),
+        (t) => t.name,
+      );
+    });
+
     test('every type can be saved and read back', () {
       final at = clock.now();
       final day = Day(2026, 12, 26);

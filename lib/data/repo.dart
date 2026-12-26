@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../core/clock.dart';
 import 'models.dart';
 import 'models/model.dart' show sameJson;
+import 'name_order.dart';
 import 'record.dart';
 import 'settings.dart';
 import 'store.dart';
@@ -79,7 +80,7 @@ abstract final class RecordTypes {
     _compareChecks,
   );
 
-  /// By name, ignoring case.
+  /// By name, ignoring case and accents.
   static const topic = RecordType<Topic>(
     Topic.typeName,
     Topic.fromRecord,
@@ -93,7 +94,7 @@ abstract final class RecordTypes {
     _compareIds,
   );
 
-  /// By name, ignoring case.
+  /// By name, ignoring case and accents.
   static const tag = RecordType<Tag>(
     Tag.typeName,
     Tag.fromRecord,
@@ -198,12 +199,10 @@ int _compareHabits(Habit a, Habit b) => _then(a.order.compareTo(b.order), a, b);
 int _compareChecks(HabitCheck a, HabitCheck b) =>
     _then(a.day.compareTo(b.day), a, b);
 
-int _compareTopics(Topic a, Topic b) => _compareNames(a.name, b.name, a, b);
+int _compareTopics(Topic a, Topic b) =>
+    _then(compareNames(a.name, b.name), a, b);
 
-int _compareTags(Tag a, Tag b) => _compareNames(a.name, b.name, a, b);
-
-int _compareNames(String nameA, String nameB, Model a, Model b) =>
-    _then(nameA.toLowerCase().compareTo(nameB.toLowerCase()), a, b);
+int _compareTags(Tag a, Tag b) => _then(compareNames(a.name, b.name), a, b);
 
 int _compareReviews(Review a, Review b) => _then(a.at.compareTo(b.at), a, b);
 
