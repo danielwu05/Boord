@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/day.dart';
+import '../../data/providers.dart';
+import '../../shell/format.dart';
 import '../../shell/module.dart';
-import '../../shell/unbuilt.dart';
+import 'agenda_block.dart';
+import 'calendar_page.dart';
+import 'event_editor.dart';
 
 class CalendarModule extends FeatureModule {
   const CalendarModule();
@@ -13,9 +19,60 @@ class CalendarModule extends FeatureModule {
       title: 'Calendar',
       icon: Icons.calendar_month_outlined,
       group: NavGroup.plan,
-      builder: _build,
+      builder: _page,
     ),
   ];
 
-  static Widget _build(BuildContext context) => const UnbuiltPage('Calendar');
+  static Widget _page(BuildContext context) => const CalendarPage();
+
+  @override
+  List<BlockDef> get todayBlocks => const [
+    BlockDef(key: 'agenda', title: 'Agenda', builder: _agenda),
+  ];
+
+  static Widget _agenda(BuildContext context) => const AgendaBlock();
+
+  @override
+  List<SearchHit> search(Ref ref, String query) => [
+    if (textMatches('New event', query))
+      SearchHit.run(
+        kind: SearchHit.actions,
+        title: 'New event',
+        onOpen: (context) {
+          final clock = ProviderScope.containerOf(
+            context,
+            listen: false,
+          ).read(clockProvider);
+          editEvent(context, newEvent(clock.now()));
+        },
+      ),
+    if (query.isNotEmpty) ..._events(ref, query),
+  ];
+
+  /// Coming events first, the next one on top; then past ones, newest first.
+  Iterable<SearchHit> _events(Ref ref, String query) {
+    final (order, time24) = ref.watch(
+      settingsProvider.select((s) => (s.dateFormat, s.time24)),
+    );
+    final start = ref.watch(todayProvider).at(0);
+    final found = [
+      for (final event in ref.watch(calEventsProvider))
+        if (textMatches(event.title, query) || textMatches(event.notes, query))
+          event,
+    ];
+    final coming = found.where((e) => !e.end.isBefore(start)).toList();
+    final past = found.where((e) => e.end.isBefore(start)).toList();
+    return [
+      for (final event in coming.followedBy(past.reversed))
+        SearchHit(
+          kind: 'Events',
+          title: event.title.trim().isEmpty ? 'Untitled event' : event.title,
+          sub:
+              '${formatDate(Day.of(event.start), order)} · '
+              '${formatTime(event.start, time24: time24)}',
+          pageId: 'calendar',
+          args: event,
+        ),
+    ];
+  }
 }

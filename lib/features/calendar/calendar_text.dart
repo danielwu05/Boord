@@ -1,0 +1,57 @@
+import 'package:intl/intl.dart';
+
+import '../../core/day.dart';
+import '../../data/models.dart';
+import '../../data/settings.dart';
+import '../../shell/format.dart';
+import 'day_plan.dart';
+
+/// The calendar's filters, in order.
+const filterNames = {
+  Category.classes: 'Classes',
+  Category.study: 'Study',
+  Category.personal: 'Personal',
+  Category.review: 'Reviews',
+};
+
+/// What to call [item], which may have no title.
+String itemName(PlanItem item) => switch (item) {
+  _ when item.title.trim().isNotEmpty => item.title,
+  PlannedEvent() => 'Untitled event',
+  _ => 'Untitled',
+};
+
+/// When [item] happens, as seen on [day]: `09:00`, or `09:00–10:30` with
+/// [range]. Items that cross midnight say so.
+String itemTime(
+  PlanItem item,
+  Day day, {
+  required bool time24,
+  bool range = false,
+}) {
+  String time(DateTime t) => formatTime(t, time24: time24);
+  final from = day.at(0), to = day.addDays(1).at(0);
+  if (!item.start.isAfter(from) && !item.end.isBefore(to)) return 'All day';
+  if (item.start.isBefore(from)) return 'Until ${time(item.end)}';
+  if (item.end.isAfter(to)) return 'From ${time(item.start)}';
+  if (!range || !item.end.isAfter(item.start)) return time(item.start);
+  return '${time(item.start)}–${time(item.end)}';
+}
+
+/// Whether [item] is on [day] from its start to its end, or began earlier.
+bool hasNoSlot(PlanItem item, Day day) =>
+    item.start.isBefore(day.at(0)) ||
+    itemTime(item, day, time24: true) == 'All day';
+
+/// What the filters leave of [plan].
+List<PlanItem> shownItems(DayPlan plan, Set<Category> off) => [
+  for (final item in plan.withoutUsedWindows)
+    if (!off.contains(item.category)) item,
+];
+
+/// The first day of the week around [day].
+Day startOfWeek(Day day, WeekStart start) =>
+    day.addDays(-((day.weekday - start.weekday + 7) % 7));
+
+/// `Mon`.
+String weekdayName(Day day) => DateFormat('EEE').format(day.at(12));

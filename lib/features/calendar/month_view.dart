@@ -1,0 +1,186 @@
+import 'dart:math';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/day.dart';
+import '../../data/models.dart';
+import '../../data/providers.dart';
+import '../../shell/format.dart';
+import '../../theme/borrd_theme.dart';
+import '../../ui/ui.dart';
+import 'calendar_text.dart';
+import 'day_plan.dart';
+
+/// The month around [day]. Every day opens on tap.
+class MonthView extends ConsumerWidget {
+  const MonthView({
+    super.key,
+    required this.day,
+    required this.off,
+    required this.onDay,
+  });
+
+  final Day day;
+  final Set<Category> off;
+  final ValueChanged<Day> onDay;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = BorrdTheme.of(context);
+    final weekStart = ref.watch(settingsProvider.select((s) => s.weekStart));
+    final first = startOfWeek(Day(day.year, day.month, 1), weekStart);
+    final last = Day(day.year, day.month + 1, 0);
+    final weeks = last.diff(first) ~/ 7 + 1;
+    final gap = ScreenSize.of(context) == ScreenSize.phone ? 4.0 : 6.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: gap,
+      children: [
+        ExcludeSemantics(
+          child: Row(
+            children: [
+              for (var i = 0; i < 7; i++)
+                Expanded(
+                  child: Text(
+                    weekdayName(first.addDays(i)),
+                    textAlign: TextAlign.center,
+                    style: body(context, size: 12, color: tokens.mute),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        for (var week = 0; week < weeks; week++)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: gap,
+              children: [
+                for (var i = 0; i < 7; i++)
+                  Expanded(
+                    child: _DayCell(
+                      day: first.addDays(week * 7 + i),
+                      month: day.month,
+                      off: off,
+                      onDay: onDay,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _DayCell extends ConsumerWidget {
+  const _DayCell({
+    required this.day,
+    required this.month,
+    required this.off,
+    required this.onDay,
+  });
+
+  final Day day;
+  final int month;
+  final Set<Category> off;
+  final ValueChanged<Day> onDay;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = BorrdTheme.of(context);
+    final plan = ref.watch(dayPlanProvider(day));
+    final order = ref.watch(settingsProvider.select((s) => s.dateFormat));
+    final isToday = day == ref.watch(todayProvider);
+    final phone = ScreenSize.of(context) == ScreenSize.phone;
+    final items = [
+      for (final item in shownItems(plan, off))
+        if (item is! PlannedReview) item,
+    ];
+    final hasReviews = plan.reviewCount > 0 && !off.contains(Category.review);
+    final width = max(1.0, tokens.borderWidth);
+
+    Widget line(String text, {bool review = false, bool weekly = false}) =>
+        Framed(
+          color: weekly ? tokens.fill2 : null,
+          borderColor: review
+              ? tokens.accent
+              : (weekly ? tokens.line : tokens.ink),
+          borderWidth: 1,
+          dashed: review,
+          radius: min(tokens.r2, 8),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+          child: OpensInFull(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: body(
+                context,
+                size: 11.5,
+                color: review ? tokens.accent : tokens.ink,
+              ),
+            ),
+          ),
+        );
+
+    final number = Text(
+      '${day.date}',
+      style: display(context, weight: FontWeight.w700),
+    );
+    final count = items.isEmpty ? null : cap(items.length);
+    return Pressable(
+      onTap: () => onDay(day),
+      label: [
+        formatLongDay(day, order),
+        items.length == 1 ? '1 item' : '${items.length} items',
+        if (hasReviews) '${plan.reviewCount} reviews',
+      ].join(', '),
+      radius: tokens.r3,
+      builder: (_, active) => Opacity(
+        opacity: day.month == month ? 1 : 0.45,
+        child: Framed(
+          color: active ? tokens.fill2 : tokens.card,
+          borderColor: isToday ? tokens.ink : tokens.line,
+          borderWidth: isToday ? width + 1 : width,
+          radius: tokens.r3,
+          padding: EdgeInsets.all((phone ? 3 : 6) - (isToday ? 1 : 0)),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: phone ? 44 : 88),
+            child: phone
+                ? Column(
+                    children: [
+                      number,
+                      if (count != null)
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            count,
+                            style: body(context, size: 12, color: tokens.mute),
+                          ),
+                        ),
+                      if (hasReviews) Dot(color: tokens.accent, size: 8),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 4,
+                    children: [
+                      number,
+                      if (hasReviews) line('Reviews', review: true),
+                      for (final item in items.take(2))
+                        line(itemName(item), weekly: item is PlannedBlock),
+                      if (items.length > 2)
+                        Text(
+                          '+ ${full(items.length - 2)}',
+                          style: body(context, size: 12, color: tokens.mute),
+                        ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
