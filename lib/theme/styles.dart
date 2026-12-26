@@ -28,6 +28,11 @@ StyleTokens resolveStyle({
   final p = brightness == Brightness.light ? light : dark;
   final (r1, r2, r3) = p.radii;
   final primary = accent ?? p.accent;
+  // The wireframe picks two shades by hand for Classic as it ships, and mixes
+  // them once anything is customised.
+  final untouched =
+      id == StyleId.classic && accent == null && font == null && corners == 1;
+  final shades = untouched ? _classicShades[brightness] : null;
   // Rounded so that 14 * 1.6 is 22.4, not 22.400000000000002.
   double scaled(double radius) =>
       (radius * corners * 100).roundToDouble() / 100;
@@ -36,14 +41,14 @@ StyleTokens resolveStyle({
     background: p.background,
     side: p.side,
     fill: p.fill,
-    fill2: Color.lerp(p.fill, p.line, 0.55)!,
+    fill2: shades?.fill2 ?? Color.lerp(p.fill, p.line, 0.55)!,
     line: p.line,
     ink: p.ink,
     mute: p.mute,
     accent: primary,
     onAccent: accent == null ? p.onAccent : _textOn(accent),
     accent2: p.accent2,
-    accentSoft: Color.lerp(p.card, primary, 0.16)!,
+    accentSoft: shades?.accentSoft ?? Color.lerp(p.card, primary, 0.16)!,
     bodyFont: font ?? p.bodyFont,
     displayFont: font ?? p.displayFont,
     r1: scaled(r1),
@@ -87,6 +92,12 @@ class _Palette {
   final double borderWidth;
   final ShadowKind shadow;
 }
+
+// From the `:root` variables in docs/wireframe/index.html.
+const _classicShades = {
+  Brightness.light: (fill2: Color(0xffe3e7ef), accentSoft: Color(0xfffde6ef)),
+  Brightness.dark: (fill2: Color(0xff1e2b57), accentSoft: Color(0xff3a1030)),
+};
 
 // Ported from `STY` in docs/wireframe/wfx.js.
 const _styles = <StyleId, ({_Palette light, _Palette dark})>{

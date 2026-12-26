@@ -33,4 +33,34 @@ class StyleTokens {
   final double r1, r2, r3, borderWidth;
   final ShadowKind shadow;
   final bool pillTags;
+
+  Object get _values => (
+    card,
+    background,
+    side,
+    fill,
+    fill2,
+    line,
+    ink,
+    mute,
+    accent,
+    onAccent,
+    accent2,
+    accentSoft,
+    bodyFont,
+    displayFont,
+    r1,
+    r2,
+    r3,
+    borderWidth,
+    shadow,
+    pillTags,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is StyleTokens && other._values == _values;
+
+  @override
+  int get hashCode => _values.hashCode;
 }

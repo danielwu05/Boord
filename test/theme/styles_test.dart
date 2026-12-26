@@ -75,10 +75,29 @@ void main() {
     expect(t.ink, const Color(0xffe8ecf6));
   });
 
-  test('fill2 and accentSoft are mixed from the palette', () {
-    final t = light(StyleId.classic);
-    expect(t.fill2, Color.lerp(t.fill, t.line, 0.55));
-    expect(t.accentSoft, Color.lerp(t.card, t.accent, 0.16));
+  test('untouched Classic uses the wireframe\'s hand-picked shades', () {
+    final day = light(StyleId.classic);
+    expect(day.fill2, const Color(0xffe3e7ef));
+    expect(day.accentSoft, const Color(0xfffde6ef));
+    final night = resolveStyle(
+      id: StyleId.classic,
+      brightness: Brightness.dark,
+    );
+    expect(night.fill2, const Color(0xff1e2b57));
+    expect(night.accentSoft, const Color(0xff3a1030));
+  });
+
+  test('customised Classic mixes its shades like every other style', () {
+    for (final t in [
+      // The style's own pink, chosen by hand, still counts as custom.
+      light(StyleId.classic, accent: const Color(0xffe0115f)),
+      light(StyleId.classic, font: 'Inter'),
+      light(StyleId.classic, corners: 1.6),
+      light(StyleId.minimal),
+    ]) {
+      expect(t.fill2, Color.lerp(t.fill, t.line, 0.55));
+      expect(t.accentSoft, Color.lerp(t.card, t.accent, 0.16));
+    }
   });
 
   test('Brutalist is square, with square tags and a hard shadow', () {
@@ -111,5 +130,23 @@ void main() {
   test('a custom font replaces both fonts', () {
     final t = light(StyleId.rosewood, font: 'Fredoka');
     expect([t.bodyFont, t.displayFont], ['Fredoka', 'Fredoka']);
+  });
+
+  test('tokens with the same values are equal', () {
+    expect(light(StyleId.ios), light(StyleId.ios));
+    expect(light(StyleId.ios).hashCode, light(StyleId.ios).hashCode);
+  });
+
+  test('tokens that differ in anything are not equal', () {
+    final base = light(StyleId.classic);
+    for (final other in [
+      light(StyleId.minimal),
+      light(StyleId.classic, accent: const Color(0xffffff00)),
+      light(StyleId.classic, font: 'Inter'),
+      light(StyleId.classic, corners: 0.6),
+      resolveStyle(id: StyleId.classic, brightness: Brightness.dark),
+    ]) {
+      expect(other, isNot(base));
+    }
   });
 }

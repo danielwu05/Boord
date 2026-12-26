@@ -16,6 +16,10 @@ class BorrdTheme extends InheritedWidget {
 }
 
 /// Running text in the style's body font.
+///
+/// The weight axis of the bundled variable fonts follows `fontWeight`, so
+/// `copyWith(fontWeight:)` and the system bold-text setting both work. Don't
+/// add a `wght` font variation: it would override them.
 TextStyle body(
   BuildContext context, {
   double size = 16,
@@ -31,7 +35,6 @@ TextStyle display(
   Color? color,
 }) => _text(context, BorrdTheme.of(context).displayFont, size, weight, color);
 
-// The bundled fonts are variable, so the weight axis has to be set too.
 TextStyle _text(
   BuildContext context,
   String family,
@@ -42,6 +45,5 @@ TextStyle _text(
   fontFamily: family,
   fontSize: size,
   fontWeight: weight,
-  fontVariations: [FontVariation('wght', weight.value.toDouble())],
   color: color ?? BorrdTheme.of(context).ink,
 );
