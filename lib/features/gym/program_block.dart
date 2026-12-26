@@ -21,6 +21,9 @@ class ProgramBlock extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final program = ref.watch(gymProgramProvider);
     final today = ref.watch(todayProvider).weekday;
+    final first = ref.watch(
+      settingsProvider.select((s) => s.weekStart.weekday),
+    );
     final count = program.where(isTraining).length;
     return Block(
       title: 'Training program',
@@ -35,7 +38,9 @@ class ProgramBlock extends ConsumerWidget {
             spacing: gap,
             runSpacing: gap,
             children: [
-              for (final day in program)
+              for (final day in [
+                for (var i = 0; i < 7; i++) program[(first + i) % 7],
+              ])
                 SizedBox(
                   width: width,
                   child: _DayCard(

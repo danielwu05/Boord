@@ -2,6 +2,7 @@ import 'package:borrd/core/day.dart';
 import 'package:borrd/data/models.dart';
 import 'package:borrd/data/record.dart';
 import 'package:borrd/data/repo.dart';
+import 'package:borrd/data/settings.dart';
 import 'package:borrd/data/store.dart';
 import 'package:borrd/features/gym/day_dialog.dart';
 import 'package:borrd/features/gym/gym_page.dart';
@@ -160,6 +161,18 @@ void main() {
     await tapText(tester, 'Save session');
     expect(sessions().single.name, 'Legs');
     expect(Day.of(sessions().single.at), today.addDays(-1));
+  });
+
+  testWidgets('the week starts on the day set', (tester) async {
+    repos.of(RecordTypes.settings).save(
+      const Settings().copyWith(weekStart: WeekStart.sunday),
+      message: 'seed',
+    );
+    await pump(tester, size: phone);
+    expect(
+      tester.getTopLeft(find.text('Sunday')).dy,
+      lessThan(tester.getTopLeft(find.text('Monday')).dy),
+    );
   });
 
   testWidgets('days swap in one commit', (tester) async {
