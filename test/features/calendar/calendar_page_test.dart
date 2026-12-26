@@ -5,6 +5,7 @@ import 'package:borrd/data/settings.dart';
 import 'package:borrd/features/calendar/agenda_block.dart';
 import 'package:borrd/features/calendar/calendar_module.dart';
 import 'package:borrd/features/calendar/calendar_page.dart';
+import 'package:borrd/features/calendar/plan_chips.dart';
 import 'package:borrd/features/calendar/week_view.dart';
 import 'package:borrd/shell/registry.dart';
 import 'package:borrd/ui/ui.dart';
@@ -380,6 +381,9 @@ void main() {
             tester,
             (_) => inShell(_Showing(view, open: full)),
           );
+          if (full && view != CalendarView.month) {
+            expect(find.text('+ 2 more topics'), findsOneWidget);
+          }
         });
       }
     }
@@ -437,6 +441,9 @@ void main() {
           );
           await tester.pump(const Duration(milliseconds: 200));
           await tester.pumpAndSettle();
+          if (view != CalendarView.month) {
+            expect(find.text('Entropy'), findsOneWidget);
+          }
           await shot(tester, 'calendar-$name-${view.name}-${brightness.name}');
         });
       }
@@ -462,29 +469,37 @@ class _ShowingState extends ConsumerState<_Showing> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(calendarLookProvider.notifier).show(widget.view);
     });
-    if (widget.open) {
-      Future<void>.delayed(const Duration(milliseconds: 100), _openReviews);
-    }
+    if (widget.open) _openReviews(3);
   }
 
-  void _openReviews() {
-    if (!mounted) return;
+  /// Opens the reviews in the first of the next [frames] that shows them.
+  void _openReviews(int frames) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || frames == 0) return;
+        if (!_open()) _openReviews(frames - 1);
+      });
+
+  bool _open() {
+    var opened = false;
     void visit(Element element) {
-      if (element.widget case final Pressable p when p.expanded == false) {
-        final texts = <String>[];
-        void read(Element e) {
-          if (e.widget case Text(:final data?)) texts.add(data);
-          e.visitChildren(read);
+      if (element.widget case ReviewChip()) {
+        void press(Element e) {
+          if (e.widget case final Pressable p) {
+            p.onTap!();
+            opened = true;
+          } else {
+            e.visitChildren(press);
+          }
         }
 
-        read(element);
-        if (texts.any((t) => t.contains('Reviews'))) p.onTap!();
-        return;
+        press(element);
+      } else {
+        element.visitChildren(visit);
       }
-      element.visitChildren(visit);
     }
 
     context.visitChildElements(visit);
+    return opened;
   }
 
   @override
