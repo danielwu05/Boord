@@ -1,0 +1,155 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/models.dart';
+import '../../data/providers.dart';
+import '../../theme/borrd_theme.dart';
+import '../../ui/ui.dart';
+import 'day_dialog.dart';
+import 'gym_data.dart';
+import 'gym_state.dart';
+
+/// The week, one card a day.
+class ProgramBlock extends ConsumerWidget {
+  const ProgramBlock({super.key, required this.editing});
+
+  final bool editing;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final program = ref.watch(gymProgramProvider);
+    final today = ref.watch(todayProvider).weekday;
+    final count = program.where(isTraining).length;
+    return Block(
+      title: 'Training program',
+      trailing: Text('$count training ${count == 1 ? 'day' : 'days'} a week'),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          const gap = 8.0;
+          final least = MediaQuery.textScalerOf(context).scale(180);
+          final columns = max(1, (box.maxWidth + gap) ~/ (least + gap));
+          final width = (box.maxWidth - gap * (columns - 1)) / columns;
+          return Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: [
+              for (final day in program)
+                SizedBox(
+                  width: width,
+                  child: _DayCard(
+                    day: day,
+                    program: program,
+                    today: day.day == today,
+                    editing: editing,
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _DayCard extends ConsumerWidget {
+  const _DayCard({
+    required this.day,
+    required this.program,
+    required this.today,
+    required this.editing,
+  });
+
+  final GymDay day;
+  final List<GymDay> program;
+  final bool today, editing;
+
+  void _move(WidgetRef ref, int by) {
+    final other = program[(day.day + by) % 7];
+    swapDays(ref.read(reposProvider), day, other);
+    ref.read(gymDraftsProvider.notifier).swapDays(day.day, other.day);
+    ref.read(gymUndoProvider.notifier).clear();
+  }
+
+  void _rest(WidgetRef ref) {
+    final repo = ref.read(gymDayRepoProvider);
+    final old = day;
+    final name = weekdayNames[old.day];
+    repo.save(GymDay(day: old.day), message: 'Made $name a rest day');
+    ref
+        .read(gymUndoProvider.notifier)
+        .offer(
+          'Made $name a rest day.',
+          () => repo.save(old, message: 'Restored the $name workout'),
+        );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = BorrdTheme.of(context);
+    final training = isTraining(day);
+    final what = training ? workoutName(day.name) : 'rest day';
+    final muted = body(context, size: 13.6, color: tokens.mute);
+    return Framed(
+      borderColor: today ? tokens.ink : tokens.line,
+      borderWidth: today ? 2.5 : 1.5,
+      radius: tokens.r2,
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
+        children: [
+          Text(
+            today ? '${weekdayNames[day.day]} · today' : weekdayNames[day.day],
+            style: display(context, weight: FontWeight.w700),
+          ),
+          if (training)
+            ExpandableText(workoutName(day.name), style: muted)
+          else
+            Text('Rest day', style: muted),
+          for (final e in day.exercises)
+            ExpandableText(
+              '${e.name} · ${e.sets}×${e.reps}'
+              '${e.kg > 0 ? ' · ${kgText(e.kg)} kg' : ''}',
+              style: body(context, size: 13.6),
+            ),
+          if (editing) ...[
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                IconBtn(
+                  Icons.arrow_back,
+                  small: true,
+                  label: 'Move $what to ${weekdayNames[(day.day + 6) % 7]}',
+                  onPressed: () => _move(ref, -1),
+                ),
+                IconBtn(
+                  Icons.arrow_forward,
+                  small: true,
+                  label: 'Move $what to ${weekdayNames[(day.day + 1) % 7]}',
+                  onPressed: () => _move(ref, 1),
+                ),
+              ],
+            ),
+            if (training) ...[
+              Btn(
+                'Edit',
+                small: true,
+                onPressed: () => showDayDialog(context, day.day),
+              ),
+              Btn('Make rest day', small: true, onPressed: () => _rest(ref)),
+            ] else
+              Btn(
+                'Make training day',
+                small: true,
+                onPressed: () => showDayDialog(context, day.day),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
