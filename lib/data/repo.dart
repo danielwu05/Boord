@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:uuid/data.dart';
 import 'package:uuid/uuid.dart';
 
@@ -223,7 +224,7 @@ class Repo<T extends Model> {
   /// Every item, in the order given at [RecordTypes].
   List<T> all() {
     final items = <T>[
-      for (final record in _repos.store.all(type.name)) type.read(record),
+      for (final record in _repos.store.all(type.name)) ?_read(record),
     ];
     return List.unmodifiable(items..sort(type.compare));
   }
@@ -232,7 +233,7 @@ class Repo<T extends Model> {
   /// are safe to look up.
   T? get(String id) {
     final record = _repos.store.get(type.name, id);
-    return record == null || record.deleted ? null : type.read(record);
+    return record == null || record.deleted ? null : _read(record);
   }
 
   /// Stores [item] in a commit of its own; see [Batch.save]. Returns it with
@@ -244,6 +245,13 @@ class Repo<T extends Model> {
   /// point to it keep its id. Saving the item again brings it back.
   void delete(String id, {required String message}) =>
       _repos.commit(message, (batch) => batch._delete(type.name, id));
+
+  /// Null for a record that cannot be [T], such as settings under another id
+  /// than [Settings.recordId].
+  T? _read(Record record) {
+    final item = type.read(record);
+    return item.id == record.id ? item : null;
+  }
 }
 
 /// The changes that will become one commit. See [Repos.commit].
@@ -415,17 +423,23 @@ class Batch {
 
 /// The way the app reads and writes its data.
 class Repos {
-  Repos(this.store, {required this._clock}) {
+  /// While [mustWait] gives true, watchers are told of writes in the next
+  /// microtask instead of at once.
+  Repos(this.store, {required this._clock, this._mustWait}) {
     _subscription = store.changes.listen(_onStoreChange);
   }
 
   final Store store;
   final Clock _clock;
+  final bool Function()? _mustWait;
   late final StreamSubscription<Set<String>> _subscription;
   final _watchers = <String, List<void Function(Set<String>?)>>{};
 
   /// How many announcements of own writes are still to come, by their types.
   final _expected = <String, int>{};
+
+  /// The changed ids, by type, that the watchers have not been told of yet.
+  final _untold = <String, Set<String>>{};
   int _lastIdTime = 0;
 
   Repo<T> of<T extends Model>(RecordType<T> type) => Repo._(this, type);
@@ -433,6 +447,10 @@ class Repos {
   /// Writes everything [build] does to the batch as one commit, and returns
   /// what [build] returns. Nothing is written if [build] throws, and no commit
   /// is made if nothing changed. [message] is shown in the history.
+  ///
+  /// Throws if the store cannot write, for example when the disk is full; then
+  /// nothing has changed, and the user's input must be kept. An error in a
+  /// watcher is only reported, since the data is stored by then.
   ///
   /// [build] must not be asynchronous.
   R commit<R>(String message, R Function(Batch batch) build) {
@@ -449,13 +467,16 @@ class Repos {
     }
     final commit = store.commit(message, batch._changes);
     if (commit != null) {
-      final ids = <String, Set<String>>{};
       for (final op in commit.ops) {
-        (ids[op.type] ??= {}).add(op.id);
+        (_untold[op.type] ??= {}).add(op.id);
       }
-      final key = _key(ids.keys);
+      final key = _key({for (final op in commit.ops) op.type});
       _expected[key] = (_expected[key] ?? 0) + 1;
-      ids.forEach(_tell);
+      if (_mustWait?.call() ?? false) {
+        scheduleMicrotask(_tellOwn);
+      } else {
+        _tellOwn();
+      }
     }
     return result;
   }
@@ -476,6 +497,9 @@ class Repos {
   /// Calls [onChange] whenever records of [type] have changed: at once, with
   /// their ids, for writes made here, and soon after, with null, for others,
   /// such as a sync or a restore. Returns a function that stops it.
+  ///
+  /// If [onChange] throws, the error is reported and it is called once more,
+  /// with null, in the next microtask.
   void Function() watch(String type, void Function(Set<String>? ids) onChange) {
     final watchers = _watchers[type] ??= [];
     watchers.add(onChange);
@@ -503,9 +527,38 @@ class Repos {
     }
   }
 
+  void _tellOwn() {
+    final untold = {..._untold};
+    _untold.clear();
+    untold.forEach(_tell);
+  }
+
   void _tell(String type, Set<String>? ids) {
     for (final watcher in [...?_watchers[type]]) {
+      if (_succeeds(watcher, ids)) continue;
+      scheduleMicrotask(() {
+        if (_watchers[type]?.contains(watcher) ?? false) {
+          _succeeds(watcher, null);
+        }
+      });
+    }
+  }
+
+  /// Whether [watcher] did not throw. Reports the error if it did.
+  static bool _succeeds(void Function(Set<String>?) watcher, Set<String>? ids) {
+    try {
       watcher(ids);
+      return true;
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'borrd',
+          context: ErrorDescription('while showing stored changes'),
+        ),
+      );
+      return false;
     }
   }
 

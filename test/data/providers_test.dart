@@ -205,6 +205,22 @@ void main() {
       expect(container.read(settingsProvider), changed);
     });
 
+    test('come only from the record with the right id', () async {
+      container.read(settingsProvider);
+      store.commit('sync', [
+        const Change.set('settings', 'another', {'dailyCap': 7}),
+      ]);
+      await pumpEventQueue();
+      expect(container.read(settingsProvider), const Settings());
+      final repo = container.read(settingsRepoProvider);
+      expect(repo.all(), isEmpty);
+      expect(repo.get('another'), isNull);
+      final mine = const Settings().copyWith(dailyCap: 50);
+      repo.save(mine, message: 'm');
+      expect(repo.all(), [mine]);
+      expect(container.read(settingsProvider), mine);
+    });
+
     test('two changes in a row are both kept', () {
       void change(Settings Function(Settings) edit) => container
           .read(settingsRepoProvider)

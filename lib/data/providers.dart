@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/clock.dart';
@@ -26,10 +28,27 @@ final reposProvider = Provider<Repos>((ref) {
   final repos = Repos(
     ref.watch(storeProvider),
     clock: ref.watch(clockProvider),
+    mustWait: _isTreeBuilding,
   );
   ref.onDispose(repos.dispose);
   return repos;
 });
+
+/// Whether widgets are being built, moved or removed right now, when providers
+/// must not change. Saves from `initState`, `deactivate` and `dispose` come at
+/// such a time.
+bool _isTreeBuilding() {
+  final WidgetsBinding binding;
+  try {
+    binding = WidgetsBinding.instance;
+  } on Error {
+    return false; // Without a binding there are no widgets.
+  }
+  return binding.schedulerPhase == SchedulerPhase.persistentCallbacks ||
+      // The first build is not part of a frame. This is known in debug builds
+      // only, and only they refuse changes then.
+      (binding.buildOwner?.debugBuilding ?? false);
+}
 
 // One list and one repository per model. The lists show a write as soon as the
 // repository returns, and change only when a record of their own type did.
