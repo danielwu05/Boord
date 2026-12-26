@@ -1,0 +1,410 @@
+import 'dart:math';
+
+import 'package:borrd/core/clock.dart';
+import 'package:borrd/core/hlc.dart';
+import 'package:borrd/data/commit.dart';
+import 'package:borrd/data/record.dart';
+import 'package:borrd/data/store.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'store_helpers.dart';
+
+void main() {
+  late FakeClock clock;
+  late Store a;
+  late Store b;
+  setUp(() {
+    clock = FakeClock(DateTime.utc(2026, 12, 26, 9));
+    a = Store.memory(clock: clock, device: 'a');
+    b = Store.memory(clock: clock, device: 'b');
+    addTearDown(a.close);
+    addTearDown(b.close);
+  });
+
+  test('edits to different fields are both kept', () {
+    a.commit('Add', [
+      set('1', {'x': 0, 'y': 0}),
+    ]);
+    sync(a, b);
+    a.commit('A', [
+      set('1', {'x': 1}),
+    ]);
+    b.commit('B', [
+      set('1', {'y': 1}),
+    ]);
+    sync(a, b);
+    expect(dump(a), {
+      'task/1': {'x': 1, 'y': 1},
+    });
+    expect(dump(b), dump(a));
+    final merged = a.commit('Next', [
+      set('1', {'x': 2}),
+    ])!;
+    expect(merged.parents, hasLength(2));
+    expect(merged.parents, [...merged.parents]..sort());
+  });
+
+  test('the later edit to a field wins and the other stays in history', () {
+    a.commit('Add', [
+      set('1', {'x': 0}),
+    ]);
+    sync(a, b);
+    b.commit('Earlier', [
+      set('1', {'x': 'b'}),
+    ]);
+    clock.advance(const Duration(seconds: 1));
+    a.commit('Later', [
+      set('1', {'x': 'a'}),
+    ]);
+    sync(a, b);
+    for (final store in [a, b]) {
+      expect(store.get('task', '1')!.fields, {'x': 'a'});
+      expect(
+        [
+          for (final c in store.history(type: 'task', id: '1'))
+            c.ops.single.value,
+        ],
+        ['a', 'b', 0],
+      );
+      expect(store.conflicts(), isEmpty);
+    }
+  });
+
+  test('a new operation names every version it replaces', () {
+    final first = a.commit('A', [
+      set('1', {'x': 'a'}),
+    ])!;
+    final second = b.commit('B', [
+      set('1', {'x': 'b'}),
+    ])!;
+    sync(a, b);
+    final third = a.commit('Both', [
+      set('1', {'x': 'c'}),
+    ])!;
+    expect(third.ops.single.base, [first.hlc, second.hlc]);
+    expect(third.hlc.compareTo(second.hlc), greaterThan(0));
+  });
+
+  test('remote commits move the local clock forward', () {
+    final ahead = Store.memory(
+      clock: FakeClock(clock.current.add(const Duration(days: 9))),
+      device: 'z',
+    );
+    addTearDown(ahead.close);
+    final remote = ahead.commit('Ahead', [
+      set('1', {'x': 'z'}),
+    ])!;
+    a.applyRemote([remote]);
+    final local = a.commit('Edit', [
+      set('1', {'x': 'a'}),
+    ])!;
+    expect(local.hlc.compareTo(remote.hlc), greaterThan(0));
+    b.applyRemote([local]);
+    b.applyRemote([remote]);
+    expect(b.get('task', '1')!.fields, {'x': 'a'});
+  });
+
+  test('applying a commit twice does nothing', () {
+    final commit = a.commit('Add', [
+      set('1', {'x': 1}),
+    ])!;
+    b.applyRemote([commit, commit]);
+    b.commit('Edit', [
+      set('1', {'x': 2}),
+    ]);
+    b.applyRemote([commit]);
+    expect(b.history(), hasLength(2));
+    expect(b.get('task', '1')!.fields, {'x': 2});
+    expect(
+      b.commit('Next', [
+        set('1', {'x': 3}),
+      ])!.parents,
+      hasLength(1),
+    );
+  });
+
+  test('a commit can arrive before its parents', () {
+    final one = a.commit('1', [
+      set('1', {'x': 1, 'y': 1}),
+    ])!;
+    final two = a.commit('2', [
+      set('1', {'x': 2}),
+    ])!;
+    final three = a.commit('3', [
+      set('1', {'x': 3}),
+    ])!;
+    b.applyRemote([three]);
+    expect(b.get('task', '1')!.fields, {'x': 3});
+    b.applyRemote([one]);
+    b.applyRemote([two]);
+    expect(dump(b), dump(a));
+    final next = b.commit('4', [
+      set('1', {'x': 4}),
+    ])!;
+    expect(next.parents, [three.id]);
+    expect(next.ops.single.base, [three.hlc]);
+  });
+
+  test('a bad commit refuses the whole batch', () async {
+    final good = a.commit('Good', [
+      set('1', {'x': 1}),
+    ])!;
+    final other = a.commit('Other', [
+      set('1', {'x': 2}),
+    ])!;
+    final bad = Commit(
+      id: other.id,
+      parents: other.parents,
+      device: other.device,
+      hlc: other.hlc,
+      message: 'Changed',
+      ops: other.ops,
+    );
+    final events = <Set<String>>[];
+    b.changes.listen(events.add);
+    expect(() => b.applyRemote([good, bad]), throwsFormatException);
+    await pumpEventQueue();
+    expect(events, isEmpty);
+    expect(b.history(), isEmpty);
+    expect(b.all('task'), isEmpty);
+    b.applyRemote([good]);
+    expect(b.all('task'), hasLength(1));
+  });
+
+  group('text conflicts', () {
+    Change diary(Map<String, Object?> fields) =>
+        Change.set('diary', 'd', fields);
+
+    void diverge() {
+      a.commit('Start', [
+        diary({'text': 'start', 'mood': 1}),
+      ]);
+      sync(a, b);
+      a.commit('A', [
+        diary({'text': 'from a'}),
+      ]);
+      clock.advance(const Duration(seconds: 1));
+      b.commit('B', [
+        diary({'text': 'from b'}),
+      ]);
+      sync(a, b);
+    }
+
+    test('list both texts, newest first, until one is saved', () {
+      diverge();
+      for (final store in [a, b]) {
+        final conflict = store.conflicts().single;
+        expect(
+          (conflict.type, conflict.id, conflict.field),
+          ('diary', 'd', 'text'),
+        );
+        expect(
+          [for (final v in conflict.versions) v.value],
+          ['from b', 'from a'],
+        );
+        expect([for (final v in conflict.versions) v.hlc.device], ['b', 'a']);
+        expect(store.get('diary', 'd')!.fields['text'], 'from b');
+      }
+      a.commit('Join', [
+        diary({'text': 'joined'}),
+      ]);
+      expect(a.conflicts(), isEmpty);
+      sync(a, b);
+      expect(b.conflicts(), isEmpty);
+      expect(b.get('diary', 'd')!.fields['text'], 'joined');
+    });
+
+    test('can be settled by keeping the text already shown', () {
+      diverge();
+      expect(
+        a.commit('Keep', [
+          diary({'text': 'from b'}),
+        ]),
+        isNotNull,
+      );
+      expect(a.conflicts(), isEmpty);
+      expect(a.get('diary', 'd')!.fields['text'], 'from b');
+      expect(
+        a.commit('Keep', [
+          diary({'text': 'from b'}),
+        ]),
+        isNull,
+      );
+    });
+
+    test('stay open when another field is edited or restored', () {
+      diverge();
+      final mood = a.commit('Mood', [
+        diary({'mood': 5}),
+      ])!;
+      a.commit('Mood', [
+        diary({'mood': 6}),
+      ]);
+      expect(a.conflicts(), hasLength(1));
+      a.restore(mood.id);
+      expect(a.get('diary', 'd')!.fields['mood'], 5);
+      expect(a.conflicts(), hasLength(1));
+    });
+
+    test('are settled by restoring one of the texts', () {
+      diverge();
+      final fromA = a.history().firstWhere((c) => c.message == 'A');
+      a.restore(fromA.id);
+      expect(a.get('diary', 'd')!.fields['text'], 'from a');
+      expect(a.conflicts(), isEmpty);
+    });
+
+    test('exist only for long text, and only when the values differ', () {
+      for (final (type, field) in [
+        ('topic', 'notes'),
+        ('event', 'notes'),
+        ('session', 'notes'),
+        ('task', 'notes'),
+        ('diary', 'mood'),
+      ]) {
+        a.commit('A', [
+          Change.set(type, '1', {field: 'a'}),
+        ]);
+        b.commit('B', [
+          Change.set(type, '1', {field: 'b'}),
+        ]);
+      }
+      a.commit('A', [
+        diary({'text': 'same'}),
+      ]);
+      b.commit('B', [
+        diary({'text': 'same'}),
+      ]);
+      sync(a, b);
+      expect([
+        for (final c in a.conflicts()) '${c.type}.${c.field}',
+      ], unorderedEquals(['topic.notes', 'event.notes', 'session.notes']));
+    });
+
+    test('of a deleted record are not listed', () {
+      diverge();
+      a.commit('Delete', [const Change.delete('diary', 'd')]);
+      expect(a.conflicts(), isEmpty);
+      a.commit('Back', [
+        diary({'mood': 2}),
+      ]);
+      expect(a.conflicts(), hasLength(1));
+    });
+  });
+
+  test('any arrival order gives the same records', () {
+    for (var seed = 0; seed < 5; seed++) {
+      final random = Random(seed);
+      final clocks = [
+        for (var i = 0; i < 3; i++)
+          FakeClock(clock.current.add(Duration(seconds: 40 * i))),
+      ];
+      final devices = [
+        for (var i = 0; i < 3; i++)
+          Store.memory(clock: clocks[i], device: 'd$i'),
+      ];
+      final types = ['task', 'diary'];
+      for (var i = 0; i < 200; i++) {
+        final n = random.nextInt(3);
+        // Sometimes backwards, sometimes standing still.
+        clocks[n].advance(Duration(seconds: random.nextInt(20) - 6));
+        final type = types[random.nextInt(2)];
+        final id = '${random.nextInt(4)}';
+        switch (random.nextInt(12)) {
+          case 0:
+            devices[n].commit('Delete', [Change.delete(type, id)]);
+          case 1:
+            final history = devices[n].history();
+            if (history.isNotEmpty) {
+              devices[n].restore(history[random.nextInt(history.length)].id);
+            }
+          case 2:
+            sync(devices[n], devices[(n + 1) % 3]);
+          default:
+            devices[n].commit('Edit', [
+              Change.set(type, id, {
+                ['text', 'x', 'y'][random.nextInt(3)]: random.nextInt(50),
+              }),
+            ]);
+        }
+      }
+      final commits = {
+        for (final device in devices)
+          for (final commit in device.commitsSince({})) commit.id: commit,
+      }.values.toList();
+      final expected = _model(commits);
+      for (final device in devices) {
+        device.applyRemote(commits);
+        expect(dump(device), expected);
+        device.rebuild();
+        expect(dump(device), expected);
+        device.close();
+      }
+      for (var order = 0; order < 20; order++) {
+        final store = Store.memory(clock: clock, device: 'fresh');
+        final shuffled = [...commits]..shuffle(random);
+        while (shuffled.isNotEmpty) {
+          final size = min(shuffled.length, 1 + random.nextInt(9));
+          store.applyRemote(shuffled.sublist(0, size));
+          shuffled.removeRange(0, size);
+        }
+        expect(dump(store), expected, reason: 'seed $seed, order $order');
+        final heads = store.commit('Next', [
+          set('new', {'x': 1}),
+        ])!.parents;
+        final parents = {for (final c in commits) ...c.parents};
+        expect(
+          heads,
+          [
+            for (final c in commits)
+              if (!parents.contains(c.id)) c.id,
+          ]..sort(),
+        );
+        store.close();
+      }
+    }
+  });
+}
+
+/// The merge rules written the slow, obvious way, in the shape of [dump].
+Map<String, Object?> _model(List<Commit> commits) {
+  final fields = <(String, String), Map<String, List<(Hlc, Op)>>>{};
+  for (final commit in commits) {
+    for (final op in commit.ops) {
+      ((fields[(op.type, op.id)] ??= {})[op.field] ??= []).add((
+        commit.hlc,
+        op,
+      ));
+    }
+  }
+  final result = <String, Object?>{};
+  final conflicts = <String, Object?>{};
+  for (final (type, id) in fields.keys) {
+    final values = <String, Object?>{};
+    final texts = <Object?>[];
+    fields[(type, id)]!.forEach((field, ops) {
+      final replaced = {for (final (_, op) in ops) ...op.base};
+      final live = [
+        for (final item in ops)
+          if (!replaced.contains(item.$1)) item,
+      ]..sort((a, b) => b.$1.compareTo(a.$1));
+      if (!live.first.$2.removed) values[field] = live.first.$2.value;
+      if (type == 'diary' && field == 'text') {
+        texts.addAll({for (final (_, op) in live) op.value});
+      }
+    });
+    final deleted = values.remove(deletedField) == true;
+    result['$type/$id'] = deleted ? _deletedText(values) : values;
+    if (texts.length > 1 && !deleted) {
+      conflicts['conflict $type/$id/text'] = texts;
+    }
+  }
+  return {...result, ...conflicts};
+}
+
+String _deletedText(Map<String, Object?> values) {
+  final sorted = {
+    for (final key in values.keys.toList()..sort()) key: values[key],
+  };
+  return 'deleted ${canonicalJson(sorted)}';
+}
