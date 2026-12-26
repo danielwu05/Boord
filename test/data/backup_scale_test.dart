@@ -4,10 +4,12 @@ import 'dart:math';
 
 import 'package:borrd/core/clock.dart';
 import 'package:borrd/data/backup.dart';
+import 'package:borrd/data/markdown_export.dart';
 import 'package:borrd/data/models.dart';
 import 'package:borrd/data/providers.dart';
 import 'package:borrd/data/record.dart';
 import 'package:borrd/data/store.dart';
+import 'package:borrd/data/zip.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -77,6 +79,14 @@ void main() {
       final bytes = await timed('backup', () => exportBackup(from));
       // ignore: avoid_print
       print('${bytes.length ~/ 1000} kB');
+
+      await timed('Markdown', () async {
+        final files = exportMarkdown(from);
+        await Future<void>.delayed(Duration.zero);
+        final zip = zipTexts(files, clock.now());
+        // ignore: avoid_print
+        print('${files.length} files, ${zip.length ~/ 1000} kB');
+      });
 
       final plain = Store.open('${folder.path}/plain.db', clock: clock);
       addTearDown(plain.close);
