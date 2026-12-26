@@ -101,7 +101,8 @@ class Store {
   ///
   /// Returns null, and writes nothing, when everything already is as asked.
   /// Naming a field that has a [FieldConflict] settles the conflict, so name
-  /// only the fields the user edited.
+  /// only the fields the user edited, and give [Change.seen] to replace only
+  /// the texts the user has seen.
   Commit? commit(String message, List<Change> changes) {
     final drafts = <(String, String), _Draft>{};
     for (final change in changes) {
@@ -115,7 +116,13 @@ class Store {
           throw ArgumentError.value(field, 'field', 'Reserved name');
         }
         draft.fields[field] = canonicalJson(value);
-        draft.settles.add(field);
+        if (!change.seen.containsKey(field)) {
+          draft.chosen[field] = null;
+        } else {
+          final seen = change.seen[field];
+          canonicalJson(seen); // Throws when it is not JSON.
+          draft.chosen.putIfAbsent(field, () => [])?.add(seen);
+        }
       });
     }
     final commit = _db.transaction(() => _write(message, drafts));
@@ -258,7 +265,7 @@ class Store {
           op.id,
           past,
         );
-        draft.settles.add(op.field);
+        draft.chosen[op.field] = null;
       }
       return _write('Restored: ${target.message}', drafts);
     });
@@ -357,10 +364,11 @@ class Store {
   /// The operations that turn the current record into [draft].
   List<Op> _ops(String type, String id, _Draft draft) {
     final current = _versions(type, id);
+    final wasDeleted = current[deletedField]?.last.json == 'true';
     final ops = <Op>[];
-    void write(String field, String? json) {
+    void write(String field, String? json, List<_Version> replaced) {
       final base = [
-        for (final hlc in {...?current[field]?.map((v) => v.hlc)})
+        for (final hlc in {for (final version in replaced) version.hlc})
           Hlc.parse(hlc),
       ];
       ops.add(
@@ -378,21 +386,35 @@ class Store {
 
     draft.fields.forEach((field, json) {
       final versions = current[field] ?? const [];
+      var replaced = versions;
+      var settles = false;
+      if (_conflictFields.contains((type, field)) &&
+          draft.chosen.containsKey(field)) {
+        final seen = draft.chosen[field];
+        if (seen == null) {
+          settles = _distinct(versions).length > 1 && !_hasGap(type, id, field);
+        } else {
+          replaced = [
+            for (final version in versions)
+              if (seen.any((value) => _isSeen(version.json, value, wasDeleted)))
+                version,
+          ];
+          settles = replaced.any((version) => !_sameJson(version.json, json));
+        }
+      }
       final now = versions.isEmpty ? null : versions.last.json;
-      final settles =
-          draft.settles.contains(field) &&
-          _conflictFields.contains((type, field)) &&
-          _distinct(versions).length > 1 &&
-          !_hasGap(type, id, field);
-      if (settles || !_sameJson(now, json)) write(field, json);
+      if (settles || !_sameJson(now, json)) write(field, json, replaced);
     });
 
-    final wasDeleted = current[deletedField]?.last.json == 'true';
     final isNew = current.isEmpty && ops.isEmpty;
     // A new record without fields still needs an operation to exist, and one
     // that never existed needs none to be deleted.
     if (isNew ? !draft.deleted : draft.deleted != wasDeleted) {
-      write(deletedField, '${draft.deleted}');
+      write(
+        deletedField,
+        '${draft.deleted}',
+        current[deletedField] ?? const [],
+      );
     }
     return ops;
   }
@@ -562,6 +584,15 @@ class Store {
     return result;
   }
 
+  /// Whether a stored version is what the user saw. A text that is missing,
+  /// null or empty looks the same, and so does any text of a deleted record.
+  static bool _isSeen(String? json, Object? seen, bool deleted) {
+    if (seen == null || seen == '') {
+      return deleted || json == null || json == 'null' || json == '""';
+    }
+    return json != null && jsonEquals(jsonDecode(json), seen);
+  }
+
   static bool _sameJson(String? a, String? b) {
     if (a == b) return true;
     if (a == null || b == null) return false;
@@ -603,7 +634,8 @@ typedef _Version = ({String hlc, String commitId, String? json});
 class _Draft {
   final fields = <String, String?>{};
 
-  /// Fields that were chosen on purpose, which settles a conflict in them.
-  final settles = <String>{};
+  /// The fields that were written on purpose, which settles a conflict in them.
+  /// Only versions with one of these values are replaced; null means all.
+  final chosen = <String, List<Object?>?>{};
   bool deleted = false;
 }

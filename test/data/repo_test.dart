@@ -271,6 +271,110 @@ void main() {
       sync(store, other);
     }
 
+    group('and a text that changed meanwhile', () {
+      List<Object?> texts(Store store) => [
+        for (final conflict in store.conflicts())
+          for (final version in conflict.versions) version.value,
+      ];
+
+      test('keeps both through autosaves until one is settled', () {
+        final opened = diary().save(
+          DiaryEntry(day: day, text: 'start'),
+          message: 'm',
+        );
+        remotely(RecordTypes.diary, opened.copyWith(text: 'theirs'));
+        var shown = opened;
+        for (final text in ['mine', 'mine too']) {
+          shown = diary().save(
+            shown.copyWith(text: text),
+            base: shown,
+            message: 'm',
+          );
+        }
+        shown = diary().save(
+          shown.copyWith(mood: 3),
+          base: shown,
+          message: 'm',
+        );
+        sync(store, other);
+        for (final s in [store, other]) {
+          expect(texts(s), ['mine too', 'theirs']);
+          expect(s.get('diary', opened.id)!.fields['text'], 'mine too');
+        }
+        repos.commit(
+          'Chose a text',
+          (batch) => batch.settle(store.conflicts().single, 'theirs'),
+        );
+        sync(store, other);
+        expect(texts(store), isEmpty);
+        expect(texts(other), isEmpty);
+        expect(diary().get(opened.id)!.text, 'theirs');
+      });
+
+      test('keeps both when the entry is new on both devices', () {
+        final opened = DiaryEntry(day: day);
+        remotely(RecordTypes.diary, DiaryEntry(day: day, text: 'theirs'));
+        diary().save(
+          opened.copyWith(text: 'mine'),
+          base: opened,
+          message: 'm',
+        );
+        expect(texts(store), ['mine', 'theirs']);
+      });
+
+      test('has no conflict once the user typed the text shown', () {
+        final opened = DiaryEntry(day: day);
+        final mine = diary().save(
+          opened.copyWith(text: 'their'),
+          base: opened,
+          message: 'm',
+        );
+        clock.advance(const Duration(minutes: 1));
+        otherRepos
+            .of(RecordTypes.diary)
+            .save(
+              opened.copyWith(text: 'theirs'),
+              base: opened,
+              message: 'm',
+            );
+        sync(store, other);
+        expect(texts(store), ['theirs', 'their']);
+        diary().save(
+          mine.copyWith(text: 'theirs'),
+          base: mine,
+          message: 'm',
+        );
+        expect(texts(store), isEmpty);
+      });
+
+      test('settles only the versions that were shown', () {
+        diary().save(
+          DiaryEntry(day: day, text: 'one'),
+          message: 'm',
+        );
+        otherRepos
+            .of(RecordTypes.diary)
+            .save(
+              DiaryEntry(day: day, text: 'two'),
+              message: 'm',
+            );
+        final third = Store.memory(clock: clock, device: 'c');
+        addTearDown(third.close);
+        third.commit('m', [
+          Change.set('diary', DiaryEntry.idFor(day), {'text': 'three'}),
+        ]);
+        sync(store, other);
+        final conflict = store.conflicts().single;
+        sync(store, third);
+        repos.commit('Chose', (batch) => batch.settle(conflict, 'one'));
+        expect(texts(store), ['one', 'three']);
+        final rest = store.conflicts().single;
+        repos.commit('Chose', (batch) => batch.settle(rest, 'one'));
+        expect(texts(store), isEmpty);
+        expect(diary().all().single.text, 'one');
+      });
+    });
+
     test('keeps what changed meanwhile in other fields', () {
       final opened = tasks().save(
         const Task(id: '', title: 'Read'),

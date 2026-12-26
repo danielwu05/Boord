@@ -266,6 +266,10 @@ class Batch {
   /// none differ. The returned item is the next base for an editor that stays
   /// open: it holds what the editor shows, not what others changed.
   ///
+  /// A long text that changed meanwhile is kept too: it becomes a conflict with
+  /// the one saved here. So pass [base] for new items as well, when their id is
+  /// not empty, such as a day's diary entry.
+  ///
   /// Without [base], every field that differs from the stored record is
   /// written. A stored value that this version of borrd cannot read is kept as
   /// long as [item] has the default for it.
@@ -300,9 +304,10 @@ class Batch {
         )
         .toFields();
 
-    if (base != null) {
-      final old = base.toFields();
-      final edited = {
+    final old = base?.toFields();
+    var edited = const <String, Object?>{};
+    if (old != null) {
+      edited = {
         for (final MapEntry(:key, :value) in fields.entries)
           if (!sameJson(old[key], value)) key: value,
       };
@@ -331,7 +336,22 @@ class Batch {
         (stored.deleted || changed.isNotEmpty)) {
       throw StateError('Reviews are never edited');
     }
-    _set(type.name, item.id, changed);
+    // Also when the user typed what is stored already: that still replaces the
+    // text it was typed over, if that is one of several versions.
+    edited.forEach((key, value) {
+      if (before.containsKey(key) && sameJson(before[key], value)) {
+        changed[key] = value;
+      }
+    });
+    _set(
+      type.name,
+      item.id,
+      changed,
+      seen: {
+        for (final key in changed.keys)
+          if (old != null && old.containsKey(key)) key: old[key],
+      },
+    );
     return item;
   }
 
@@ -340,10 +360,18 @@ class Batch {
 
   /// Ends [conflict] with [text], which may be one of its versions or a new
   /// text. Saving the item cannot do this when the user picks the text that it
-  /// already shows, because then nothing changes.
+  /// already shows, because then nothing changes. A version that arrived after
+  /// [conflict] was read is kept, as a new conflict.
   void settle(FieldConflict conflict, String text) {
     _checkOpen();
-    _set(conflict.type, conflict.id, {conflict.field: text});
+    for (final version in conflict.versions) {
+      _set(
+        conflict.type,
+        conflict.id,
+        {conflict.field: text},
+        seen: {conflict.field: version.value},
+      );
+    }
   }
 
   void _delete(String type, String id) {
@@ -361,10 +389,15 @@ class Batch {
     }
   }
 
-  void _set(String type, String id, Map<String, Object?> fields) {
+  void _set(
+    String type,
+    String id,
+    Map<String, Object?> fields, {
+    Map<String, Object?> seen = const {},
+  }) {
     final before = _record(type, id)?.fields;
     // Without fields this still creates the record or brings it back.
-    _changes.add(Change.set(type, id, fields));
+    _changes.add(Change.set(type, id, fields, seen: seen));
     _pending[(type, id)] = Record(
       type: type,
       id: id,

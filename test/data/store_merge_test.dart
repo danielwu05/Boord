@@ -374,7 +374,147 @@ void main() {
     });
   });
 
+  group('a seen value', () {
+    Change text(Object? value, {required Object? seen}) =>
+        Change.set('diary', 'd', {'text': value}, seen: {'text': seen});
+    List<Object?> texts(Store store) => [
+      for (final conflict in store.conflicts())
+        for (final version in conflict.versions) version.value,
+    ];
+
+    test('keeps a text that arrived while the user was typing', () {
+      a.commit('Start', [text('start', seen: null)]);
+      sync(a, b);
+      clock.advance(const Duration(hours: 1));
+      b.commit('B', [text('from b', seen: 'start')]);
+      clock.advance(const Duration(hours: -1));
+      sync(a, b);
+      final mine = a.commit('A', [text('from a', seen: 'start')])!;
+      // `start` was replaced by B already, and B's text was not seen.
+      expect(mine.ops.single.base, isEmpty);
+      expect(mine.toJson().toString(), isNot(contains('seen')));
+      sync(a, b);
+      for (final store in [a, b]) {
+        expect(store.get('diary', 'd')!.fields['text'], 'from a');
+        expect(texts(store), ['from a', 'from b']);
+      }
+    });
+
+    test('lets autosave replace only its own text', () {
+      a.commit('Start', [text('start', seen: null)]);
+      sync(a, b);
+      b.commit('B', [text('from b', seen: 'start')]);
+      sync(a, b);
+      final one = a.commit('A', [text('a', seen: 'start')])!;
+      final two = a.commit('A', [text('a+', seen: 'a')])!;
+      expect(two.ops.single.base, [one.hlc]);
+      expect(a.commit('A', [text('a+', seen: 'a+')]), isNull);
+      expect(texts(a), ['a+', 'from b']);
+      a.commit('Settle', [
+        const Change.set('diary', 'd', {'text': 'joined'}),
+      ]);
+      expect(texts(a), isEmpty);
+      sync(a, b);
+      expect(dump(b), dump(a));
+      expect(dump(b), {
+        'diary/d': {'text': 'joined'},
+      });
+    });
+
+    test('replaces a version that equals it, also an older one', () {
+      a.commit('A', [text('a', seen: null)]);
+      clock.advance(const Duration(seconds: 1));
+      b.commit('B', [text('b', seen: null)]);
+      sync(a, b);
+      expect(texts(a), ['b', 'a']);
+      a.commit('A', [text('a+', seen: 'a')]);
+      expect(texts(a), ['a+', 'b']);
+      // Typing what is already shown still replaces the text it came from.
+      b.commit('B', [text('b', seen: 'a')]);
+      expect(texts(b), isEmpty);
+    });
+
+    test('that matches nothing replaces nothing', () {
+      a.commit('A', [text('a', seen: null)]);
+      a.commit('A', [text('b', seen: 'never written')]);
+      expect(texts(a), ['b', 'a']);
+      expect(a.commit('A', [text('b', seen: 'never written')]), isNull);
+    });
+
+    test('can be empty, so new entries on two devices conflict', () {
+      for (final empty in ['', null]) {
+        final id = 'new-$empty';
+        Change first(String value) =>
+            Change.set('diary', id, {'text': value}, seen: {'text': empty});
+        b.commit('B', [first('from b')]);
+        sync(a, b);
+        a.commit('A', [first('from a')]);
+        final conflict = a.conflicts().singleWhere((c) => c.id == id);
+        expect(
+          [for (final version in conflict.versions) version.value],
+          ['from a', 'from b'],
+        );
+      }
+    });
+
+    test('that is empty replaces a text that is empty in any way', () {
+      final one = a.commit('A', [text('', seen: null)])!;
+      final two = a.commit('A', [text('x', seen: null)])!;
+      expect(two.ops.single.base, [one.hlc]);
+      a.commit('A', [text(null, seen: 'x')]);
+      a.commit('A', [text('y', seen: '')]);
+      expect(texts(a), isEmpty);
+    });
+
+    test('that is empty replaces the text of a deleted entry', () {
+      a.commit('A', [text('old', seen: null)]);
+      a.commit('Delete', [const Change.delete('diary', 'd')]);
+      a.commit('New', [text('new', seen: '')]);
+      expect(texts(a), isEmpty);
+      expect(a.get('diary', 'd')!.fields['text'], 'new');
+      a.commit('Delete', [const Change.delete('diary', 'd')]);
+      a.commit('Edit', [text('mine', seen: 'something else')]);
+      expect(texts(a), ['mine', 'new']);
+    });
+
+    test('changes nothing in fields that cannot conflict', () {
+      final one = a.commit('A', [
+        set('1', {'x': 1}),
+      ])!;
+      final two = a.commit('A', [
+        const Change.set('task', '1', {'x': 2}, seen: {'x': 9}),
+      ])!;
+      expect(two.ops.single.base, [one.hlc]);
+    });
+
+    test('adds up over several changes in one commit', () {
+      final one = a.commit('A', [text('a', seen: null)])!;
+      final other = b.commit('B', [text('b', seen: null)])!;
+      sync(a, b);
+      final both = a.commit('Both', [
+        text('b', seen: 'a'),
+        text('b', seen: 'b'),
+      ])!;
+      expect(both.ops.single.base, [one.hlc, other.hlc]);
+      b.commit('All', [
+        text('c', seen: 'nothing'),
+        const Change.set('diary', 'd', {'text': 'c'}),
+      ]);
+      expect(texts(b), isEmpty);
+    });
+
+    test('must be JSON', () {
+      expect(
+        () => a.commit('A', [text('a', seen: DateTime(2026))]),
+        throwsArgumentError,
+      );
+      expect(a.history(), isEmpty);
+    });
+  });
+
   test('any arrival order gives the same records', () {
+    var typed = 0;
+    var withConflicts = 0;
     for (var seed = 0; seed < 5; seed++) {
       final random = Random(seed);
       final clocks = [
@@ -402,6 +542,31 @@ void main() {
             }
           case 2:
             sync(devices[n], devices[(n + 1) % 3]);
+          case 3 || 4 || 5:
+            // An editor that saw the current text, an old one or none.
+            final before = _live(devices[n].commitsSince({}), id);
+            final wasDeleted = devices[n].get('diary', id)?.deleted ?? false;
+            final seen = switch (random.nextInt(4)) {
+              0 => null,
+              1 => random.nextInt(50),
+              _ => devices[n].get('diary', id)?.fields['text'],
+            };
+            final commit = devices[n].commit('Typed', [
+              Change.set(
+                'diary',
+                id,
+                {'text': random.nextInt(50)},
+                seen: {'text': seen},
+              ),
+            ]);
+            for (final op in commit?.ops ?? const <Op>[]) {
+              if (op.field != 'text') continue;
+              typed++;
+              expect(op.base, [
+                for (final (hlc, op) in before)
+                  if (op.value == seen || wasDeleted && seen == null) hlc,
+              ]);
+            }
           default:
             devices[n].commit('Edit', [
               Change.set(type, id, {
@@ -415,6 +580,9 @@ void main() {
           for (final commit in device.commitsSince({})) commit.id: commit,
       }.values.toList();
       final expected = _model(commits);
+      if (expected.keys.any((key) => key.startsWith('conflict'))) {
+        withConflicts++;
+      }
       for (final device in devices) {
         device.applyRemote(commits);
         expect(dump(device), expected);
@@ -445,7 +613,24 @@ void main() {
         store.close();
       }
     }
+    expect(typed, greaterThan(50));
+    expect(withConflicts, greaterThan(0));
   });
+}
+
+/// The versions of a diary text that no commit has replaced, oldest first.
+List<(Hlc, Op)> _live(List<Commit> commits, String id) {
+  final ops = [
+    for (final commit in commits)
+      for (final op in commit.ops)
+        if (op.type == 'diary' && op.id == id && op.field == 'text')
+          (commit.hlc, op),
+  ];
+  final replaced = {for (final (_, op) in ops) ...op.base};
+  return [
+    for (final item in ops)
+      if (!replaced.contains(item.$1)) item,
+  ];
 }
 
 /// The merge rules written the slow, obvious way, in the shape of [dump].
