@@ -77,6 +77,51 @@ void main() {
     expect(sample(value: 'y').id, isNot(commit.id));
   });
 
+  // Computed outside Dart. If this changes, every stored commit is refused.
+  test('id of a known commit never changes', () {
+    final commit = Commit.create(
+      parents: ['p1'],
+      device: 'a',
+      hlc: Hlc(1766739600000, 0, 'a'),
+      message: 'Add café',
+      ops: [
+        Op(
+          type: 'task',
+          id: '1',
+          field: 'title',
+          value: {
+            'b': [1, 2.5, null],
+            'a': true,
+          },
+          base: [Hlc(1766739500000, 1, 'b')],
+        ),
+        const Op.remove(type: 'task', id: '1', field: 'note'),
+      ],
+    );
+    expect(
+      commit.id,
+      'a54278cd8060f87d62e64fb06275411d0c743147fed25d05eb3c3166b9d78861',
+    );
+  });
+
+  test('validate refuses clocks no real device can show', () {
+    Commit at(int millis) => Commit.create(
+      parents: const [],
+      device: 'a',
+      hlc: Hlc(millis, 0, 'a'),
+      message: '',
+      ops: const [],
+    );
+    at(DateTime.utc(9999, 12, 31).millisecondsSinceEpoch).validate();
+    for (final millis in [
+      DateTime.utc(10000).millisecondsSinceEpoch,
+      Hlc.maxMillis - 1,
+      Hlc.maxMillis,
+    ]) {
+      expect(at(millis).validate, throwsFormatException);
+    }
+  });
+
   test('survives a trip through JSON text', () {
     for (final value in <Object?>[
       null,

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:sqlite3/sqlite3.dart';
 
 /// The store's SQLite file: its tables, transactions and prepared statements.
@@ -14,17 +16,24 @@ class StoreDatabase {
   static StoreDatabase _setUp(Database db) {
     try {
       db.execute('PRAGMA busy_timeout = 5000');
-      _checkVersion(db);
-      db.execute('PRAGMA journal_mode = WAL');
-      db.execute('PRAGMA synchronous = FULL');
+      // Closing the last connection to a file normally moves its WAL into it.
+      // That must not happen to a file that turns out not to be ours.
+      db.config.setIntConfig(_noCheckpointOnClose, 1);
       final store = StoreDatabase._(db);
-      store.transaction(() {
-        // Read again: another process may have made the tables meanwhile.
-        if (_checkVersion(db) == 0) {
-          db.execute(_schema);
-          db.userVersion = _version;
-        }
+      _retryWhileBusy(() {
+        store._isEmpty();
+        db.execute('PRAGMA journal_mode = WAL');
+        db.execute('PRAGMA synchronous = FULL');
+        store.transaction(() {
+          // Look again: another instance may have made the tables meanwhile.
+          if (store._isEmpty()) {
+            db.execute(_schema);
+            db.execute('PRAGMA application_id = $_applicationId');
+            db.userVersion = _version;
+          }
+        });
       });
+      db.config.setIntConfig(_noCheckpointOnClose, 0);
       return store;
     } catch (_) {
       db.close();
@@ -32,19 +41,52 @@ class StoreDatabase {
     }
   }
 
-  /// Refuses files that borrd did not make or that a later borrd made, before
-  /// anything is written to them.
-  static int _checkVersion(Database db) {
-    final version = db.userVersion;
-    if (version > _version || version < 0) {
-      throw const FormatException('Made by a newer version of borrd');
+  /// Runs [body] again while another instance holds the file, for about five
+  /// seconds. SQLite's own busy timeout is not enough: it does not cover the
+  /// switch to WAL, and while instances open and close the file at once other
+  /// statements can also report busy without waiting it out. [body] must be
+  /// safe to repeat.
+  static T _retryWhileBusy<T>(T Function() body) {
+    final waited = Stopwatch()..start();
+    while (true) {
+      try {
+        return body();
+      } on SqliteException catch (e) {
+        if (e.resultCode != SqlError.SQLITE_BUSY ||
+            waited.elapsed > const Duration(seconds: 5)) {
+          rethrow;
+        }
+        sleep(const Duration(milliseconds: 5));
+      }
     }
-    if (version == 0 &&
-        db.select('SELECT 1 FROM sqlite_schema LIMIT 1').isNotEmpty) {
+  }
+
+  /// Whether this is a new, empty database rather than one of borrd's.
+  ///
+  /// Throws [FormatException] for files that borrd did not make or that a
+  /// later borrd made. Writes nothing.
+  bool _isEmpty() {
+    // One statement, so one consistent view of the file.
+    final [application as int, version as int, tables as int] = rows(
+      'SELECT application_id, user_version, '
+      '(SELECT count(*) FROM sqlite_schema) '
+      'FROM pragma_application_id, pragma_user_version',
+    ).single;
+    if (application == 0 && version == 0 && tables == 0) return true;
+    if (application != _applicationId || version < 1) {
       throw const FormatException('Not a borrd database');
     }
-    return version;
+    if (version > _version) {
+      throw const FormatException('Made by a newer version of borrd');
+    }
+    return false;
   }
+
+  /// SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, which the package does not name.
+  static const _noCheckpointOnClose = 1006;
+
+  /// "brrd" in ASCII. Marks the file as borrd's.
+  static const _applicationId = 0x62727264;
 
   static const _version = 1;
 
@@ -127,15 +169,20 @@ class StoreDatabase {
       _statements[sql] ??= _db.prepare(sql, persistent: true);
 
   void run(String sql, [List<Object?> values = const []]) =>
-      _prepared(sql).execute(values);
+      _whenFree(() => _prepared(sql).execute(values));
 
   /// The rows, each as a list of columns.
   List<List<Object?>> rows(String sql, [List<Object?> values = const []]) =>
-      _prepared(sql).select(values).rows;
+      _whenFree(() => _prepared(sql).select(values).rows);
+
+  /// Runs one statement. A transaction already holds the file, and part of it
+  /// must not be repeated.
+  T _whenFree<T>(T Function() statement) =>
+      _db.autocommit ? _retryWhileBusy(statement) : statement();
 
   /// Runs [body] so that either all of its writes happen or none.
   T transaction<T>(T Function() body) {
-    _db.execute('BEGIN IMMEDIATE');
+    _retryWhileBusy(() => _db.execute('BEGIN IMMEDIATE'));
     try {
       final result = body();
       _db.execute('COMMIT');

@@ -132,6 +132,9 @@ class Commit {
     if (hlc.device != device) {
       throw FormatException('Commit $id has the clock of another device');
     }
+    if (hlc.millis > _latestMillis) {
+      throw FormatException('Commit $id has an impossible date');
+    }
     final seen = <(String, String, String)>{};
     for (final op in ops) {
       if (!isValidName(op.type) ||
@@ -149,6 +152,10 @@ class Commit {
       }
     }
   }
+
+  /// The end of the year 9999. Local clocks move past every clock they see, so
+  /// one near [Hlc.maxMillis] would leave no room for later writes.
+  static const _latestMillis = 253402300799999;
 
   static Map<String, Object?> _content(
     List<String> parents,

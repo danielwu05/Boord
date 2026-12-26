@@ -185,7 +185,7 @@ class Store {
       _derive(added);
       return added;
     });
-    if (added.isNotEmpty) _announce(added);
+    _announce(added);
   }
 
   /// Every commit whose id is not in [knownIds], oldest first.
@@ -195,6 +195,10 @@ class Store {
   ];
 
   /// The long texts that need the user to pick or join versions.
+  ///
+  /// A text is left out while a commit that replaced one of its versions is
+  /// still missing, since the versions may turn out to be edits in a row. Its
+  /// record shows the newest text and [history] has every version meanwhile.
   List<FieldConflict> conflicts() {
     final result = <FieldConflict>[];
     for (final (type, field) in _conflictFields) {
@@ -208,7 +212,7 @@ class Store {
       for (final row in ids) {
         final id = row.single! as String;
         final versions = _distinct(_versions(type, id)[field]!);
-        if (versions.length > 1) {
+        if (versions.length > 1 && !_hasGap(type, id, field)) {
           result.add(
             FieldConflict(type: type, id: id, field: field, versions: versions),
           );
@@ -313,10 +317,13 @@ class Store {
     _db.close();
   }
 
-  void _announce(List<Commit> commits) => _changes.add({
-    for (final commit in commits)
-      for (final op in commit.ops) op.type,
-  });
+  void _announce(List<Commit> commits) {
+    final types = {
+      for (final commit in commits)
+        for (final op in commit.ops) op.type,
+    };
+    if (types.isNotEmpty) _changes.add(types);
+  }
 
   // Writing. Everything below runs inside a transaction when it writes.
 
@@ -375,7 +382,8 @@ class Store {
       final settles =
           draft.settles.contains(field) &&
           _conflictFields.contains((type, field)) &&
-          _distinct(versions).length > 1;
+          _distinct(versions).length > 1 &&
+          !_hasGap(type, id, field);
       if (settles || !_sameJson(now, json)) write(field, json);
     });
 
@@ -526,6 +534,15 @@ class Store {
     }
     return result;
   }
+
+  /// Whether an operation on this field was replaced but has not arrived.
+  bool _hasGap(String type, String id, String field) => _db.rows(
+    'SELECT 1 FROM replaced r '
+    'WHERE r.type = ? AND r.id = ? AND r.field = ? AND NOT EXISTS ('
+    'SELECT 1 FROM commits c JOIN touched t ON t.commit_id = c.id '
+    'WHERE c.hlc = r.hlc AND t.type = r.type AND t.id = r.id) LIMIT 1',
+    [type, id, field],
+  ).isNotEmpty;
 
   /// The different values among [versions], newest first.
   static List<FieldVersion> _distinct(List<_Version> versions) {

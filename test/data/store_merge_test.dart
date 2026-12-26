@@ -214,6 +214,88 @@ void main() {
       expect(b.get('diary', 'd')!.fields['text'], 'joined');
     });
 
+    test('are not reported for edits in a row while one is missing', () {
+      final one = a.commit('1', [
+        diary({'text': '1'}),
+      ])!;
+      final two = a.commit('2', [
+        diary({'text': '2'}),
+      ])!;
+      final three = a.commit('3', [
+        diary({'text': '3'}),
+      ])!;
+      b.applyRemote([one, three]);
+      expect(b.conflicts(), isEmpty);
+      expect(b.get('diary', 'd')!.fields['text'], '3');
+      expect(b.history(type: 'diary', id: 'd'), hasLength(2));
+      // There is no conflict to settle, so this is no change.
+      expect(
+        b.commit('Same', [
+          diary({'text': '3'}),
+        ]),
+        isNull,
+      );
+      b.rebuild();
+      expect(b.conflicts(), isEmpty);
+      b.applyRemote([two]);
+      expect(b.conflicts(), isEmpty);
+      expect(dump(b), dump(a));
+    });
+
+    test('appear as soon as the missing commit arrives', () {
+      final one = a.commit('1', [
+        diary({'text': '1'}),
+      ])!;
+      final c = Store.memory(clock: clock, device: 'c');
+      addTearDown(c.close);
+      c.applyRemote([one]);
+      final other = c.commit('C', [
+        diary({'text': 'from c'}),
+      ])!;
+      final two = a.commit('2', [
+        diary({'text': '2'}),
+      ])!;
+      clock.advance(const Duration(seconds: 1));
+      final three = a.commit('3', [
+        diary({'text': '3'}),
+      ])!;
+
+      // Without the missing commit nothing is hidden: the newest text shows
+      // and every version that arrived is in the history.
+      b.applyRemote([one, other, three]);
+      expect(b.conflicts(), isEmpty);
+      expect(b.get('diary', 'd')!.fields['text'], '3');
+      expect([
+        for (final commit in b.history(type: 'diary', id: 'd'))
+          commit.ops.single.value,
+      ], unorderedEquals(['3', 'from c', '1']));
+
+      b.applyRemote([two]);
+      expect(
+        [for (final v in b.conflicts().single.versions) v.value],
+        ['3', 'from c'],
+      );
+    });
+
+    test('are only held back in the field with the missing commit', () {
+      final one = a.commit('1', [
+        diary({'text': 'x', 'mood': 1}),
+      ])!;
+      a.commit('2', [
+        diary({'mood': 2}),
+      ]);
+      final three = a.commit('3', [
+        diary({'mood': 3}),
+      ])!;
+      final other = b.commit('B', [
+        diary({'text': 'y'}),
+      ])!;
+      final c = Store.memory(clock: clock, device: 'c');
+      addTearDown(c.close);
+      c.applyRemote([one, three, other]);
+      expect(c.conflicts(), hasLength(1));
+    });
+
     test('can be settled by keeping the text already shown', () {
       diverge();
       expect(

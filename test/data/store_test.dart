@@ -314,6 +314,55 @@ void main() {
       });
     });
 
+    test('refuses a foreign database whatever its version and journal', () {
+      for (final version in [0, 1, 99]) {
+        final path = tempPath();
+        final db = sqlite3.open(path);
+        // Leave the WAL file behind, as a crash of the other app would.
+        db.config.setIntConfig(1006, 1); // SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE
+        db.execute('PRAGMA journal_mode = WAL');
+        db.userVersion = version;
+        db.execute('CREATE TABLE notes(x)');
+        db.close();
+        final files = [File(path), File('$path-wal')];
+        final before = [for (final file in files) file.readAsBytesSync()];
+        expect(before.last, isNotEmpty);
+        expect(
+          () => Store.open(path, clock: clock),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              'Not a borrd database',
+            ),
+          ),
+          reason: 'version $version',
+        );
+        expect([for (final file in files) file.readAsBytesSync()], before);
+      }
+    });
+
+    test('does not switch a foreign database to WAL', () {
+      final path = tempPath();
+      final db = sqlite3.open(path);
+      db.execute('CREATE TABLE notes(x)');
+      db.userVersion = 1;
+      db.close();
+      final before = File(path).readAsBytesSync();
+      expect(() => Store.open(path, clock: clock), throwsFormatException);
+      expect(File(path).readAsBytesSync(), before);
+    });
+
+    test('merges the WAL file into the database when closed', () {
+      final path = tempPath();
+      final store = Store.open(path, clock: clock);
+      store.commit('Add', [
+        set('1', {'a': 1}),
+      ]);
+      store.close();
+      expect(File('$path-wal').existsSync(), isFalse);
+    });
+
     test('refuses files it does not know and leaves them alone', () {
       final foreign = tempPath();
       final db = sqlite3.open(foreign);
@@ -400,6 +449,24 @@ void main() {
       store.applyRemote(other.history());
       await pumpEventQueue();
       expect(seen.last, ('task', 2));
+    });
+
+    test('stay quiet for a commit without operations', () async {
+      final store = memory('a');
+      final seen = <Set<String>>[];
+      store.changes.listen(seen.add);
+      store.applyRemote([
+        Commit.create(
+          parents: const [],
+          device: 'b',
+          hlc: Hlc(1, 0, 'b'),
+          message: 'Empty',
+          ops: const [],
+        ),
+      ]);
+      await pumpEventQueue();
+      expect(store.history(), hasLength(1));
+      expect(seen, isEmpty);
     });
 
     test('a listener may write', () async {
