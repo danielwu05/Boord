@@ -1,0 +1,401 @@
+import 'package:flutter/material.dart' show Icons;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/models.dart';
+import '../../data/providers.dart';
+import '../../data/repo.dart';
+import '../../shell/nav.dart';
+import '../../shell/page_top.dart';
+import '../../theme/borrd_theme.dart';
+import '../../ui/ui.dart';
+import 'controls.dart';
+import 'drafts.dart';
+import 'topic_material.dart';
+import 'topic_parts.dart';
+import 'when.dart';
+
+/// Reviews topics one after the other, in place of the page that starts it.
+class TopicRun extends ConsumerStatefulWidget {
+  const TopicRun({
+    super.key,
+    required this.topicIds,
+    required this.first,
+    required this.methods,
+    required this.onBack,
+    required this.onDone,
+  });
+
+  final List<String> topicIds;
+
+  /// The one of [topicIds] to begin with.
+  final String first;
+
+  /// The suggested method by topic id.
+  final Map<String, ReviewMethod> methods;
+
+  final VoidCallback onBack;
+
+  /// Called after the last topic was graded.
+  final VoidCallback onDone;
+
+  @override
+  ConsumerState<TopicRun> createState() => _TopicRunState();
+}
+
+/// A review by writing can take long. After more, the user was away.
+const _longestAnswer = Duration(hours: 1);
+
+class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
+  late String _id;
+  final _graded = <String>{};
+  final _chosen = <String, ReviewMethod>{};
+  final _text = TextEditingController();
+  final _textFocus = FocusNode();
+  late final AppLifecycleListener _lifecycle;
+
+  late DateTime _shownAt;
+  bool _compared = false;
+  int? _answerMs;
+
+  /// The quiz of this topic, fixed while it is shown.
+  List<String>? _prompts;
+  int _step = 0;
+
+  TopicDrafts get _drafts => ref.read(draftsProvider);
+  DateTime get _now => ref.read(clockProvider).now();
+
+  @override
+  void initState() {
+    super.initState();
+    _open(widget.first);
+    _lifecycle = AppLifecycleListener(
+      onStateChange: (state) {
+        if (state != AppLifecycleState.resumed) _drafts.flush();
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _text.dispose();
+    _textFocus.dispose();
+    super.dispose();
+  }
+
+  void _open(String topicId) {
+    _id = topicId;
+    _text.text = _drafts.textFor(topicId);
+    if (_drafts.has(topicId)) _chosen[topicId] = ReviewMethod.blurt;
+    _restart();
+  }
+
+  void _restart() {
+    _shownAt = _now;
+    _compared = false;
+    _answerMs = null;
+    _prompts = null;
+    _step++;
+  }
+
+  void _compare() {
+    if (_compared) return;
+    _drafts.flush();
+    setState(() {
+      _answerMs = answerTime(_shownAt, _now, _longestAnswer);
+      _compared = true;
+      _step++;
+    });
+    settle();
+  }
+
+  void _grade(ReviewMethod method, int grade) {
+    final topic = ref.read(topicRepoProvider).get(_id);
+    if (topic == null || _graded.contains(_id)) return;
+    final now = _now;
+    ref
+        .read(reviewRepoProvider)
+        .save(
+          Review(
+            id: '',
+            itemId: _id,
+            kind: ItemKind.topic,
+            grade: grade,
+            at: now,
+            answerMs: _compared
+                ? _answerMs
+                : answerTime(_shownAt, now, _longestAnswer),
+            method: method,
+          ),
+          message: 'Reviewed "${topic.name}": ${gradeNames[grade]}',
+        );
+    _graded.add(_id);
+    _drafts.remove(_id);
+    _goOn();
+    settle();
+  }
+
+  /// Opens the next topic that is left, or ends the run.
+  void _goOn() {
+    final topics = ref.read(topicsProvider);
+    for (final id in widget.topicIds) {
+      if (_graded.contains(id) || topics.byId(id) == null) continue;
+      setState(() => _open(id));
+      return;
+    }
+    widget.onDone();
+  }
+
+  Future<void> _leave() async {
+    if (!_graded.contains(_id) && _drafts.has(_id)) {
+      final keep = await _askAboutText(context);
+      if (keep == null || !mounted) return;
+      keep ? _drafts.flush() : _drafts.remove(_id);
+    }
+    widget.onBack();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final topic = ref.watch(topicsProvider.select((all) => all.byId(_id)));
+    if (topic == null) return _gone();
+    final material = TopicMaterial(
+      topic: topic,
+      sessions: ref.watch(studySessionsProvider),
+      cards: ref.watch(flashcardsProvider),
+    );
+    final method =
+        _chosen[_id] ??
+        material.methodFor(widget.methods[_id] ?? ReviewMethod.blurt);
+    final problem = material.problem(method);
+    final grading = problem == null && (_compared || method.isRating);
+    final place = widget.topicIds.indexOf(_id) + 1;
+    final total = widget.topicIds.length;
+
+    return OnBack(
+      onBack: _leave,
+      child: ReviewKeys(
+        step: _step,
+        onReveal: problem != null || grading ? null : _compare,
+        onGrade: grading ? (grade) => _grade(method, grade) : null,
+        field: method == ReviewMethod.blurt && problem == null && !_compared
+            ? _textFocus
+            : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PageTop(
+              title: 'Review session',
+              actions: [
+                Btn(
+                  'All topics',
+                  icon: Icons.arrow_back,
+                  small: true,
+                  onPressed: _leave,
+                ),
+              ],
+            ),
+            Block(
+              title: 'Topic ${full(place)} of ${full(total)} · ${topic.name}',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ProgressBar(place / total, accent: true, label: 'Progress'),
+                  const SizedBox(height: 14),
+                  Field(label: 'How to review it', child: _methods(method)),
+                  if (problem != null)
+                    MethodProblem(
+                      text: problem,
+                      others: material.usable,
+                      onPick: _pick,
+                    )
+                  else ...[
+                    if (_compared)
+                      _comparison(method, material)
+                    else
+                      _prompt(method, material, topic),
+                    if (grading) _grades(method),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _methods(ReviewMethod method) => Seg<ReviewMethod>(
+    options: [
+      for (final MapEntry(:key, :value) in methodNames.entries) (key, value),
+    ],
+    value: method,
+    onChanged: _pick,
+  );
+
+  void _pick(ReviewMethod method) => setState(() {
+    _chosen[_id] = method;
+    _restart();
+  });
+
+  Widget _prompt(ReviewMethod method, TopicMaterial material, Topic topic) {
+    Widget button(String label) => Align(
+      alignment: Alignment.centerLeft,
+      child: Btn(
+        label,
+        primary: true,
+        onPressed: () {
+          if (!settling) _compare();
+        },
+      ),
+    );
+    final parts = switch (method) {
+      ReviewMethod.blurt => [
+        Text(
+          'Write down everything you remember about ${topic.name}. '
+          "Don't look at your notes yet.",
+        ),
+        Semantics(
+          label: 'What you remember',
+          child: TextInput(
+            key: ValueKey(_id),
+            controller: _text,
+            maxLines: 7,
+            focusNode: _textFocus,
+            hint: 'Key ideas, formulas, examples…',
+            onChanged: (text) => _drafts.write(_id, text),
+          ),
+        ),
+        if (material.notes.isEmpty)
+          const Text('This topic has no notes yet, so you compare with cards.'),
+        button(
+          material.notes.isEmpty
+              ? 'Compare with my cards'
+              : 'Compare with my notes',
+        ),
+      ],
+      ReviewMethod.quiz => [
+        const Text('Answer each one in your head, then check.'),
+        PromptList(cards: _quiz(material), withAnswers: false),
+        button('Show answers'),
+      ],
+      ReviewMethod.notes => [
+        const Text(
+          'Re-read your notes, then look away and say the main points out '
+          'loud.',
+        ),
+        NoteList(material.notes),
+        button("I've re-read them"),
+      ],
+      _ => [Text('How well do you still know ${topic.name}?')],
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: parts,
+    );
+  }
+
+  Widget _comparison(ReviewMethod method, TopicMaterial material) =>
+      switch (method) {
+        ReviewMethod.blurt => Comparison(
+          written: _text.text.trim(),
+          material: material,
+        ),
+        ReviewMethod.quiz => PromptList(
+          cards: _quiz(material),
+          withAnswers: true,
+        ),
+        _ => const Text('Did you get the main points?'),
+      };
+
+  /// The same questions before and after showing the answers.
+  List<Flashcard> _quiz(TopicMaterial material) {
+    final history = ref.read(reviewHistoryProvider);
+    final engine = ref.read(reviewEngineProvider);
+    final now = _now;
+    _prompts ??= [
+      for (final card in material.prompts((card) {
+        final state = history.stateOf(ItemKind.card, card.id, engine, now);
+        return state == null ? null : engine.recall(state, now);
+      }))
+        card.id,
+    ];
+    return _prompts!.map(material.cards.byId).nonNulls.toList();
+  }
+
+  Widget _grades(ReviewMethod method) {
+    final now = _now;
+    final history = ref.watch(reviewHistoryProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_compared) ...[
+          const SizedBox(height: 14),
+          Text('How did it go?', style: body(context, weight: FontWeight.w700)),
+        ],
+        const SizedBox(height: 10),
+        GradeBar(
+          next: ref
+              .watch(reviewEngineProvider)
+              .preview(
+                ItemKind.topic,
+                history.reviewsOf(ItemKind.topic, _id),
+                now,
+              ),
+          now: now,
+          onGrade: (grade) {
+            if (!settling) _grade(method, grade);
+          },
+        ),
+      ],
+    );
+  }
+
+  /// The topic was deleted meanwhile, for example on another device.
+  Widget _gone() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const PageTop(title: 'Review session'),
+      const Empty('This topic was deleted.'),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Btn('Go on', primary: true, onPressed: _goOn),
+      ),
+    ],
+  );
+}
+
+extension on ReviewMethod {
+  bool get isRating => this == ReviewMethod.rate;
+}
+
+/// True to keep the text, false to delete it, null to stay.
+Future<bool?> _askAboutText(BuildContext context) => showBorrdDialog<bool>(
+  context,
+  title: 'Keep what you wrote?',
+  builder: (context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 14,
+    children: [
+      const Text(
+        'This topic has no grade yet. You can keep your text and go on with '
+        'it later.',
+      ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          Btn(
+            'Keep it and leave',
+            primary: true,
+            onPressed: () => Navigator.pop(context, true),
+          ),
+          Btn('Delete it', onPressed: () => Navigator.pop(context, false)),
+          Btn('Stay here', onPressed: () => Navigator.pop(context)),
+        ],
+      ),
+    ],
+  ),
+);
