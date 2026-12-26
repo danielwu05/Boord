@@ -82,6 +82,7 @@ final Map<String, (Model, _Read)> _models = {
       grade: 3,
       at: _at,
       answerMs: 900,
+      confidence: 70,
       method: ReviewMethod.quiz,
     ),
     Review.fromRecord,
@@ -127,6 +128,9 @@ const List<Object?> _junk = [
   -7,
   1e300,
   'junk',
+  '+275760-09-13T00:00:00Z',
+  '-271821-04-20T00:00:00Z',
+  '9999-12-31',
   <Object?>[1, null, <String, Object?>{}],
   <String, Object?>{'a': 1},
 ];
@@ -271,5 +275,57 @@ void main() {
     expect(a.hashCode, const Topic(id: 'p', name: 'other').hashCode);
     expect(a, isNot(const Topic(id: 'p', name: 'n', buildsOn: ['y'])));
     expect(a, isNot(const Topic(id: 'q', name: 'n', buildsOn: ['x'])));
+  });
+
+  test('confidence is optional and stays between 0 and 100', () {
+    Object? read(Object? value) => Review.fromRecord(
+      Record(type: 'review', id: 'r', fields: {'confidence': value}),
+    ).confidence;
+    expect([read(null), read('x'), read(140), read(-3)], [null, null, 100, 0]);
+    final review = _models['review']!.$1 as Review;
+    expect(review.copyWith(grade: 1).confidence, 70);
+    expect(review.copyWith(confidence: null).confidence, isNull);
+  });
+
+  test('years outside 1900 to 2200 are unreadable', () {
+    Task read(String due, String doneAt) => Task.fromRecord(
+      Record(type: 'task', id: 't', fields: {'due': due, 'doneAt': doneAt}),
+    );
+    for (final (due, doneAt) in [
+      ('1899-12-31', '1899-12-31T23:59:59Z'),
+      ('2201-01-01', '2201-01-01T00:00:00Z'),
+      ('9999-12-31', '+275760-09-13T00:00:00Z'),
+    ]) {
+      expect(read(due, doneAt).due, isNull, reason: due);
+      expect(read(due, doneAt).doneAt, isNull, reason: doneAt);
+    }
+    expect(read('1900-01-01', '1900-01-01T00:00:00Z').due, isNotNull);
+    expect(read('2200-12-31', '2200-12-31T00:00:00Z').doneAt, isNotNull);
+  });
+
+  test('a damaged fixed id is kept, also by copyWith', () {
+    for (final (type, id) in [
+      ('gymDay', 'gym:9'),
+      ('gymDay', 'gym:'),
+      ('gymDay', 'gym:03'),
+      ('diary', 'diary:bad'),
+      ('diary', 'x'),
+      ('check', 'check:h:bad'),
+      ('check', 'check:'),
+      ('check', 'check:2026-01-01'),
+      ('layout', 'today'),
+    ]) {
+      final (model, read) = _models[type]!;
+      final back = read(Record(type: type, id: id, fields: model.toFields()));
+      expect(back.id, id);
+      final copy = switch (back) {
+        GymDay m => m.copyWith(name: 'x'),
+        DiaryEntry m => m.copyWith(text: 'x'),
+        HabitCheck m => m.copyWith(done: false),
+        PageLayout m => m.copyWith(hidden: ['x']),
+        _ => throw StateError(type),
+      };
+      expect(copy.id, id);
+    }
   });
 }

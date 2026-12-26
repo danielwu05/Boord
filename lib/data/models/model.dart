@@ -12,6 +12,8 @@ abstract class Model {
   /// The record type, for example `task`.
   String get type;
 
+  /// For models whose id follows from their content, a record read with a
+  /// damaged id keeps that id, so that saving it cannot overwrite another one.
   String get id;
 
   /// All fields as JSON values. Days are `yyyy-MM-dd`, instants UTC ISO 8601.
@@ -72,8 +74,14 @@ int? readIntOrNull(Object? value, {int min = 0, int max = 1 << 31}) =>
 int readInt(Object? value, {int or = 0, int min = 0, int max = 1 << 31}) =>
     readIntOrNull(value, min: min, max: max) ?? or;
 
-DateTime? readInstantOrNull(Object? value) =>
-    value is String ? DateTime.tryParse(value)?.toUtc() : null;
+// Dates far outside a lifetime are damage, and extreme ones make date
+// arithmetic throw.
+bool _isPlausible(int year) => year >= 1900 && year <= 2200;
+
+DateTime? readInstantOrNull(Object? value) {
+  final time = value is String ? DateTime.tryParse(value)?.toUtc() : null;
+  return time != null && _isPlausible(time.year) ? time : null;
+}
 
 /// The start of 1970 stands for an unknown instant.
 DateTime readInstant(Object? value) =>
@@ -84,7 +92,8 @@ String writeInstant(DateTime value) => value.toUtc().toIso8601String();
 Day? readDayOrNull(Object? value) {
   if (value is! String) return null;
   try {
-    return Day.parse(value);
+    final day = Day.parse(value);
+    return _isPlausible(day.year) ? day : null;
   } on FormatException {
     return null;
   }

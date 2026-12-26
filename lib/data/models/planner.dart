@@ -271,11 +271,20 @@ class PageLayout extends Model {
     this.order = const [],
     this.sizes = const {},
     this.hidden = const [],
+  }) : _id = null;
+
+  const PageLayout._(
+    this._id, {
+    required this.page,
+    required this.order,
+    required this.sizes,
+    required this.hidden,
   });
 
   factory PageLayout.fromRecord(Record r) {
     final sizes = r.fields['sizes'];
-    return PageLayout(
+    return PageLayout._(
+      r.id,
       page: r.id.startsWith(_prefix)
           ? r.id.substring(_prefix.length)
           : readText(r.fields['page']),
@@ -292,6 +301,7 @@ class PageLayout extends Model {
   static const typeName = 'layout';
   static const _prefix = 'layout:';
 
+  final String? _id;
   final String page;
 
   /// Block keys, first to last.
@@ -304,7 +314,7 @@ class PageLayout extends Model {
   final List<String> hidden;
 
   @override
-  String get id => '$_prefix$page';
+  String get id => _id ?? '$_prefix$page';
 
   @override
   String get type => typeName;
@@ -321,7 +331,8 @@ class PageLayout extends Model {
     List<String>? order,
     Map<String, String>? sizes,
     List<String>? hidden,
-  }) => PageLayout(
+  }) => PageLayout._(
+    _id,
     page: page,
     order: order ?? this.order,
     sizes: sizes ?? this.sizes,

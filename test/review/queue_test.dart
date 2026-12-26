@@ -1,6 +1,7 @@
 import 'package:borrd/core/day.dart';
 import 'package:borrd/data/models.dart';
 import 'package:borrd/review/engine.dart';
+import 'package:borrd/review/history.dart';
 import 'package:borrd/review/queue.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,8 +19,9 @@ Topic _topic(String id) => Topic(id: id, name: id);
 /// One Easy review that makes [itemId] due exactly at [due].
 Review _dueAt(String itemId, DateTime due, {ItemKind kind = ItemKind.card}) {
   final any = DateTime.utc(2026, 1, 10, 12);
-  final gap = _engine.preview(kind, [], any)[4]!.difference(any);
-  return review(itemId, 4, due.subtract(gap), kind: kind);
+  final gap = Day.of(_engine.preview(kind, [], any)[4]!).diff(Day.of(any));
+  final at = Day.of(due).addDays(-gap).at(due.hour, due.minute);
+  return review(itemId, 4, at, kind: kind);
 }
 
 ReviewQueue _queue({
@@ -34,7 +36,7 @@ ReviewQueue _queue({
   engine: _engine,
   cards: cards.map(_card),
   topics: topics.map(_topic),
-  reviews: reviews,
+  history: ReviewHistory(reviews),
   now: now ?? _now,
   today: today ?? _today,
   dailyCap: dailyCap,
@@ -233,5 +235,39 @@ void main() {
     expect(topics['session']!.minutes, 10);
     expect(q.minutes, 21); // 20 cards are 3 minutes, not 4.
     expect(_queue(cards: ['one']).minutes, 1);
+  });
+
+  test('a card failed yesterday comes before a well known one', () {
+    final q = _queue(
+      cards: ['known', 'failed'],
+      reviews: [
+        _dueAt('known', _today.at(8)),
+        review('failed', 1, _today.addDays(-1).at(10)),
+      ],
+      now: _today.at(9),
+      dailyCap: 1,
+    );
+    expect(_ids(q.dueCards), ['failed']);
+    expect(q.dueCards.single.recall, inExclusiveRange(0.5, 0.9));
+    expect(_ids(q.postponed), ['known']);
+  });
+
+  test('a review from the future neither hides an item nor counts today', () {
+    final future = review('a', 4, _today.addDays(300).at(9));
+    final past = _dueAt('a', _today.at(9));
+    final q = _queue(cards: ['a', 'n'], reviews: [future, past]);
+    expect(_ids(q.dueCards), ['a', 'n']);
+    expect(_queue(cards: ['a'], reviews: [future]).dueCards.single.isNew, true);
+
+    final graded = [future, past, review('a', 1, _now)];
+    expect(_ids(_queue(cards: ['a'], reviews: graded).dueCards), ['a']);
+
+    final tonight = review('b', 4, _today.at(20));
+    final capped = _queue(
+      cards: ['a', 'b'],
+      reviews: [past, tonight],
+      dailyCap: 1,
+    );
+    expect(_ids(capped.dueCards), ['a']);
   });
 }

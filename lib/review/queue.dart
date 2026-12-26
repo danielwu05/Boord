@@ -3,6 +3,7 @@ import 'dart:math';
 import '../core/day.dart';
 import '../data/models.dart';
 import 'engine.dart';
+import 'history.dart';
 
 /// How many minutes one item is expected to take.
 double reviewMinutes(ReviewMethod method) => switch (method) {
@@ -78,37 +79,32 @@ class ReviewQueue {
 /// reviewed in a day, cards and topics together; 0 means no cap. Items already
 /// reviewed today count toward it, and may return without a second place. Up to
 /// [newPerDay] new cards a day, in the order of [cards], take places that due
-/// items leave.
+/// items leave. Reviews dated after [now] wait for their time, as in
+/// [ReviewEngine.stateOf].
 ReviewQueue buildQueue({
   required ReviewEngine engine,
   required Iterable<Flashcard> cards,
   required Iterable<Topic> topics,
-  required Iterable<Review> reviews,
+  required ReviewHistory history,
   required DateTime now,
   required Day today,
   required int dailyCap,
   required int newPerDay,
 }) {
-  final history = <(ItemKind, String), List<Review>>{};
-  for (final r in reviews) {
-    if (r.counts) (history[(r.kind, r.itemId)] ??= []).add(r);
-  }
+  final dayStart = today.at(0);
+  final dayEnd = today.addDays(1).at(0);
   final doneToday = <(ItemKind, String)>{};
   var startedToday = 0;
-  for (final MapEntry(:key, :value) in history.entries) {
-    if (!value.any((r) => Day.of(r.at) == today)) continue;
-    doneToday.add(key);
-    if (key.$1 == ItemKind.card &&
-        value.every((r) => Day.of(r.at).compareTo(today) >= 0)) {
-      startedToday++;
-    }
+  for (final done in history.reviewedBetween(dayStart, dayEnd, now)) {
+    doneToday.add((done.kind, done.itemId));
+    if (done.kind == ItemKind.card && done.isFirst) startedToday++;
   }
 
   final due = <QueueItem>[];
   final newCards = <QueueItem>[];
   void consider(ItemKind kind, String id) {
-    final past = history[(kind, id)];
-    if (past == null) {
+    final state = history.stateOf(kind, id, engine, now);
+    if (state == null) {
       if (kind == ItemKind.card) {
         newCards.add(
           QueueItem(itemId: id, kind: kind, method: ReviewMethod.card),
@@ -116,13 +112,12 @@ ReviewQueue buildQueue({
       }
       return;
     }
-    final state = engine.stateOf(kind, past)!;
-    if (Day.of(state.due).compareTo(today) > 0) return;
+    if (!state.due.isBefore(dayEnd)) return;
     due.add(
       QueueItem(
         itemId: id,
         kind: kind,
-        method: kind == ItemKind.card ? ReviewMethod.card : _lastMethod(past),
+        method: _suggested(kind, history.lastReview(kind, id, now)!.method),
         due: state.due,
         recall: engine.recall(state, now),
       ),
@@ -170,19 +165,14 @@ ReviewQueue buildQueue({
     ],
     overdue: [
       for (final i in queued)
-        if (!i.isNew && Day.of(i.due!).compareTo(today) < 0) i,
+        if (i.due?.isBefore(dayStart) ?? false) i,
     ],
     postponed: postponed,
   );
 }
 
-ReviewMethod _lastMethod(List<Review> reviews) {
-  final last = reviews.reduce((a, b) {
-    final byTime = a.at.compareTo(b.at);
-    return (byTime != 0 ? byTime : a.id.compareTo(b.id)) > 0 ? a : b;
-  });
-  return switch (last.method) {
-    ReviewMethod.session || ReviewMethod.card => ReviewMethod.blurt,
-    final method => method,
-  };
-}
+ReviewMethod _suggested(ItemKind kind, ReviewMethod last) => switch (last) {
+  _ when kind == ItemKind.card => ReviewMethod.card,
+  ReviewMethod.session || ReviewMethod.card => ReviewMethod.blurt,
+  _ => last,
+};

@@ -145,6 +145,7 @@ class Review extends Model {
     required this.grade,
     required this.at,
     this.answerMs,
+    this.confidence,
     required this.method,
   });
 
@@ -157,6 +158,7 @@ class Review extends Model {
       grade: readInt(r.fields['grade']),
       at: readInstant(r.fields['at']),
       answerMs: readIntOrNull(r.fields['answerMs']),
+      confidence: readIntOrNull(r.fields['confidence'], max: 100),
       method: readEnum(
         ReviewMethod.values,
         r.fields['method'],
@@ -179,6 +181,10 @@ class Review extends Model {
   final int grade;
   final DateTime at;
   final int? answerMs;
+
+  /// How sure the user was before seeing the answer, 0 to 100. Null when they
+  /// were not asked.
+  final int? confidence;
   final ReviewMethod method;
 
   /// Whether the grade and time are usable for scheduling.
@@ -194,6 +200,7 @@ class Review extends Model {
     'grade': grade,
     'at': writeInstant(at),
     'answerMs': answerMs,
+    'confidence': confidence,
     'method': method.name,
   };
 
@@ -203,6 +210,7 @@ class Review extends Model {
     int? grade,
     DateTime? at,
     Object? answerMs = keep,
+    Object? confidence = keep,
     ReviewMethod? method,
   }) => Review(
     id: id,
@@ -211,6 +219,7 @@ class Review extends Model {
     grade: grade ?? this.grade,
     at: at ?? this.at,
     answerMs: orKeep(answerMs, this.answerMs),
+    confidence: orKeep(confidence, this.confidence),
     method: method ?? this.method,
   );
 }

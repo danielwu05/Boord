@@ -1,7 +1,18 @@
+import 'dart:math';
+
 import 'package:fsrs/fsrs.dart' as fsrs;
 
-import '../core/day.dart';
 import '../data/models.dart';
+
+/// How far ahead of this device's clock a review may be dated. Later ones come
+/// from a wrong clock and wait until their time.
+const clockTolerance = Duration(minutes: 5);
+
+/// The order reviews are replayed in: by time, then id.
+int compareReviews(Review a, Review b) {
+  final byTime = a.at.compareTo(b.at);
+  return byTime != 0 ? byTime : a.id.compareTo(b.id);
+}
 
 /// What the model believes about one card or topic. Always computed from its
 /// reviews, never stored, so all devices agree.
@@ -51,10 +62,13 @@ class ReviewEngine {
     enableFuzzing: false,
   );
 
-  /// The state after [reviews], which all belong to one item and may be in any
-  /// order. Null when there is no usable review, so the item is new.
-  MemoryState? stateOf(ItemKind kind, List<Review> reviews) {
-    final card = _replay(kind, reviews);
+  /// The state at [now] after [reviews], which all belong to one item and may
+  /// be in any order. Null when no review counts yet, so the item is new.
+  ///
+  /// Reviews more than [clockTolerance] after [now] are left out, and so are
+  /// repeated ids and reviews without a usable grade or time.
+  MemoryState? stateOf(ItemKind kind, List<Review> reviews, DateTime now) {
+    final card = _replay(kind, null, _known(reviews, now));
     if (card == null) return null;
     return MemoryState(
       due: _due(card),
@@ -65,39 +79,52 @@ class ReviewEngine {
   }
 
   /// When the item would be due after each grade (1 to 4) given at [now].
+  /// Uses the same [reviews] as [stateOf].
   Map<int, DateTime> preview(
     ItemKind kind,
     List<Review> reviews,
     DateTime now,
   ) {
-    final card = _replay(kind, reviews);
+    final known = _known(reviews, now);
+    // Another device's clock can be slightly ahead, and its reviews are then
+    // replayed after the new grade.
+    final ahead = known.where((r) => r.at.isAfter(now)).toList();
+    final before = _replay(kind, null, known.take(known.length - ahead.length));
     return {
       for (final rating in fsrs.Rating.values)
-        rating.value: _due(_grade(kind, card, rating, now)),
+        rating.value: _due(
+          _replay(kind, _grade(kind, before, rating, now), ahead)!,
+        ),
     };
   }
 
-  /// The chance, from 0 to 1, that the item is remembered at [at]. It changes
-  /// once per 24 hours since the last review, as in the FSRS reference.
-  double recall(MemoryState state, DateTime at) => _cards.getCardRetrievability(
-    fsrs.Card(
-      cardId: 0,
-      state: fsrs.State.review,
-      stability: state.stability,
-      difficulty: state.difficulty,
-      due: state.due,
-      lastReview: state.lastReview,
-    ),
-    currentDateTime: at,
-  );
+  /// The chance, from 0 to 1, that the item is remembered at [at].
+  ///
+  /// The FSRS forgetting curve over the exact time since the last review. The
+  /// fsrs package counts whole days instead, which would rate everything
+  /// reviewed in the last 24 hours as certain; the replay still does so, to
+  /// match the FSRS reference.
+  double recall(MemoryState state, DateTime at) {
+    final days =
+        max(0, at.difference(state.lastReview).inMicroseconds) /
+        Duration.microsecondsPerDay;
+    return pow(1 + _factor * days / state.stability, _decay).toDouble();
+  }
 
-  fsrs.Card? _replay(ItemKind kind, List<Review> reviews) {
-    final sorted = reviews.where((r) => r.counts).toList()
-      ..sort((a, b) {
-        final byTime = a.at.compareTo(b.at);
-        return byTime != 0 ? byTime : a.id.compareTo(b.id);
-      });
-    fsrs.Card? card;
+  static final double _decay = -fsrs.defaultParameters[20];
+  static final double _factor = pow(0.9, 1 / _decay) - 1;
+
+  List<Review> _known(List<Review> reviews, DateTime now) {
+    final limit = now.add(clockTolerance);
+    final ids = <String>{};
+    return [
+      for (final r in reviews)
+        if (r.counts && !r.at.isAfter(limit) && ids.add(r.id)) r,
+    ]..sort(compareReviews);
+  }
+
+  fsrs.Card? _replay(ItemKind kind, fsrs.Card? from, Iterable<Review> sorted) {
+    var card = from;
     for (final r in sorted) {
       card = _grade(kind, card, fsrs.Rating.fromValue(r.grade), r.at);
     }
@@ -122,16 +149,21 @@ class ReviewEngine {
         .card;
   }
 
-  /// FSRS counts a day as 24 hours, which can end on the same date when
-  /// daylight saving makes a day longer. A gap of days must reach the next one.
+  /// The due time in UTC. A gap of whole days ends at the same local time that
+  /// many calendar days later, so a clock change never moves it to another date.
   DateTime _due(fsrs.Card card) {
-    var due = card.due;
-    final last = card.lastReview!;
-    if (due.difference(last).inDays >= 1) {
-      while (Day.of(due).compareTo(Day.of(last)) <= 0) {
-        due = due.add(const Duration(hours: 1));
-      }
-    }
-    return due;
+    final days = card.due.difference(card.lastReview!).inDays;
+    if (days < 1) return card.due;
+    final last = card.lastReview!.toLocal();
+    return DateTime(
+      last.year,
+      last.month,
+      last.day + days,
+      last.hour,
+      last.minute,
+      last.second,
+      last.millisecond,
+      last.microsecond,
+    ).toUtc();
   }
 }

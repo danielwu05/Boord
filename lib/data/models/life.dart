@@ -6,11 +6,19 @@ final _unknownDay = Day(1970, 1, 1);
 
 /// One diary entry per day.
 class DiaryEntry extends Model {
-  const DiaryEntry({required this.day, this.mood, this.text = ''});
+  const DiaryEntry({required this.day, this.mood, this.text = ''}) : _id = null;
+
+  const DiaryEntry._(
+    this._id, {
+    required this.day,
+    required this.mood,
+    required this.text,
+  });
 
   factory DiaryEntry.fromRecord(Record r) {
     final mood = r.fields['mood'];
-    return DiaryEntry(
+    return DiaryEntry._(
+      r.id,
       day:
           (r.id.startsWith(_prefix)
               ? readDayOrNull(r.id.substring(_prefix.length))
@@ -28,6 +36,7 @@ class DiaryEntry extends Model {
   /// The id of the entry for [day].
   static String idFor(Day day) => '$_prefix$day';
 
+  final String? _id;
   final Day day;
 
   /// 1 (worst) to 5 (best).
@@ -35,7 +44,7 @@ class DiaryEntry extends Model {
   final String text;
 
   @override
-  String get id => idFor(day);
+  String get id => _id ?? idFor(day);
 
   @override
   String get type => typeName;
@@ -47,7 +56,8 @@ class DiaryEntry extends Model {
     'text': text,
   };
 
-  DiaryEntry copyWith({Object? mood = keep, String? text}) => DiaryEntry(
+  DiaryEntry copyWith({Object? mood = keep, String? text}) => DiaryEntry._(
+    _id,
     day: day,
     mood: orKeep(mood, this.mood),
     text: text ?? this.text,
@@ -84,10 +94,14 @@ class Habit extends Model {
 
 /// Whether a habit was done on one day.
 class HabitCheck extends Model {
-  const HabitCheck({
+  const HabitCheck({required this.habitId, required this.day, this.done = true})
+    : _id = null;
+
+  const HabitCheck._(
+    this._id, {
     required this.habitId,
     required this.day,
-    this.done = true,
+    required this.done,
   });
 
   factory HabitCheck.fromRecord(Record r) {
@@ -97,7 +111,8 @@ class HabitCheck extends Model {
         ? null
         : readDayOrNull(r.id.substring(cut + 1));
     final fromId = day != null && r.id.startsWith(_prefix);
-    return HabitCheck(
+    return HabitCheck._(
+      r.id,
       habitId: fromId
           ? r.id.substring(_prefix.length, cut)
           : readText(r.fields['habitId']),
@@ -112,12 +127,13 @@ class HabitCheck extends Model {
   /// The id of the check of [habitId] on [day].
   static String idFor(String habitId, Day day) => '$_prefix$habitId:$day';
 
+  final String? _id;
   final String habitId;
   final Day day;
   final bool done;
 
   @override
-  String get id => idFor(habitId, day);
+  String get id => _id ?? idFor(habitId, day);
 
   @override
   String get type => typeName;
@@ -130,7 +146,7 @@ class HabitCheck extends Model {
   };
 
   HabitCheck copyWith({bool? done}) =>
-      HabitCheck(habitId: habitId, day: day, done: done ?? this.done);
+      HabitCheck._(_id, habitId: habitId, day: day, done: done ?? this.done);
 }
 
 /// One line of a workout. Stored inside [GymDay] and [GymSession].
@@ -195,21 +211,33 @@ List<Exercise> _readExercises(Object? value) => List.unmodifiable([
 
 /// The weekly program of one weekday. No exercises means a rest day.
 class GymDay extends Model {
-  const GymDay({required this.day, this.name = '', this.exercises = const []});
+  const GymDay({required this.day, this.name = '', this.exercises = const []})
+    : _id = null;
 
-  factory GymDay.fromRecord(Record r) => GymDay(
-    day: readInt(
-      r.id.startsWith(_prefix)
-          ? int.tryParse(r.id.substring(_prefix.length)) ?? r.fields['day']
-          : r.fields['day'],
-      max: 6,
-    ),
+  const GymDay._(
+    this._id, {
+    required this.day,
+    required this.name,
+    required this.exercises,
+  });
+
+  factory GymDay.fromRecord(Record r) => GymDay._(
+    r.id,
+    day: _dayOfId(r.id) ?? readInt(r.fields['day'], max: 6),
     name: readText(r.fields['name']),
     exercises: _readExercises(r.fields['exercises']),
   );
 
   static const typeName = 'gymDay';
   static const _prefix = 'gym:';
+
+  static int? _dayOfId(String id) {
+    if (!id.startsWith(_prefix)) return null;
+    final day = int.tryParse(id.substring(_prefix.length));
+    return day != null && day >= 0 && day <= 6 ? day : null;
+  }
+
+  final String? _id;
 
   /// Monday is 0, Sunday is 6.
   final int day;
@@ -219,7 +247,7 @@ class GymDay extends Model {
   final List<Exercise> exercises;
 
   @override
-  String get id => '$_prefix$day';
+  String get id => _id ?? '$_prefix$day';
 
   @override
   String get type => typeName;
@@ -231,7 +259,8 @@ class GymDay extends Model {
     'exercises': [for (final e in exercises) e.toJson()],
   };
 
-  GymDay copyWith({String? name, List<Exercise>? exercises}) => GymDay(
+  GymDay copyWith({String? name, List<Exercise>? exercises}) => GymDay._(
+    _id,
     day: day,
     name: name ?? this.name,
     exercises: exercises ?? this.exercises,
