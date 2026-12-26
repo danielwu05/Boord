@@ -115,6 +115,26 @@ void main() {
     }
   });
 
+  testWidgets('beside the sidebar the older days scroll, today shows first', (
+    tester,
+  ) async {
+    final habit = add('Read');
+    await pumpAt(
+      tester,
+      Center(child: SizedBox(width: 1000, child: page())),
+      size: desktop,
+    );
+    await tester.tap(labelled('Read, Sat 26 Dec'));
+    final first = labelled('Read, Fri 27 Nov');
+    expect(tester.getSize(first).width, greaterThanOrEqualTo(36));
+    await tester.ensureVisible(first);
+    await tester.pumpAndSettle();
+    await tester.tap(first);
+    await tester.pump();
+    expect(done(habit, today), isTrue);
+    expect(done(habit, today.addDays(-29)), isTrue);
+  });
+
   test('a day after today cannot be ticked', () {
     final habit = add('Read', [-1]);
     expect(done(habit, today.addDays(1)), isFalse);

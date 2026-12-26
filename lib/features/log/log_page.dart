@@ -155,7 +155,10 @@ class _SessionsState extends ConsumerState<_Sessions> {
             row(session, formatTime(session.at, time24: settings.time24)),
           if (earlier.isNotEmpty) ...[
             const SizedBox(height: 14),
-            Semantics(header: true, child: const Text('Earlier')),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Semantics(header: true, child: const Text('Earlier')),
+            ),
             for (final session in earlier.take(_earlierShown))
               row(
                 session,
