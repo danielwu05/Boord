@@ -252,7 +252,7 @@ The player must not become a way around the user's Chronos limits.
   extension, which cannot see borrd's player. There borrd plays the video itself, asks
   Chronos whether YouTube is allowed, and reports the time watched. This needs a small
   local connection that Chronos would have to offer.
-- **(call)** Starting from Chronos: on phones, a button (name undecided, "Decode" proposed) in its internal browser
+- **(call)** Starting from Chronos: on phones, a "Scan" button (named by the user) in its internal browser
   turns on tappable subtitles for the video already open, without leaving Chronos. On
   computers, the same button from the existing Chronos extension opens the
   video in borrd at the same moment. Both can also save the video to a borrd topic. The
