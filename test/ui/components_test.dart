@@ -62,7 +62,11 @@ void main() {
       ),
       'ListRow': (s) => page([
         ListRow(leading: Text(s), text: s, sub: s, trailing: Text(s)),
-        ListRow(text: s, onTap: () {}, trailing: ChipLabel(s)),
+        ListRow(
+          text: s,
+          onTap: () {},
+          trailing: OpensInFull(child: ChipLabel(s)),
+        ),
         ListRow(
           text: s,
           trailing: const ProgressBar(0.4, width: 90, label: 'Recall'),

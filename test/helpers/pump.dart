@@ -3,9 +3,10 @@ import 'dart:convert';
 import 'package:borrd/theme/borrd_theme.dart';
 import 'package:borrd/theme/styles.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+export 'overflow.dart';
 
 const phone = Size(390, 844);
 const tablet = Size(820, 1180);
@@ -69,75 +70,4 @@ Future<void> pumpAt(
     ),
   );
   await tester.pump();
-}
-
-/// Checks that the page made by [builder] fits at phone, tablet and desktop
-/// size with text at 100% and 160%, over the whole length of its scrolling
-/// areas. Fails on any layout error and on text that is cut without an
-/// ellipsis. The page has to scroll by itself where it needs to.
-Future<void> expectNoOverflowEverywhere(
-  WidgetTester tester,
-  WidgetBuilder builder,
-) async {
-  final problems = <String>{};
-  for (final size in [phone, tablet, desktop]) {
-    for (final scale in [1.0, 1.6]) {
-      final at =
-          '${size.width.toInt()}x${size.height.toInt()} '
-          'at ${(scale * 100).round()}%';
-      final previous = FlutterError.onError;
-      FlutterError.onError = (details) =>
-          problems.add('$at: ${details.exceptionAsString()}');
-      try {
-        await pumpAt(
-          tester,
-          Builder(builder: builder),
-          size: size,
-          textScale: scale,
-        );
-        await tester.pump(const Duration(milliseconds: 300));
-        void check() =>
-            problems.addAll(_cutText(tester).map((text) => '$at: $text'));
-        check();
-        await _scrollThrough(tester, check);
-      } finally {
-        FlutterError.onError = previous;
-      }
-    }
-  }
-  if (problems.isNotEmpty) fail(problems.join('\n'));
-}
-
-Iterable<String> _cutText(WidgetTester tester) sync* {
-  for (final paragraph
-      in tester.allRenderObjects.whereType<RenderParagraph>()) {
-    if (!paragraph.hasSize) continue;
-    final text = paragraph.textSize, box = paragraph.size;
-    if (text.width > box.width + 0.5 || text.height > box.height + 0.5) {
-      yield 'text $text cut to $box: "${paragraph.text.toPlainText()}"';
-    }
-  }
-}
-
-Future<void> _scrollThrough(WidgetTester tester, VoidCallback check) async {
-  final scrollables = tester
-      .stateList<ScrollableState>(find.byType(Scrollable))
-      .toList();
-  for (final scrollable in scrollables) {
-    if (!scrollable.mounted) continue;
-    final position = scrollable.position;
-    if (position.axis != Axis.vertical) continue;
-    // A bound, so that an endless list cannot hang the test.
-    for (var step = 0; step < 50; step++) {
-      if (position.pixels >= position.maxScrollExtent) break;
-      position.jumpTo(
-        (position.pixels + position.viewportDimension).clamp(
-          0,
-          position.maxScrollExtent,
-        ),
-      );
-      await tester.pump();
-      check();
-    }
-  }
 }

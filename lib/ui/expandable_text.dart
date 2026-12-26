@@ -64,6 +64,20 @@ class _ExpandableTextState extends State<ExpandableText> {
   }
 }
 
+/// Marks text that may be cut because the control around it opens the full
+/// text somewhere else, for example a row that leads to the item's own page.
+///
+/// It goes inside the tappable control. Tests fail on cut text without it, so
+/// use it only where a tap really shows the whole text.
+class OpensInFull extends StatelessWidget {
+  const OpensInFull({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 /// Tells whether the paragraph below it had to cut its text.
 class _CutReporter extends SingleChildRenderObjectWidget {
   const _CutReporter({required this.onChanged, required Text super.child});
