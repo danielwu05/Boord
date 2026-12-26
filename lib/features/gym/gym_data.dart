@@ -32,6 +32,39 @@ final gymProgramProvider = Provider<List<GymDay>>((ref) {
 
 bool isTraining(GymDay day) => day.exercises.isNotEmpty;
 
+/// The workout types that can be added in one tap, without weights, since
+/// those are the user's own: the workout's name and its exercises.
+const workoutTypes = {
+  'Upper': (
+    'Upper',
+    [
+      Exercise(name: 'Bench press', sets: 4, reps: 8),
+      Exercise(name: 'Barbell row', sets: 4, reps: 8),
+      Exercise(name: 'Overhead press', sets: 3, reps: 10),
+    ],
+  ),
+  'Lower': (
+    'Lower',
+    [
+      Exercise(name: 'Squat', sets: 4, reps: 6),
+      Exercise(name: 'Romanian deadlift', sets: 3, reps: 10),
+      Exercise(name: 'Leg press', sets: 3, reps: 12),
+    ],
+  ),
+  'Arms': (
+    'Arms',
+    [
+      Exercise(name: 'Biceps curls', sets: 3, reps: 12),
+      Exercise(name: 'Triceps pushdowns', sets: 3, reps: 12),
+      Exercise(name: 'Hammer curls', sets: 3, reps: 12),
+    ],
+  ),
+  'Custom': (
+    'New workout',
+    [Exercise(name: 'New exercise', sets: 3, reps: 10)],
+  ),
+};
+
 String workoutName(String name) => name.trim().isEmpty ? 'Workout' : name;
 
 /// Typed kilograms, with a comma or a point; 0 when empty, null when wrong.
@@ -85,6 +118,18 @@ GymSession? fourWeeksBefore(List<GymSession> sessions, GymSession current) {
   return best;
 }
 
+/// When a session for a day other than today is stored: at noon, or just after
+/// the last one of that day, so that they keep the order they were logged in.
+DateTime pastSessionTime(List<GymSession> sessions, Day day, {String? except}) {
+  var at = day.at(12);
+  for (final s in sessions) {
+    if (s.id != except && sessionDay(s) == day && !s.at.isBefore(at)) {
+      at = s.at.add(const Duration(milliseconds: 1));
+    }
+  }
+  return at;
+}
+
 /// Each exercise of [now] with the one of the same name in [before]; a name
 /// that appears twice is matched in order.
 List<(Exercise, Exercise?)> pairUp(List<Exercise> now, List<Exercise> before) {
@@ -106,12 +151,11 @@ String dateText(Day day, DateOrder order) =>
 void swapDays(Repos repos, GymDay a, GymDay b) {
   GymDay moved(GymDay from, int to) =>
       GymDay(day: to, name: from.name, exercises: from.exercises);
-  final what = isTraining(a) ? workoutName(a.name) : 'a rest day';
-  repos.commit(
-    'Moved $what from ${weekdayNames[a.day]} to ${weekdayNames[b.day]}',
-    (batch) {
-      batch.save(moved(b, a.day));
-      batch.save(moved(a, b.day));
-    },
-  );
+  String named(GymDay d) =>
+      '${weekdayNames[d.day]} '
+      '(${isTraining(d) ? workoutName(d.name) : 'rest day'})';
+  repos.commit('Swapped ${named(a)} and ${named(b)}', (batch) {
+    batch.save(moved(b, a.day));
+    batch.save(moved(a, b.day));
+  });
 }

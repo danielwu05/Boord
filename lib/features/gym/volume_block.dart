@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/providers.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
+import 'draft_notice.dart';
 import 'gym_data.dart';
+import 'gym_state.dart';
 import 'session_dialog.dart';
 
 /// The weight lifted in the last sessions, which open from the list below.
@@ -25,6 +27,7 @@ class _VolumeBlockState extends ConsumerState<VolumeBlock> {
   Widget build(BuildContext context) {
     final sessions = ref.watch(gymSessionsProvider);
     final order = ref.watch(settingsProvider.select((s) => s.dateFormat));
+    final drafts = ref.watch(gymDraftsProvider);
     final tokens = BorrdTheme.of(context);
     // Oldest of the last eight first.
     final bars = [
@@ -66,22 +69,31 @@ class _VolumeBlockState extends ConsumerState<VolumeBlock> {
                   ),
                 ),
                 Text(
-                  'Total weight lifted in your last sessions. The dark bar is '
-                  'the latest.',
+                  'Total weight lifted in your last sessions, from the oldest '
+                  'on the left to the latest on the right.',
                   style: body(context, size: 13.6, color: tokens.mute),
                 ),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final s in sessions.take(_shown))
-                      ListRow(
-                        key: ValueKey(s.id),
-                        text: workoutName(s.name),
-                        sub:
-                            '${dateText(sessionDay(s), order)} · '
-                            '${totalText(volumeOf(s.exercises))} kg',
-                        onTap: () => showSessionDialog(context, s),
-                      ),
+                    for (final (i, s) in sessions.indexed)
+                      // An older one is listed too while it has unsaved input.
+                      if (i < _shown ||
+                          drafts.containsKey('session:${s.id}')) ...[
+                        ListRow(
+                          key: ValueKey(s.id),
+                          text: workoutName(s.name),
+                          sub:
+                              '${dateText(sessionDay(s), order)} · '
+                              '${totalText(volumeOf(s.exercises))} kg',
+                          onTap: () => showSessionDialog(context, s),
+                        ),
+                        if (drafts.containsKey('session:${s.id}'))
+                          DraftNotice(
+                            draftKey: 'session:${s.id}',
+                            onContinue: () => showSessionDialog(context, s),
+                          ),
+                      ],
                   ],
                 ),
                 if (sessions.length > _shown)

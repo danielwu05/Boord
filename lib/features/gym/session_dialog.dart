@@ -90,8 +90,8 @@ class _SessionFormState extends ConsumerState<SessionForm> {
 
   void _moveDay(int by) {
     _draft.day = _draft.day!.addDays(by);
-    // A new session follows the weekday, unless something was typed.
-    if (widget.session == null && !_draft.typed) {
+    // A new session follows the weekday, unless something was typed or picked.
+    if (widget.session == null && !_draft.typed && !_draft.picked) {
       _fill(_draft, _draft.day!.weekday);
       _version++;
     }
@@ -105,6 +105,7 @@ class _SessionFormState extends ConsumerState<SessionForm> {
 
   void _replace(int weekday) {
     _asked = null;
+    _draft.picked = true;
     _fill(_draft, weekday);
     _version++;
     _changed();
@@ -124,7 +125,11 @@ class _SessionFormState extends ConsumerState<SessionForm> {
     } else if (day == ref.read(todayProvider)) {
       at = ref.read(clockProvider).now();
     } else {
-      at = day.at(12);
+      at = pastSessionTime(
+        ref.read(gymSessionsProvider),
+        day,
+        except: base?.id,
+      );
     }
     final name = workoutName(_draft.name.trim());
     ref
@@ -138,8 +143,8 @@ class _SessionFormState extends ConsumerState<SessionForm> {
           ),
           base: base,
           message: base == null
-              ? 'Logged a $name session'
-              : 'Changed a $name session',
+              ? 'Logged a session: $name'
+              : 'Changed a session: $name',
         );
     ref.read(gymDraftsProvider.notifier).drop(_key);
     ref.read(gymUndoProvider.notifier).clear();
@@ -151,12 +156,12 @@ class _SessionFormState extends ConsumerState<SessionForm> {
     final session = repo.get(widget.session!.id);
     if (session != null) {
       final name = workoutName(session.name);
-      repo.delete(session.id, message: 'Deleted a $name session');
+      repo.delete(session.id, message: 'Deleted a session: $name');
       ref
           .read(gymUndoProvider.notifier)
           .offer(
             'Deleted a $name session.',
-            () => repo.save(session, message: 'Restored a $name session'),
+            () => repo.save(session, message: 'Restored a session: $name'),
           );
     }
     ref.read(gymDraftsProvider.notifier).drop(_key);

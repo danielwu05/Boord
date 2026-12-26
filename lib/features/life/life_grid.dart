@@ -221,14 +221,17 @@ class LifeGridState extends State<LifeGrid> {
               },
               child: FocusRing(
                 visible: _ring,
-                child: CustomPaint(
-                  size: Size(box.maxWidth, geometry.height),
-                  painter: _GridPainter(
-                    life: life,
-                    geometry: geometry,
-                    selected: at,
-                    tokens: tokens,
-                    labelStyle: body(context, size: 11.2, color: tokens.mute),
+                // Thousands of squares, drawn again only when they change.
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    size: Size(box.maxWidth, geometry.height),
+                    painter: _GridPainter(
+                      life: life,
+                      geometry: geometry,
+                      selected: at,
+                      tokens: tokens,
+                      labelStyle: body(context, size: 11.2, color: tokens.mute),
+                    ),
                   ),
                 ),
               ),
@@ -320,5 +323,7 @@ class _GridPainter extends CustomPainter {
       tokens != old.tokens ||
       labelStyle != old.labelStyle ||
       geometry.width != old.geometry.width ||
-      geometry.height != old.geometry.height;
+      geometry.height != old.geometry.height ||
+      geometry.left != old.geometry.left ||
+      geometry.textScale != old.geometry.textScale;
 }

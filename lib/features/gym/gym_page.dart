@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
+import '../../data/providers.dart';
+import '../../data/repo.dart';
 import '../../shell/nav.dart';
 import '../../shell/page_top.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'compare_block.dart';
-import 'day_dialog.dart';
-import 'gym_data.dart';
 import 'gym_state.dart';
 import 'program_block.dart';
 import 'session_dialog.dart';
@@ -41,6 +41,7 @@ class _GymPageState extends ConsumerState<GymPage> {
   Widget build(BuildContext context) {
     final undo = ref.watch(gymUndoProvider);
     final drafts = ref.watch(gymDraftsProvider);
+    final sessions = ref.watch(gymSessionsProvider);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -72,31 +73,26 @@ class _GymPageState extends ConsumerState<GymPage> {
             dismiss: 'Dismiss',
             onDismiss: () => ref.read(gymUndoProvider.notifier).clear(),
           ),
+        // Other drafts show on their day or session. A session that was
+        // deleted meanwhile has no row left.
         for (final MapEntry(:key, value: draft) in drafts.entries)
-          _Notice(
-            text: _draftText(key),
-            action: 'Continue',
-            onAction: () => key.startsWith('day:')
-                ? showDayDialog(context, int.parse(key.substring(4)))
-                : showSessionDialog(context, draft.base as GymSession?),
-            dismiss: 'Discard',
-            onDismiss: () => ref.read(gymDraftsProvider.notifier).drop(key),
-          ),
+          if (key.startsWith('session:') &&
+              sessions.byId(key.substring('session:'.length)) == null)
+            _Notice(
+              text: key == 'session:'
+                  ? 'You have a session that is not saved.'
+                  : 'Your changes to a session are not saved.',
+              action: 'Continue',
+              onAction: () =>
+                  showSessionDialog(context, draft.base as GymSession?),
+              dismiss: 'Discard',
+              onDismiss: () => ref.read(gymDraftsProvider.notifier).drop(key),
+            ),
         const TwoCol(first: CompareBlock(), second: VolumeBlock()),
         const SizedBox(height: 16),
         ProgramBlock(editing: _editing),
       ],
     );
-  }
-
-  String _draftText(String key) {
-    if (key.startsWith('day:')) {
-      final day = weekdayNames[int.parse(key.substring(4))];
-      return 'Your changes to the $day workout are not saved.';
-    }
-    return key == 'session:'
-        ? 'You have a session that is not saved.'
-        : 'Your changes to a session are not saved.';
   }
 }
 

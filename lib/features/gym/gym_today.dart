@@ -50,6 +50,8 @@ class GymTodayBlock extends ConsumerWidget {
               )
             else
               ComparisonRows(latest: latest, earlier: earlier, limit: 3),
+            if (earlier != null && latest.exercises.length > 3)
+              MoreLine(latest.exercises.length - 3),
           ],
           Align(
             alignment: Alignment.centerLeft,

@@ -1,0 +1,326 @@
+import 'package:borrd/core/day.dart';
+import 'package:borrd/data/models.dart';
+import 'package:borrd/data/repo.dart';
+import 'package:borrd/data/store.dart';
+import 'package:borrd/features/gym/gym_module.dart';
+import 'package:borrd/features/gym/gym_page.dart';
+import 'package:borrd/features/gym/gym_today.dart';
+import 'package:borrd/shell/module.dart';
+import 'package:borrd/shell/nav.dart';
+import 'package:borrd/shell/registry.dart';
+import 'package:borrd/ui/ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/pump.dart';
+import 'support.dart';
+
+void main() {
+  late Store store;
+  late Repos repos;
+  final clock = testClock();
+  final today = Day(2026, 12, 26); // Saturday, weekday 5.
+
+  setUp(() {
+    store = Store.memory(clock: clock, device: 'a');
+    repos = Repos(store, clock: clock);
+  });
+  tearDown(() {
+    repos.dispose();
+    store.close();
+  });
+
+  List<GymSession> sessions() => repos.of(RecordTypes.gymSession).all();
+  GymDay? day(int k) => repos.of(RecordTypes.gymDay).get('gym:$k');
+  String lastMessage() => store.history().first.message;
+
+  const bench = Exercise(name: 'Bench press', sets: 4, reps: 8, kg: 60);
+  void saveDay(int k, String name, [List<Exercise> exercises = const [bench]]) =>
+      repos.of(RecordTypes.gymDay).save(
+        GymDay(day: k, name: name, exercises: exercises),
+        message: 'seed',
+      );
+  GymSession saveSession(
+    Day d, {
+    String name = 'Push',
+    List<Exercise> exercises = const [bench],
+  }) => repos.of(RecordTypes.gymSession).save(
+    GymSession(id: '', at: d.at(18), name: name, exercises: exercises),
+    message: 'seed',
+  );
+
+  Future<void> pump(
+    WidgetTester tester, {
+    Widget child = const GymPage(),
+    Size size = desktop,
+  }) => pumpGym(tester, store, clock, child, size: size);
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapText(WidgetTester tester, String text) =>
+      tap(tester, find.text(text).last);
+
+  Future<void> tapLabel(WidgetTester tester, String label) => tap(
+    tester,
+    find.byWidgetPredicate((w) => w is IconBtn && w.label == label),
+  );
+
+  Finder input(String label) => find.descendant(
+    of: find.byWidgetPredicate((w) => w is Field && w.label == label),
+    matching: find.byType(TextField),
+  );
+
+  testWidgets('a kept day draft saves what it shows after a rest day', (
+    tester,
+  ) async {
+    saveDay(0, 'Push');
+    await pump(tester);
+    await tapText(tester, 'Edit program');
+    await tapText(tester, 'Edit');
+    await tester.enterText(input('Workout type'), 'Chest');
+    await tapText(tester, 'Close');
+    await tapText(tester, 'Make rest day');
+    await tapText(tester, 'Continue');
+    await tapText(tester, 'Save day');
+    expect(day(0)!.name, 'Chest');
+    expect(day(0)!.exercises, [bench]);
+  });
+
+  testWidgets('a draft notice is on the card or row that reopens it', (
+    tester,
+  ) async {
+    saveDay(0, 'Push');
+    saveSession(today);
+    await pump(tester, size: phone);
+    await tapText(tester, 'Edit program');
+    await tapText(tester, 'Edit');
+    await tester.enterText(input('Workout type'), 'Chest');
+    await tapText(tester, 'Close');
+    final notice = find.text('Not saved.');
+    expect(notice, findsOneWidget);
+    expect(
+      tester.getTopLeft(notice).dy,
+      greaterThan(tester.getTopLeft(find.text('Monday')).dy),
+    );
+    expect(
+      tester.getTopLeft(notice).dy,
+      lessThan(tester.getTopLeft(find.text('Tuesday')).dy),
+    );
+    await tapText(tester, 'Discard');
+    expect(notice, findsNothing);
+
+    await tapText(tester, 'Sat 26 Dec 2026 · 1,920 kg');
+    await tester.enterText(input('kg'), '70');
+    await tapText(tester, 'Close');
+    expect(
+      tester.getTopLeft(notice).dy,
+      greaterThan(tester.getTopLeft(find.text('Volume per session')).dy),
+    );
+    await tapText(tester, 'Continue');
+    expect(find.text('70'), findsOneWidget);
+  });
+
+  testWidgets('a picked workout stays when the date changes', (tester) async {
+    saveDay(5, 'Push');
+    saveDay(0, 'Legs', const [Exercise(name: 'Squat', sets: 4, reps: 6)]);
+    await pump(tester);
+    await tapText(tester, 'Log session');
+    await tap(tester, find.byType(SelectInput<int>));
+    await tapText(tester, 'Legs (Monday)');
+    await tapLabel(tester, 'Previous day');
+    await tapText(tester, 'Save session');
+    expect(sessions().single.name, 'Legs');
+    expect(Day.of(sessions().single.at), today.addDays(-1));
+  });
+
+  testWidgets('stepping only the date leaves nothing unsaved', (tester) async {
+    saveDay(5, 'Push');
+    await pump(tester);
+    await tapText(tester, 'Log session');
+    await tapLabel(tester, 'Previous day');
+    await tapText(tester, 'Close');
+    expect(find.textContaining('not saved'), findsNothing);
+    expect(find.text('Continue'), findsNothing);
+  });
+
+  testWidgets('the Today block compares or says there is nothing', (
+    tester,
+  ) async {
+    await pump(tester, child: const GymTodayBlock());
+    expect(find.text('No gym sessions logged yet.'), findsOneWidget);
+    final many = [
+      for (var i = 0; i < 5; i++)
+        Exercise(name: 'Lift $i', sets: 3, reps: 8, kg: 20),
+    ];
+    saveSession(today.addDays(-7), exercises: many);
+    saveSession(today, exercises: [for (final e in many) e.copyWith(kg: 25)]);
+    await pump(tester, child: const GymTodayBlock());
+    expect(find.text('+5 kg'), findsNWidgets(3));
+    expect(find.text('+ 2 more'), findsOneWidget);
+  });
+
+  testWidgets('bodyweight compares sets and reps, accent only for more', (
+    tester,
+  ) async {
+    saveSession(
+      today.addDays(-7),
+      exercises: const [
+        Exercise(name: 'Dips', sets: 3, reps: 12),
+        Exercise(name: 'Pull-ups', sets: 4, reps: 8),
+      ],
+    );
+    saveSession(
+      today,
+      exercises: const [
+        Exercise(name: 'Dips', sets: 4, reps: 12),
+        Exercise(name: 'Pull-ups', sets: 3, reps: 8),
+      ],
+    );
+    await pump(tester, child: const GymTodayBlock());
+    expect(find.text('4×12'), findsOneWidget);
+    ChipLabel chip(String text) => tester.widget(
+      find.byWidgetPredicate((w) => w is ChipLabel && w.text == text),
+    );
+    expect(chip('+12 reps in total').accent, isTrue);
+    expect(chip('−8 reps in total').accent, isFalse);
+  });
+
+  Future<List<SearchHit>> hits(WidgetTester tester, String query) async {
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(GymTodayBlock)),
+    );
+    final sub = container.listen(searchProvider(query), (_, _) {});
+    addTearDown(sub.close);
+    return sub.read();
+  }
+
+  testWidgets('search offers logging and opens what it finds', (tester) async {
+    saveSession(today, name: 'Upper body');
+    await pump(tester, child: const GymTodayBlock());
+    final mine = const GymModule().pages.single.id;
+    final found = (await hits(tester, 'upper'))
+        .singleWhere((h) => h.pageId == mine);
+    final log = (await hits(tester, ''))
+        .singleWhere((h) => h.title == 'Log gym session');
+
+    log.onOpen!(tester.element(find.byType(GymTodayBlock)));
+    await tester.pumpAndSettle();
+    expect(find.text('Save session'), findsOneWidget);
+    await tapText(tester, 'Close');
+
+    await pump(
+      tester,
+      child: VisitScope(
+        visit: Visit(found.pageId!, found.args),
+        child: const GymPage(),
+      ),
+    );
+    expect(find.text('Delete session'), findsOneWidget);
+    expect(find.text('Upper body'), findsWidgets);
+  });
+
+  testWidgets('a workout type goes on the first rest day, with Undo', (
+    tester,
+  ) async {
+    saveDay(0, 'Push');
+    await pump(tester);
+    await tapText(tester, 'Edit program');
+    expect(
+      find.text(
+        'New types go on the first rest day (Tuesday). Move them in the '
+        'training program below.',
+      ),
+      findsOneWidget,
+    );
+    final commits = store.history().length;
+    await tapText(tester, 'Upper');
+    expect(store.history().length, commits + 1);
+    expect(day(1)!.name, 'Upper');
+    expect(day(1)!.exercises, const [
+      Exercise(name: 'Bench press', sets: 4, reps: 8),
+      Exercise(name: 'Barbell row', sets: 4, reps: 8),
+      Exercise(name: 'Overhead press', sets: 3, reps: 10),
+    ]);
+    await tapText(tester, 'Undo');
+    expect(day(1)!.exercises, isEmpty);
+    await tapText(tester, 'Custom');
+    expect(day(1)!.name, 'New workout');
+    expect(day(1)!.exercises.single.name, 'New exercise');
+  });
+
+  testWidgets('says so when no day is free for a type', (tester) async {
+    for (var k = 0; k < 7; k++) {
+      saveDay(k, 'Push');
+    }
+    await pump(tester);
+    await tapText(tester, 'Edit program');
+    expect(
+      find.text(
+        'Every day already has a workout. Remove one to add another.',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.widget<Btn>(find.widgetWithText(Btn, 'Arms')).onPressed, isNull);
+  });
+
+  testWidgets('seven days share one row on desktop', (tester) async {
+    saveDay(0, 'Push');
+    await pump(
+      tester,
+      child: const Center(child: SizedBox(width: 900, child: GymPage())),
+    );
+    expect(
+      tester.getTopLeft(find.text('Sunday')).dy,
+      tester.getTopLeft(find.text('Monday')).dy,
+    );
+  });
+
+  testWidgets('sessions of one past day keep the order of logging', (
+    tester,
+  ) async {
+    saveDay(4, 'Legs');
+    await pump(tester);
+    for (final kg in ['40', '50']) {
+      await tapText(tester, 'Log session');
+      await tapLabel(tester, 'Previous day');
+      await tester.enterText(input('kg'), kg);
+      await tapText(tester, 'Save session');
+    }
+    expect([for (final s in sessions()) s.exercises.single.kg], [50, 40]);
+    expect(find.text('+10 kg'), findsOneWidget);
+  });
+
+  testWidgets('a weight that was not touched is not rounded', (tester) async {
+    final session = saveSession(
+      today,
+      exercises: const [Exercise(name: 'Curl', sets: 1, reps: 1, kg: 12.125)],
+    );
+    await pump(tester);
+    await tapText(tester, 'Sat 26 Dec 2026 · 12.1 kg');
+    await tester.enterText(input('Reps'), '2');
+    await tapText(tester, 'Save session');
+    expect(
+      repos.of(RecordTypes.gymSession).get(session.id)!.exercises.single.kg,
+      12.125,
+    );
+  });
+
+  testWidgets('history messages read well', (tester) async {
+    saveDay(0, 'Upper');
+    saveDay(1, 'Pull');
+    saveDay(5, 'Upper');
+    await pump(tester);
+    await tapText(tester, 'Log session');
+    await tapText(tester, 'Save session');
+    expect(lastMessage(), 'Logged a session: Upper');
+    await tapText(tester, 'Edit program');
+    await tapLabel(tester, 'Move Upper to Tuesday');
+    expect(lastMessage(), 'Swapped Monday (Upper) and Tuesday (Pull)');
+  });
+}

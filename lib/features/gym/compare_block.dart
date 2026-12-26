@@ -134,24 +134,23 @@ class _Line extends StatelessWidget {
     final tokens = BorrdTheme.of(context);
     final old = before;
     final weighted = now.kg > 0 || (old?.kg ?? 0) > 0;
-    String load(Exercise e) => weighted ? kgText(e.kg) : '${e.reps}';
-    final unit = weighted ? 'kg' : 'reps';
-    final String change;
-    if (old == null) {
-      change = 'new';
-    } else {
+    // Without weight, sets and reps are what there is to compare.
+    String load(Exercise e) => weighted ? kgText(e.kg) : '${e.sets}×${e.reps}';
+    var change = 'new';
+    var more = false;
+    if (old != null) {
       final kg = now.kg - old.kg;
       final reps = now.sets * now.reps - old.sets * old.reps;
+      String sign(num n) => n > 0 ? '+' : '−';
       change = kg != 0
-          ? '${kg > 0 ? '+' : '−'}${kgText(kg.abs())} kg'
+          ? '${sign(kg)}${kgText(kg.abs())} kg'
           : reps != 0
-          ? '${reps > 0 ? '+' : '−'}${reps.abs()} reps'
+          ? '${sign(reps)}${reps.abs()} reps in total'
           : 'same';
+      more = kg > 0 || (kg == 0 && reps > 0);
     }
-    final sets = [
-      if (old != null) '${old.sets}×${old.reps}',
-      '${now.sets}×${now.reps}',
-    ];
+    final sets = '${now.sets}×${now.reps}';
+    final was = old == null ? sets : '${old.sets}×${old.reps}';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
@@ -179,17 +178,19 @@ class _Line extends StatelessWidget {
                         applyTextScaling: true,
                       ),
                     ],
-                    Text('${load(now)} $unit', style: body(context)),
+                    Text(
+                      weighted ? '${load(now)} kg' : load(now),
+                      style: body(context),
+                    ),
                   ],
                 ),
               ),
-              ChipLabel(change, accent: change != 'same' && change != 'new'),
-              Text(
-                sets.length == 2 && sets[0] != sets[1]
-                    ? 'was ${sets[0]}, now ${sets[1]}'
-                    : sets.last,
-                style: body(context, size: 13.6, color: tokens.mute),
-              ),
+              ChipLabel(change, accent: more),
+              if (weighted)
+                Text(
+                  was == sets ? sets : 'was $was, now $sets',
+                  style: body(context, size: 13.6, color: tokens.mute),
+                ),
             ],
           ),
         ],

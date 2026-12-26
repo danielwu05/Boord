@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../data/models.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
-import 'gym_data.dart';
 import 'gym_state.dart';
 
 /// The exercises of a dialog, each with its name, sets, reps and weight.
@@ -102,7 +101,7 @@ class ExerciseRows extends StatelessWidget {
     if (sets == null || reps == null) {
       return (null, 'Sets and reps of $name must be whole numbers from 1.');
     }
-    final kg = parseKg(row.kg);
+    final kg = row.weight;
     if (kg == null) {
       return (null, 'Weight must be a number of kilograms, such as 62.5.');
     }

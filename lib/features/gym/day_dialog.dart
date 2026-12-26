@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -88,6 +89,14 @@ class _DayFormState extends ConsumerState<DayForm> {
             'Add at least one exercise. For a day off, use Make rest day.',
       );
     }
+    // After a rest day, an undo or a sync, the fields the user left alone are
+    // no longer stored as shown, so everything is written.
+    final base = _draft.base as GymDay?;
+    final stored = ref.read(gymProgramProvider)[widget.weekday];
+    final unchanged =
+        base != null &&
+        base.name == stored.name &&
+        listEquals(base.exercises, stored.exercises);
     ref
         .read(gymDayRepoProvider)
         .save(
@@ -96,7 +105,7 @@ class _DayFormState extends ConsumerState<DayForm> {
             name: workoutName(_draft.name.trim()),
             exercises: exercises,
           ),
-          base: _draft.base as GymDay?,
+          base: unchanged ? base : null,
           message: 'Changed the ${weekdayNames[widget.weekday]} workout',
         );
     ref.read(gymDraftsProvider.notifier).drop(_key);
