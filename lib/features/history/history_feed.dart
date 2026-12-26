@@ -142,16 +142,20 @@ class _Source {
   int _taken = 0, _offset = 0;
   bool _dry = false;
 
+  /// Finding the commits of one type takes the store long however few are
+  /// read, so then more are read at once.
+  int get _size => HistoryFeed.pageSize * (_type == null ? 1 : 4);
+
   Commit? get next {
     if (_taken == _buffer.length && !_dry) {
       _buffer = _store.history(
         type: _type,
-        limit: HistoryFeed.pageSize,
+        limit: _size,
         offset: _offset,
       );
       _taken = 0;
       _offset += _buffer.length;
-      _dry = _buffer.length < HistoryFeed.pageSize;
+      _dry = _buffer.length < _size;
     }
     return _taken < _buffer.length ? _buffer[_taken] : null;
   }

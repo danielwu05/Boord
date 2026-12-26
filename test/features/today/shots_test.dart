@@ -1,7 +1,6 @@
 import 'package:borrd/core/clock.dart';
 import 'package:borrd/core/day.dart';
 import 'package:borrd/data/models.dart';
-import 'package:borrd/data/providers.dart';
 import 'package:borrd/data/repo.dart';
 import 'package:borrd/data/settings.dart';
 import 'package:borrd/data/store.dart';
