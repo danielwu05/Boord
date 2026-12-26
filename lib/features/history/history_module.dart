@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../shell/module.dart';
-import '../../shell/unbuilt.dart';
+import 'history_page.dart';
 
 class HistoryModule extends FeatureModule {
   const HistoryModule();
@@ -13,9 +13,10 @@ class HistoryModule extends FeatureModule {
       title: 'History',
       icon: Icons.history_outlined,
       inNavigation: false,
+      scrolls: false,
       builder: _build,
     ),
   ];
 
-  static Widget _build(BuildContext context) => const UnbuiltPage('History');
+  static Widget _build(BuildContext context) => const HistoryPage();
 }
