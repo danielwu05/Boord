@@ -10,7 +10,8 @@ import 'package:borrd/shell/registry.dart';
 import 'package:borrd/shell/shell.dart';
 import 'package:borrd/shell/sidebar.dart';
 import 'package:borrd/shell/tabs_bar.dart';
-import 'package:borrd/ui/ui.dart' show cap;
+import 'package:borrd/theme/borrd_theme.dart';
+import 'package:borrd/ui/ui.dart' show Wordmark, cap;
 import 'package:flutter/material.dart' show TextField;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -47,6 +48,20 @@ void main() {
         .save(change(container.read(settingsProvider)), message: 'Test');
   }
 
+  testWidgets('the wordmark has its second r in the accent colour', (
+    tester,
+  ) async {
+    await pumpAt(tester, const Center(child: Wordmark()));
+    final text = tester.widget<Text>(find.text('borrd'));
+    final accent = BorrdTheme.of(tester.element(find.text('borrd'))).accent;
+    final parts = (text.textSpan! as TextSpan).children!.cast<TextSpan>();
+    expect(
+      [for (final part in parts) (part.text, part.style?.color)],
+      [('bor', null), ('r', accent), ('d', null)],
+    );
+    expect(text.style!.fontFamily, 'Bodoni Moda');
+  });
+
   group('navigation', () {
     for (final (width, sidebar) in [
       (640.0, false),
@@ -82,6 +97,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Habits page'), findsOneWidget);
       expect(find.text('Habits'), findsOneWidget);
+    });
+
+    testWidgets('settings are at the bottom of the sidebar', (tester) async {
+      await show(tester);
+      expect(
+        tester.getBottomLeft(find.text('Settings')).dy,
+        greaterThan(desktop.height - 50),
+      );
+      // Without room, they follow the other pages.
+      await show(tester, size: const Size(1100, 240));
+      await tester.scrollUntilVisible(
+        find.text('Settings'),
+        50,
+        scrollable: find
+            .descendant(
+              of: find.byType(Sidebar),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('closed groups and tabs show badges', (tester) async {

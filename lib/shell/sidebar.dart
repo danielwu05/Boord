@@ -64,6 +64,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
     const edges = EdgeInsets.symmetric(horizontal: 10);
 
     Widget pages(NavSection section) => Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 2,
       children: [
