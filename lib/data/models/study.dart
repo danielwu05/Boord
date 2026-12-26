@@ -1,0 +1,280 @@
+import '../record.dart';
+import 'model.dart';
+
+/// Something to learn. Its flashcards are its deck.
+class Topic extends Model {
+  const Topic({
+    required this.id,
+    required this.name,
+    this.notes = '',
+    this.buildsOn = const [],
+  });
+
+  factory Topic.fromRecord(Record r) => Topic(
+    id: r.id,
+    name: readText(r.fields['name']),
+    notes: readText(r.fields['notes']),
+    buildsOn: readTexts(r.fields['buildsOn']),
+  );
+
+  static const typeName = 'topic';
+
+  @override
+  final String id;
+  final String name;
+  final String notes;
+
+  /// Ids of the topics to know first.
+  final List<String> buildsOn;
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> toFields() => {
+    'name': name,
+    'notes': notes,
+    'buildsOn': buildsOn,
+  };
+
+  Topic copyWith({String? name, String? notes, List<String>? buildsOn}) =>
+      Topic(
+        id: id,
+        name: name ?? this.name,
+        notes: notes ?? this.notes,
+        buildsOn: buildsOn ?? this.buildsOn,
+      );
+}
+
+class Flashcard extends Model {
+  const Flashcard({
+    required this.id,
+    required this.topicId,
+    required this.front,
+    required this.back,
+    this.tags = const [],
+  });
+
+  factory Flashcard.fromRecord(Record r) => Flashcard(
+    id: r.id,
+    topicId: readText(r.fields['topicId']),
+    front: readText(r.fields['front']),
+    back: readText(r.fields['back']),
+    tags: readTexts(r.fields['tags']),
+  );
+
+  static const typeName = 'card';
+
+  @override
+  final String id;
+  final String topicId;
+  final String front;
+  final String back;
+
+  /// Ids of its tags.
+  final List<String> tags;
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> toFields() => {
+    'topicId': topicId,
+    'front': front,
+    'back': back,
+    'tags': tags,
+  };
+
+  Flashcard copyWith({
+    String? topicId,
+    String? front,
+    String? back,
+    List<String>? tags,
+  }) => Flashcard(
+    id: id,
+    topicId: topicId ?? this.topicId,
+    front: front ?? this.front,
+    back: back ?? this.back,
+    tags: tags ?? this.tags,
+  );
+}
+
+class Tag extends Model {
+  const Tag({required this.id, required this.name, this.colorIndex = 0});
+
+  factory Tag.fromRecord(Record r) => Tag(
+    id: r.id,
+    name: readText(r.fields['name']),
+    colorIndex: readInt(r.fields['colorIndex']),
+  );
+
+  static const typeName = 'tag';
+
+  @override
+  final String id;
+  final String name;
+
+  /// Position in the style's tag colours. Take it modulo their number.
+  final int colorIndex;
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> toFields() => {'name': name, 'colorIndex': colorIndex};
+
+  Tag copyWith({String? name, int? colorIndex}) => Tag(
+    id: id,
+    name: name ?? this.name,
+    colorIndex: colorIndex ?? this.colorIndex,
+  );
+}
+
+/// What a [Review] is about.
+enum ItemKind { card, topic }
+
+/// How the user tested themselves. [session] is a graded study session.
+enum ReviewMethod { card, blurt, quiz, notes, rate, session }
+
+/// One graded recall. Written once and never edited.
+class Review extends Model {
+  const Review({
+    required this.id,
+    required this.itemId,
+    required this.kind,
+    required this.grade,
+    required this.at,
+    this.answerMs,
+    required this.method,
+  });
+
+  factory Review.fromRecord(Record r) {
+    final kind = readEnum(ItemKind.values, r.fields['kind'], ItemKind.card);
+    return Review(
+      id: r.id,
+      itemId: readText(r.fields['itemId']),
+      kind: kind,
+      grade: readInt(r.fields['grade']),
+      at: readInstant(r.fields['at']),
+      answerMs: readIntOrNull(r.fields['answerMs']),
+      method: readEnum(
+        ReviewMethod.values,
+        r.fields['method'],
+        kind == ItemKind.card ? ReviewMethod.card : ReviewMethod.rate,
+      ),
+    );
+  }
+
+  static const typeName = 'review';
+
+  @override
+  final String id;
+
+  /// The card or topic id.
+  final String itemId;
+  final ItemKind kind;
+
+  /// 1 again, 2 hard, 3 good, 4 easy. Anything else is unreadable and does not
+  /// count.
+  final int grade;
+  final DateTime at;
+  final int? answerMs;
+  final ReviewMethod method;
+
+  /// Whether the grade and time are usable for scheduling.
+  bool get counts => grade >= 1 && grade <= 4 && at.millisecondsSinceEpoch > 0;
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> toFields() => {
+    'itemId': itemId,
+    'kind': kind.name,
+    'grade': grade,
+    'at': writeInstant(at),
+    'answerMs': answerMs,
+    'method': method.name,
+  };
+
+  Review copyWith({
+    String? itemId,
+    ItemKind? kind,
+    int? grade,
+    DateTime? at,
+    Object? answerMs = keep,
+    ReviewMethod? method,
+  }) => Review(
+    id: id,
+    itemId: itemId ?? this.itemId,
+    kind: kind ?? this.kind,
+    grade: grade ?? this.grade,
+    at: at ?? this.at,
+    answerMs: orKeep(answerMs, this.answerMs),
+    method: method ?? this.method,
+  );
+}
+
+/// Time spent on a topic. When graded, a topic [Review] with
+/// [ReviewMethod.session] is saved in the same commit.
+class StudySession extends Model {
+  const StudySession({
+    required this.id,
+    required this.topicId,
+    required this.minutes,
+    this.notes = '',
+    required this.at,
+    this.grade,
+  });
+
+  factory StudySession.fromRecord(Record r) {
+    final grade = r.fields['grade'];
+    return StudySession(
+      id: r.id,
+      topicId: readText(r.fields['topicId']),
+      minutes: readInt(r.fields['minutes']),
+      notes: readText(r.fields['notes']),
+      at: readInstant(r.fields['at']),
+      grade: grade is int && grade >= 1 && grade <= 4 ? grade : null,
+    );
+  }
+
+  static const typeName = 'session';
+
+  @override
+  final String id;
+  final String topicId;
+  final int minutes;
+  final String notes;
+  final DateTime at;
+
+  /// 1 to 4 as in [Review.grade], or null when not graded.
+  final int? grade;
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> toFields() => {
+    'topicId': topicId,
+    'minutes': minutes,
+    'notes': notes,
+    'at': writeInstant(at),
+    'grade': grade,
+  };
+
+  StudySession copyWith({
+    String? topicId,
+    int? minutes,
+    String? notes,
+    DateTime? at,
+    Object? grade = keep,
+  }) => StudySession(
+    id: id,
+    topicId: topicId ?? this.topicId,
+    minutes: minutes ?? this.minutes,
+    notes: notes ?? this.notes,
+    at: at ?? this.at,
+    grade: orKeep(grade, this.grade),
+  );
+}

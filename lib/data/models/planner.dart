@@ -1,0 +1,330 @@
+import '../../core/day.dart';
+import '../record.dart';
+import 'model.dart';
+
+class Task extends Model {
+  const Task({
+    required this.id,
+    required this.title,
+    this.due,
+    this.goalId,
+    this.doneAt,
+    this.minutes = 15,
+  });
+
+  factory Task.fromRecord(Record r) => Task(
+    id: r.id,
+    title: readText(r.fields['title']),
+    due: readDayOrNull(r.fields['due']),
+    goalId: readTextOrNull(r.fields['goalId']),
+    doneAt: readInstantOrNull(r.fields['doneAt']),
+    minutes: readInt(r.fields['minutes'], or: 15),
+  );
+
+  static const typeName = 'task';
+
+  @override
+  final String id;
+  final String title;
+  final Day? due;
+  final String? goalId;
+  final DateTime? doneAt;
+
+  /// How long the task is expected to take.
+  final int minutes;
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> toFields() => {
+    'title': title,
+    'due': due?.key,
+    'goalId': goalId,
+    'doneAt': doneAt == null ? null : writeInstant(doneAt!),
+    'minutes': minutes,
+  };
+
+  Task copyWith({
+    String? title,
+    Object? due = keep,
+    Object? goalId = keep,
+    Object? doneAt = keep,
+    int? minutes,
+  }) => Task(
+    id: id,
+    title: title ?? this.title,
+    due: orKeep(due, this.due),
+    goalId: orKeep(goalId, this.goalId),
+    doneAt: orKeep(doneAt, this.doneAt),
+    minutes: minutes ?? this.minutes,
+  );
+}
+
+class Goal extends Model {
+  const Goal({required this.id, required this.title, this.percent = 0});
+
+  factory Goal.fromRecord(Record r) => Goal(
+    id: r.id,
+    title: readText(r.fields['title']),
+    percent: readInt(r.fields['percent'], max: 100),
+  );
+
+  static const typeName = 'goal';
+
+  @override
+  final String id;
+  final String title;
+
+  /// Progress from 0 to 100.
+  final int percent;
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> toFields() => {'title': title, 'percent': percent};
+
+  Goal copyWith({String? title, int? percent}) => Goal(
+    id: id,
+    title: title ?? this.title,
+    percent: percent ?? this.percent,
+  );
+}
+
+/// What a calendar event or schedule block is for. A schedule block of
+/// category [review] is a review window.
+enum Category { classes, study, personal, review }
+
+class CalEvent extends Model {
+  const CalEvent({
+    required this.id,
+    required this.title,
+    required this.start,
+    required this.end,
+    this.category = Category.personal,
+    this.notes = '',
+  });
+
+  factory CalEvent.fromRecord(Record r) {
+    final start = readInstant(r.fields['start']);
+    final end =
+        readInstantOrNull(r.fields['end']) ??
+        start.add(const Duration(hours: 1));
+    return CalEvent(
+      id: r.id,
+      title: readText(r.fields['title']),
+      start: start,
+      end: end.isBefore(start) ? start : end,
+      category: readEnum(
+        Category.values,
+        r.fields['category'],
+        Category.personal,
+      ),
+      notes: readText(r.fields['notes']),
+    );
+  }
+
+  static const typeName = 'event';
+
+  @override
+  final String id;
+  final String title;
+  final DateTime start;
+  final DateTime end;
+  final Category category;
+  final String notes;
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> toFields() => {
+    'title': title,
+    'start': writeInstant(start),
+    'end': writeInstant(end),
+    'category': category.name,
+    'notes': notes,
+  };
+
+  CalEvent copyWith({
+    String? title,
+    DateTime? start,
+    DateTime? end,
+    Category? category,
+    String? notes,
+  }) => CalEvent(
+    id: id,
+    title: title ?? this.title,
+    start: start ?? this.start,
+    end: end ?? this.end,
+    category: category ?? this.category,
+    notes: notes ?? this.notes,
+  );
+}
+
+/// A block that repeats every week.
+class ScheduleBlock extends Model {
+  const ScheduleBlock({
+    required this.id,
+    required this.name,
+    required this.day,
+    required this.hour,
+    this.length = 1,
+    this.category = Category.personal,
+  });
+
+  factory ScheduleBlock.fromRecord(Record r) => ScheduleBlock(
+    id: r.id,
+    name: readText(r.fields['name']),
+    day: readInt(r.fields['day'], max: 6),
+    hour: readInt(r.fields['hour'], max: 23),
+    length: readInt(r.fields['length'], or: 1, min: 1, max: 24),
+    category: readEnum(
+      Category.values,
+      r.fields['category'],
+      Category.personal,
+    ),
+  );
+
+  static const typeName = 'block';
+
+  @override
+  final String id;
+  final String name;
+
+  /// Monday is 0, Sunday is 6.
+  final int day;
+
+  /// The local hour it starts at.
+  final int hour;
+
+  /// Whole hours.
+  final int length;
+  final Category category;
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> toFields() => {
+    'name': name,
+    'day': day,
+    'hour': hour,
+    'length': length,
+    'category': category.name,
+  };
+
+  ScheduleBlock copyWith({
+    String? name,
+    int? day,
+    int? hour,
+    int? length,
+    Category? category,
+  }) => ScheduleBlock(
+    id: id,
+    name: name ?? this.name,
+    day: day ?? this.day,
+    hour: hour ?? this.hour,
+    length: length ?? this.length,
+    category: category ?? this.category,
+  );
+}
+
+enum CaptureKind { task, note, card, event, diary, session }
+
+/// Quickly captured text that waits to be sorted.
+class InboxItem extends Model {
+  const InboxItem({
+    required this.id,
+    required this.text,
+    this.kind = CaptureKind.note,
+  });
+
+  factory InboxItem.fromRecord(Record r) => InboxItem(
+    id: r.id,
+    text: readText(r.fields['text']),
+    kind: readEnum(CaptureKind.values, r.fields['kind'], CaptureKind.note),
+  );
+
+  static const typeName = 'inbox';
+
+  @override
+  final String id;
+  final String text;
+  final CaptureKind kind;
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> toFields() => {'text': text, 'kind': kind.name};
+
+  InboxItem copyWith({String? text, CaptureKind? kind}) =>
+      InboxItem(id: id, text: text ?? this.text, kind: kind ?? this.kind);
+}
+
+/// How the user arranged one page's blocks.
+class PageLayout extends Model {
+  const PageLayout({
+    required this.page,
+    this.order = const [],
+    this.sizes = const {},
+    this.hidden = const [],
+  });
+
+  factory PageLayout.fromRecord(Record r) {
+    final sizes = r.fields['sizes'];
+    return PageLayout(
+      page: r.id.startsWith(_prefix)
+          ? r.id.substring(_prefix.length)
+          : readText(r.fields['page']),
+      order: readTexts(r.fields['order']),
+      sizes: Map.unmodifiable({
+        if (sizes is Map)
+          for (final MapEntry(:key, :value) in sizes.entries)
+            if (key is String && value is String) key: value,
+      }),
+      hidden: readTexts(r.fields['hidden']),
+    );
+  }
+
+  static const typeName = 'layout';
+  static const _prefix = 'layout:';
+
+  final String page;
+
+  /// Block keys, first to last.
+  final List<String> order;
+
+  /// The size name (`S`, `M` or `L`) of each block key.
+  final Map<String, String> sizes;
+
+  /// Block keys the user hid.
+  final List<String> hidden;
+
+  @override
+  String get id => '$_prefix$page';
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> toFields() => {
+    'page': page,
+    'order': order,
+    'sizes': sizes,
+    'hidden': hidden,
+  };
+
+  PageLayout copyWith({
+    List<String>? order,
+    Map<String, String>? sizes,
+    List<String>? hidden,
+  }) => PageLayout(
+    page: page,
+    order: order ?? this.order,
+    sizes: sizes ?? this.sizes,
+    hidden: hidden ?? this.hidden,
+  );
+}
