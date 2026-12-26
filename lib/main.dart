@@ -32,14 +32,6 @@ Future<Widget> openApp({
     final folder = await support();
     path = '${folder.path}${Platform.pathSeparator}borrd.db';
     folder.createSync(recursive: true);
-    final file = File(path);
-    if (file.existsSync() && file.lengthSync() == 0) {
-      // Opening it would quietly start a new database in its place.
-      throw const FormatException(
-        'The file is empty. If it had data in it, restore a copy of it. If '
-        'you never used borrd on this device, delete the file.',
-      );
-    }
     final store = Store.open(path, clock: clock);
     return ProviderScope(
       overrides: [

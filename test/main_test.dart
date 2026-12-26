@@ -147,23 +147,32 @@ void main() {
       again.read(storeProvider).close();
     });
 
-    for (final (name, bytes) in [
-      ('damaged', List.filled(5000, 7)),
-      ('empty', <int>[]),
-    ]) {
-      testWidgets('a $name file is shown as an error and left alone', (
-        tester,
-      ) async {
-        final file = File('${dir.path}/borrd.db')..writeAsBytesSync(bytes);
-        await tester.pumpWidget(await open(tester));
-        await tester.pump();
-        expect(find.text('Your data could not be opened'), findsOneWidget);
-        expect(find.textContaining(file.path), findsOneWidget);
-        expect(find.widgetWithText(Btn, 'Try again'), findsOneWidget);
-        expect(file.readAsBytesSync(), bytes);
-        expect(tester.takeException(), isNull);
-      });
-    }
+    testWidgets('a damaged file is shown as an error and left alone', (
+      tester,
+    ) async {
+      final bytes = List.filled(5000, 7);
+      final file = File('${dir.path}/borrd.db')..writeAsBytesSync(bytes);
+      await tester.pumpWidget(await open(tester));
+      await tester.pump();
+      expect(find.text('Your data could not be opened'), findsOneWidget);
+      expect(find.textContaining(file.path), findsOneWidget);
+      expect(find.widgetWithText(Btn, 'Try again'), findsOneWidget);
+      expect(file.readAsBytesSync(), bytes);
+      expect(tester.takeException(), isNull);
+    });
+
+    // Closing the app during its very first start can leave one.
+    testWidgets('an empty file becomes a new database', (tester) async {
+      File('${dir.path}/borrd.db').createSync();
+      await tester.pumpWidget(await open(tester));
+      await tester.pump();
+      expect(find.byType(Shell), findsOneWidget);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(BorrdApp)),
+      );
+      expect(container.read(tasksProvider), isEmpty);
+      container.read(storeProvider).close();
+    });
 
     testWidgets('a missing folder is an error too', (tester) async {
       final app = await tester.runAsync(
