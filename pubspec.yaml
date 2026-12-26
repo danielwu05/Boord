@@ -1,0 +1,72 @@
+name: borrd
+description: "An offline-first planner and study app."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.7
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  sqlite3: ^3.9.4
+  fsrs: ^2.0.1
+  path_provider: ^2.1.7
+  file_picker: ^13.6.3
+  flutter_secure_storage: ^11.2.0
+  local_auth: ^3.0.4
+  crypto: ^3.0.8
+  uuid: ^4.7.0
+  intl: ^0.20.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/fonts/licenses/
+
+  fonts:
+    - family: Red Hat Text
+      fonts:
+        - asset: assets/fonts/RedHatText.ttf
+    - family: Red Hat Display
+      fonts:
+        - asset: assets/fonts/RedHatDisplay.ttf
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope.ttf
+    - family: Geist
+      fonts:
+        - asset: assets/fonts/Geist.ttf
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/Nunito.ttf
+    - family: Space Grotesk
+      fonts:
+        - asset: assets/fonts/SpaceGrotesk.ttf
+    - family: Fredoka
+      fonts:
+        - asset: assets/fonts/Fredoka.ttf
+    - family: Sora
+      fonts:
+        - asset: assets/fonts/Sora.ttf
+    - family: Atkinson Hyperlegible
+      fonts:
+        - asset: assets/fonts/AtkinsonHyperlegible-Regular.ttf
+        - asset: assets/fonts/AtkinsonHyperlegible-Bold.ttf
+          weight: 700
+    - family: JetBrains Mono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono.ttf
+    - family: Bodoni Moda
+      fonts:
+        - asset: assets/fonts/BodoniModa-Italic.ttf
+          style: italic
