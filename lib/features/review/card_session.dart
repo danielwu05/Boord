@@ -6,6 +6,24 @@ class CardStop {
 
   /// The last grade given here, or null while it has none.
   int? grade;
+
+  /// Whether the answer is shown. It stays so when the user looks at another
+  /// card first, until this one is graded.
+  bool isRevealed = false;
+
+  /// How long the answer took, and how sure the user was of it, if known.
+  int? answerMs, confidence;
+
+  void reveal({int? answerMs, int? confidence}) {
+    isRevealed = true;
+    this.answerMs = answerMs;
+    this.confidence = confidence;
+  }
+
+  void _hide() {
+    isRevealed = false;
+    answerMs = confidence = null;
+  }
 }
 
 /// The path through the cards of one review session.
@@ -76,7 +94,9 @@ class CardSession {
   /// Grades [current] and moves to the next card without a grade. Call
   /// [update] afterwards.
   void grade(int grade) {
-    current!.grade = grade;
+    current!
+      ..grade = grade
+      .._hide();
     do {
       _at++;
     } while (current?.grade != null);

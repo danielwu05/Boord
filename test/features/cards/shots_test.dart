@@ -74,6 +74,11 @@ void main() {
           (t) => t.choose('Add card'),
         ),
         'review': (() => onPage(const ReviewPage()), none),
+        'question': (
+          () => onPage(const ReviewPage(), args: ItemKind.card),
+          none,
+        ),
+        'writing': (() => onPage(const ReviewPage(), args: [entropy]), none),
         'answer': (
           () => onPage(const ReviewPage(), args: ItemKind.card),
           (t) => t.choose('Show answer'),

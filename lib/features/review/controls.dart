@@ -99,6 +99,61 @@ class WideBtn extends StatelessWidget {
   );
 }
 
+/// How sure the user can be before seeing an answer, in percent.
+const confidences = {
+  25: 'Guessing',
+  50: 'Unsure',
+  75: 'Fairly sure',
+  95: 'Sure',
+};
+
+/// Buttons that say how sure the user is, and show the answer too.
+class ConfidenceBar extends StatelessWidget {
+  const ConfidenceBar({super.key, required this.onPick});
+
+  /// Gets a key of [confidences].
+  final ValueChanged<int> onPick;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 8,
+    children: [
+      Text(
+        'Or say how sure you are, to compare with your results later.',
+        style: body(context, size: 13.6, color: BorrdTheme.of(context).mute),
+      ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final MapEntry(key: percent, value: name) in confidences.entries)
+            Btn(name, small: true, onPressed: () => onPick(percent)),
+        ],
+      ),
+    ],
+  );
+}
+
+/// Names the keys of a step. Phones have no room to spare, and rarely keys.
+class KeyHint extends StatelessWidget {
+  const KeyHint(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    if (ScreenSize.of(context) == ScreenSize.phone) return const SizedBox();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Text(
+        text,
+        style: body(context, size: 13.6, color: BorrdTheme.of(context).mute),
+      ),
+    );
+  }
+}
+
 /// Ignores taps just after a step. The buttons of the next step are in the
 /// same place, so the second tap of a double tap would press one of them.
 mixin StepGuard<T extends StatefulWidget> on State<T> {
@@ -119,7 +174,9 @@ mixin StepGuard<T extends StatefulWidget> on State<T> {
   }
 }
 
-/// The keys of a review: Space or Enter for [onReveal], 1 to 4 for [onGrade].
+/// The keys of a review: Space or Enter for [onReveal], the first letters of
+/// [confidences] for [onConfidence], and 1 to 4 for [onGrade].
+///
 /// They do nothing while the user types, and a button that has the focus keeps
 /// Space and Enter for itself.
 class ReviewKeys extends StatefulWidget {
@@ -127,6 +184,7 @@ class ReviewKeys extends StatefulWidget {
     super.key,
     required this.step,
     this.onReveal,
+    this.onConfidence,
     this.onGrade,
     this.field,
     required this.child,
@@ -136,6 +194,7 @@ class ReviewKeys extends StatefulWidget {
   final Object step;
 
   final VoidCallback? onReveal;
+  final ValueChanged<int>? onConfidence;
   final ValueChanged<int>? onGrade;
 
   /// The text box of this step, which then gets the focus.
@@ -197,6 +256,11 @@ class _ReviewKeysState extends State<ReviewKeys> {
       widget.onGrade!(grade);
       return KeyEventResult.handled;
     }
+    final sure = _confidenceOf(event);
+    if (sure != null && widget.onConfidence != null) {
+      widget.onConfidence!(sure);
+      return KeyEventResult.handled;
+    }
     if (_reveals.contains(event.logicalKey) &&
         widget.onReveal != null &&
         node.hasPrimaryFocus) {
@@ -214,6 +278,27 @@ class _ReviewKeysState extends State<ReviewKeys> {
     child: widget.child,
   );
 }
+
+int? _confidenceOf(KeyEvent event) {
+  final key = event.logicalKey;
+  // Other alphabets have no G, U, F and S, so there the place counts.
+  return _letters[key] ??
+      (key.keyId > 0x7f ? _letterPlaces[event.physicalKey] : null);
+}
+
+final _letters = {
+  LogicalKeyboardKey.keyG: 25,
+  LogicalKeyboardKey.keyU: 50,
+  LogicalKeyboardKey.keyF: 75,
+  LogicalKeyboardKey.keyS: 95,
+};
+
+final _letterPlaces = {
+  PhysicalKeyboardKey.keyG: 25,
+  PhysicalKeyboardKey.keyU: 50,
+  PhysicalKeyboardKey.keyF: 75,
+  PhysicalKeyboardKey.keyS: 95,
+};
 
 final _reveals = {
   LogicalKeyboardKey.space,

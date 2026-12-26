@@ -210,3 +210,32 @@ class Comparison extends StatelessWidget {
     );
   }
 }
+
+/// True to keep the text, false to delete it, null to stay.
+Future<bool?> askAboutText(BuildContext context) => showBorrdDialog<bool>(
+  context,
+  title: 'Keep what you wrote?',
+  builder: (context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 14,
+    children: [
+      const Text(
+        'This topic has no grade yet. You can keep your text and go on with '
+        'it later.',
+      ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          Btn(
+            'Keep it and leave',
+            primary: true,
+            onPressed: () => Navigator.pop(context, true),
+          ),
+          Btn('Delete it', onPressed: () => Navigator.pop(context, false)),
+          Btn('Stay here', onPressed: () => Navigator.pop(context)),
+        ],
+      ),
+    ],
+  ),
+);

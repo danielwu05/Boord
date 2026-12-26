@@ -52,27 +52,28 @@ class _CardRunState extends ConsumerState<CardRun> with StepGuard {
 
   CardStop? _shown;
   late DateTime _shownAt;
-  bool _revealed = false;
-  int? _answerMs;
 
   /// Goes up with each step, so that the review keys take the focus again.
   int _step = 0;
+
+  bool get _revealed => _shown?.isRevealed ?? false;
 
   DateTime get _now => ref.read(clockProvider).now();
 
   void _show(CardStop? stop) {
     _shown = stop;
     _shownAt = _now;
-    _revealed = false;
-    _answerMs = null;
     _step++;
   }
 
-  void _reveal() {
-    if (_revealed || _shown == null) return;
+  void _reveal([int? confidence]) {
+    final stop = _shown;
+    if (stop == null || stop.isRevealed) return;
     setState(() {
-      _answerMs = answerTime(_shownAt, _now, _longestAnswer);
-      _revealed = true;
+      stop.reveal(
+        answerMs: answerTime(_shownAt, _now, _longestAnswer),
+        confidence: confidence,
+      );
       _step++;
     });
     settle();
@@ -93,7 +94,8 @@ class _CardRunState extends ConsumerState<CardRun> with StepGuard {
             kind: ItemKind.card,
             grade: grade,
             at: _now,
-            answerMs: _answerMs,
+            answerMs: stop.answerMs,
+            confidence: stop.confidence,
             method: ReviewMethod.card,
           ),
           message:
@@ -143,6 +145,7 @@ class _CardRunState extends ConsumerState<CardRun> with StepGuard {
       child: ReviewKeys(
         step: _step,
         onReveal: card == null || _revealed ? null : _reveal,
+        onConfidence: card == null || _revealed ? null : _reveal,
         onGrade: _revealed ? _grade : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -242,8 +245,16 @@ class _CardRunState extends ConsumerState<CardRun> with StepGuard {
           'schedule.',
           style: note,
         ),
-      ] else
+        const KeyHint('Keys: 1 to 4 for the grades.'),
+      ] else ...[
         WideBtn('Show answer', onPressed: _tap(_reveal)),
+        const SizedBox(height: 12),
+        ConfidenceBar(onPick: (sure) => _tap(() => _reveal(sure))()),
+        const KeyHint(
+          'Keys: Space or Enter shows the answer. '
+          'G, U, F or S says how sure you are.',
+        ),
+      ],
     ];
   }
 }

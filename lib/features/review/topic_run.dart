@@ -56,7 +56,7 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
 
   late DateTime _shownAt;
   bool _compared = false;
-  int? _answerMs;
+  int? _answerMs, _confidence;
 
   /// The quiz of this topic, fixed while it is shown.
   List<String>? _prompts;
@@ -89,21 +89,33 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
     _text.text = _drafts.textFor(topicId);
     if (_drafts.has(topicId)) _chosen[topicId] = ReviewMethod.blurt;
     _restart();
+    // The notes were seen already, so it goes on with the grades.
+    if (_drafts.comparedOf(topicId) case final compared?) {
+      _compared = true;
+      _answerMs = compared.answerMs;
+      _confidence = compared.confidence;
+    }
   }
 
   void _restart() {
     _shownAt = _now;
     _compared = false;
-    _answerMs = null;
+    _answerMs = _confidence = null;
     _prompts = null;
     _step++;
   }
 
-  void _compare() {
+  void _compare(ReviewMethod method, [int? confidence]) {
     if (_compared) return;
-    _drafts.flush();
     setState(() {
       _answerMs = answerTime(_shownAt, _now, _longestAnswer);
+      _confidence = confidence;
+      if (method == ReviewMethod.blurt) {
+        _drafts.setCompared(_id, (
+          answerMs: _answerMs,
+          confidence: _confidence,
+        ));
+      }
       _compared = true;
       _step++;
     });
@@ -126,6 +138,7 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
             answerMs: _compared
                 ? _answerMs
                 : answerTime(_shownAt, now, _longestAnswer),
+            confidence: _confidence,
             method: method,
           ),
           message: 'Reviewed "${topic.name}": ${gradeNames[grade]}',
@@ -149,7 +162,7 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
 
   Future<void> _leave() async {
     if (!_graded.contains(_id) && _drafts.has(_id)) {
-      final keep = await _askAboutText(context);
+      final keep = await askAboutText(context);
       if (keep == null || !mounted) return;
       keep ? _drafts.flush() : _drafts.remove(_id);
     }
@@ -177,7 +190,10 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
       onBack: _leave,
       child: ReviewKeys(
         step: _step,
-        onReveal: problem != null || grading ? null : _compare,
+        onReveal: problem != null || grading ? null : () => _compare(method),
+        onConfidence: problem != null || grading || !method.isRecall
+            ? null
+            : (sure) => _compare(method, sure),
         onGrade: grading ? (grade) => _grade(method, grade) : null,
         field: method == ReviewMethod.blurt && problem == null && !_compared
             ? _textFocus
@@ -236,6 +252,7 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
 
   void _pick(ReviewMethod method) => setState(() {
     _chosen[_id] = method;
+    _drafts.setCompared(_id, null);
     _restart();
   });
 
@@ -246,7 +263,7 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
         label,
         primary: true,
         onPressed: () {
-          if (!settling) _compare();
+          if (!settling) _compare(method);
         },
       ),
     );
@@ -293,7 +310,22 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
-      children: parts,
+      children: [
+        ...parts,
+        if (method.isRecall)
+          ConfidenceBar(
+            onPick: (sure) {
+              if (!settling) _compare(method, sure);
+            },
+          ),
+        if (method == ReviewMethod.quiz)
+          const KeyHint(
+            'Keys: Space or Enter shows the answers. '
+            'G, U, F or S says how sure you are.',
+          )
+        else if (method == ReviewMethod.notes)
+          const KeyHint('Keys: Space or Enter goes on.'),
+      ],
     );
   }
 
@@ -349,6 +381,7 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
             if (!settling) _grade(method, grade);
           },
         ),
+        const KeyHint('Keys: 1 to 4 for the grades.'),
       ],
     );
   }
@@ -369,33 +402,7 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
 
 extension on ReviewMethod {
   bool get isRating => this == ReviewMethod.rate;
-}
 
-/// True to keep the text, false to delete it, null to stay.
-Future<bool?> _askAboutText(BuildContext context) => showBorrdDialog<bool>(
-  context,
-  title: 'Keep what you wrote?',
-  builder: (context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: 14,
-    children: [
-      const Text(
-        'This topic has no grade yet. You can keep your text and go on with '
-        'it later.',
-      ),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          Btn(
-            'Keep it and leave',
-            primary: true,
-            onPressed: () => Navigator.pop(context, true),
-          ),
-          Btn('Delete it', onPressed: () => Navigator.pop(context, false)),
-          Btn('Stay here', onPressed: () => Navigator.pop(context)),
-        ],
-      ),
-    ],
-  ),
-);
+  /// Whether the user answers from memory before comparing.
+  bool get isRecall => this == ReviewMethod.blurt || this == ReviewMethod.quiz;
+}
