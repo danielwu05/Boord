@@ -524,6 +524,32 @@ void main() {
     );
   });
 
+  testWidgets('an input can look up its caption', (tester) async {
+    String? inside, outside;
+    await pumpAt(
+      tester,
+      page([
+        Field(
+          label: 'Day',
+          child: Builder(
+            builder: (context) {
+              inside = Field.labelOf(context);
+              return const SizedBox();
+            },
+          ),
+        ),
+        Builder(
+          builder: (context) {
+            outside = Field.labelOf(context);
+            return const SizedBox();
+          },
+        ),
+      ]),
+    );
+    expect(inside, 'Day');
+    expect(outside, isNull);
+  });
+
   testWidgets('a caption is read again when its input is replaced', (
     tester,
   ) async {

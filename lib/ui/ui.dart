@@ -9,7 +9,7 @@ export 'chips.dart';
 export 'dialog.dart';
 export 'empty.dart';
 export 'expandable_text.dart';
-export 'field.dart' show Field;
+export 'field.dart';
 export 'framed.dart';
 export 'inputs.dart';
 export 'list_row.dart' show ListRow;

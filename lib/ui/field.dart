@@ -12,6 +12,12 @@ class Field extends StatefulWidget {
   final String label;
   final Widget child;
 
+  /// The caption of the field around [context]. An input that uses it as its
+  /// name for screen readers should get it from [FieldCaption] instead, so
+  /// that it is read only once.
+  static String? labelOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_FieldScope>()?.label;
+
   @override
   State<Field> createState() => _FieldState();
 }
