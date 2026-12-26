@@ -121,10 +121,7 @@ class _Notice extends StatelessWidget {
         runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Semantics(
-            liveRegion: true,
-            child: Text(text, style: body(context)),
-          ),
+          Semantics(liveRegion: true, child: Text(text, style: body(context))),
           Btn(action, small: true, onPressed: onAction),
           Btn(dismiss, small: true, onPressed: onDismiss),
         ],

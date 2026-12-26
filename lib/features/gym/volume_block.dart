@@ -28,8 +28,7 @@ class _VolumeBlockState extends ConsumerState<VolumeBlock> {
     final tokens = BorrdTheme.of(context);
     // Oldest of the last eight first.
     final bars = [
-      for (final s in sessions.take(8).toList().reversed)
-        volumeOf(s.exercises),
+      for (final s in sessions.take(8).toList().reversed) volumeOf(s.exercises),
     ];
     final highest = bars.fold<double>(0, max);
     return Block(

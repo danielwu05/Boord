@@ -8,11 +8,7 @@ import 'gym_state.dart';
 
 /// The exercises of a dialog, each with its name, sets, reps and weight.
 class ExerciseRows extends StatelessWidget {
-  const ExerciseRows({
-    super.key,
-    required this.rows,
-    required this.onChanged,
-  });
+  const ExerciseRows({super.key, required this.rows, required this.onChanged});
 
   final List<RowText> rows;
 
@@ -52,12 +48,8 @@ class ExerciseRows extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 spacing: 6,
                 children: [
-                  Expanded(
-                    child: box('Sets', row.sets, (t) => row.sets = t),
-                  ),
-                  Expanded(
-                    child: box('Reps', row.reps, (t) => row.reps = t),
-                  ),
+                  Expanded(child: box('Sets', row.sets, (t) => row.sets = t)),
+                  Expanded(child: box('Reps', row.reps, (t) => row.reps = t)),
                   Expanded(child: box('kg', row.kg, (t) => row.kg = t)),
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
@@ -128,10 +120,7 @@ class FormError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
-    child: Text(
-      text,
-      style: body(context, weight: FontWeight.w700),
-    ),
+    child: Text(text, style: body(context, weight: FontWeight.w700)),
   );
 }
 

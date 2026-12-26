@@ -119,6 +119,27 @@ void main() {
     expect(find.textContaining('Week 2 · '), findsOneWidget);
   });
 
+  testWidgets('a new birth date goes back to the current week', (
+    tester,
+  ) async {
+    seed();
+    await pump(tester);
+    final back = find.byWidgetPredicate(
+      (w) => w is IconBtn && w.label == 'Previous year',
+    );
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('Change'));
+    await tester.pumpAndSettle();
+    await tester.enterText(input('Year'), '2001');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(settings().birthDate, Day(2001, 3, 14));
+    expect(find.textContaining('age 25 · this week'), findsOneWidget);
+  });
+
   testWidgets('a tap picks the week under it', (tester) async {
     seed();
     for (final size in [phone, desktop]) {
@@ -146,7 +167,7 @@ void main() {
     final handle = tester.ensureSemantics();
     seed();
     await pump(tester);
-    final node = tester.getSemantics(find.bySemanticsLabel(RegExp('^Life in')));
+    final node = tester.getSemantics(find.bySemanticsLabel(RegExp('^Life in weeks, ')));
     expect(node.value, contains('Week 1,398'));
     handle.dispose();
   });

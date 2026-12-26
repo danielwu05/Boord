@@ -99,7 +99,11 @@ class _SessionFormState extends ConsumerState<SessionForm> {
   }
 
   void _pick(int weekday) {
-    if (_draft.typed && _asked == null) return setState(() => _asked = weekday);
+    if (_draft.typed) return setState(() => _asked = weekday);
+    _replace(weekday);
+  }
+
+  void _replace(int weekday) {
     _asked = null;
     _fill(_draft, weekday);
     _version++;
@@ -216,7 +220,7 @@ class _SessionFormState extends ConsumerState<SessionForm> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('Replace what you typed?', style: body(context)),
-              Btn('Replace', small: true, onPressed: () => _pick(_asked!)),
+              Btn('Replace', small: true, onPressed: () => _replace(_asked!)),
               Btn(
                 'Keep it',
                 small: true,

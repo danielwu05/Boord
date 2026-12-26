@@ -131,6 +131,37 @@ void main() {
     expect(find.text('You have a session that is not saved.'), findsNothing);
   });
 
+  testWidgets('another program replaces typed input only after asking', (
+    tester,
+  ) async {
+    saveDay(5, 'Push');
+    saveDay(0, 'Legs', const [Exercise(name: 'Squat', sets: 4, reps: 6)]);
+    await pump(tester);
+    await tapText(tester, 'Log session');
+    await tester.enterText(input('kg'), '65');
+    for (var pick = 0; pick < 2; pick++) {
+      await tester.tap(find.byType(SelectInput<int>));
+      await tester.pumpAndSettle();
+      await tapText(tester, 'Legs (Monday)');
+      expect(find.text('Replace what you typed?'), findsOneWidget);
+      expect(find.text('65'), findsOneWidget);
+    }
+    await tapText(tester, 'Replace');
+    expect(find.text('Squat'), findsOneWidget);
+    expect(find.text('65'), findsNothing);
+  });
+
+  testWidgets('an earlier day is filled from its own program', (tester) async {
+    saveDay(5, 'Push');
+    saveDay(4, 'Legs', const [Exercise(name: 'Squat', sets: 4, reps: 6)]);
+    await pump(tester);
+    await tapText(tester, 'Log session');
+    await tapLabel(tester, 'Previous day');
+    await tapText(tester, 'Save session');
+    expect(sessions().single.name, 'Legs');
+    expect(Day.of(sessions().single.at), today.addDays(-1));
+  });
+
   testWidgets('days swap in one commit', (tester) async {
     saveDay(0, 'Push');
     saveDay(1, 'Pull', const [Exercise(name: 'Row', sets: 3, reps: 10)]);

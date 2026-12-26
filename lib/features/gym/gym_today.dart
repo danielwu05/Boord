@@ -19,11 +19,7 @@ class GymTodayBlock extends ConsumerWidget {
     final today = ref.watch(todayProvider);
     final latest = sessions.firstOrNull;
     final earlier = latest == null ? null : previousOf(sessions, latest);
-    final muted = body(
-      context,
-      size: 13.6,
-      color: BorrdTheme.of(context).mute,
-    );
+    final muted = body(context, size: 13.6, color: BorrdTheme.of(context).mute);
     String when() => sessionDay(latest!) == today
         ? 'today'
         : dateText(sessionDay(latest), order);

@@ -66,6 +66,11 @@ class _LifePageState extends ConsumerState<LifePage> {
   @override
   Widget build(BuildContext context) {
     final life = ref.watch(lifeWeeksProvider);
+    // Another birth date makes another grid.
+    ref.listen(
+      settingsProvider.select((s) => s.birthDate),
+      (_, _) => _selected = null,
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -118,11 +123,14 @@ class _LifePageState extends ConsumerState<LifePage> {
     final weekday = DateFormat('EEEE').format(life.birth.at(12));
     final next = life.nextWeek!;
     return Block(
-      title: 'Every week starts on a $weekday, the day you were born',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 10,
         children: [
+          Text(
+            'Every week starts on a $weekday, the day you were born',
+            style: display(context, size: 16.8, weight: FontWeight.w700),
+          ),
           Wrap(
             spacing: 32,
             runSpacing: 10,
@@ -168,11 +176,16 @@ class _LifePageState extends ConsumerState<LifePage> {
       onPressed: at + by < 0 || at + by > last ? null : () => select(at + by),
     );
     return Block(
-      title: describeWeek(life, at, order),
+      title: 'Life in weeks',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 10,
         children: [
+          // Not the block's title, which would be cut on phones.
+          Text(
+            describeWeek(life, at, order),
+            style: body(context, weight: FontWeight.w700),
+          ),
           // For exact steps, since the squares are small.
           Wrap(
             spacing: 8,
