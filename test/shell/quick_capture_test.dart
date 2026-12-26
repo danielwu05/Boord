@@ -9,7 +9,7 @@ import 'package:borrd/shell/registry.dart';
 import 'package:borrd/shell/shell.dart';
 import 'package:borrd/shell/sort_dialog.dart';
 import 'package:borrd/ui/ui.dart';
-import 'package:flutter/material.dart' hide Block;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' hide TextInput;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

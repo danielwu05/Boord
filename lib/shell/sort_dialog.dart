@@ -226,12 +226,18 @@ class _SortState extends ConsumerState<_Sort> {
         );
       case CaptureKind.note:
         final topic = _topic(batch);
-        batch.save(topic.copyWith(notes: _append(topic.notes, title)));
+        batch.save(
+          topic.copyWith(notes: _append(topic.notes, title)),
+          base: topic,
+        );
       case CaptureKind.diary:
         final entry =
             ref.read(diaryEntryRepoProvider).get(DiaryEntry.idFor(day!)) ??
             DiaryEntry(day: day);
-        batch.save(entry.copyWith(text: _append(entry.text, title)));
+        batch.save(
+          entry.copyWith(text: _append(entry.text, title)),
+          base: entry,
+        );
     }
   }
 

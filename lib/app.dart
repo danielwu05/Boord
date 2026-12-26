@@ -66,6 +66,8 @@ class _BorrdAppState extends ConsumerState<BorrdApp> {
   );
 
   /// The place for the app lock. [navigator] holds the shell and every dialog,
-  /// so what is put above it here covers both, and has the theme.
+  /// so what is put above it here covers both, and has the theme. Wrap a covered
+  /// [navigator] in a TickerMode that is off, which also turns off the shell's
+  /// keyboard shortcuts.
   Widget _aroundEverything(Widget navigator) => navigator;
 }

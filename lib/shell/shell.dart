@@ -56,7 +56,8 @@ class _ShellState extends ConsumerState<Shell> {
   }
 
   /// Not a Shortcuts widget, since those only work while something below them
-  /// has focus.
+  /// has focus. Turning off the shell's TickerMode, as something that covers it
+  /// should, turns these off too.
   bool _onKey(KeyEvent event) {
     if (event is! KeyDownEvent || !TickerMode.valuesOf(context).enabled) {
       return false;

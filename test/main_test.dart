@@ -10,7 +10,7 @@ import 'package:borrd/shell/shell.dart';
 import 'package:borrd/theme/borrd_theme.dart';
 import 'package:borrd/theme/styles.dart';
 import 'package:borrd/ui/ui.dart';
-import 'package:flutter/material.dart' hide Block;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -1,5 +1,3 @@
-import 'dart:ui' show Size;
-
 import 'package:borrd/core/clock.dart';
 import 'package:borrd/data/models.dart';
 import 'package:borrd/data/providers.dart';
@@ -340,6 +338,22 @@ void main() {
       await press(tester, LogicalKeyboardKey.slash);
       expect(find.text('Open with'), findsOneWidget);
       await press(tester, LogicalKeyboardKey.escape);
+    });
+
+    testWidgets('no shortcut works while the shell is covered', (tester) async {
+      await pumpAt(
+        tester,
+        const TickerMode(enabled: false, child: Shell()),
+        size: desktop,
+        store: store,
+      );
+      await press(tester, LogicalKeyboardKey.slash);
+      await pressWith(
+        tester,
+        LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.keyK,
+      );
+      expect(find.text('Open with'), findsNothing);
     });
 
     testWidgets('slash is typed in a text field, and ignored in dialogs', (

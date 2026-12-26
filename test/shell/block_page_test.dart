@@ -4,7 +4,7 @@ import 'package:borrd/data/store.dart';
 import 'package:borrd/shell/registry.dart';
 import 'package:borrd/shell/shell.dart';
 import 'package:borrd/ui/ui.dart';
-import 'package:flutter/material.dart' hide Block;
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/pump.dart';

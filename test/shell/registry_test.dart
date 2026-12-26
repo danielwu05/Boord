@@ -1,7 +1,6 @@
 import 'package:borrd/shell/registry.dart';
 import 'package:borrd/shell/shell.dart';
 import 'package:borrd/shell/page_top.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/pump.dart';
