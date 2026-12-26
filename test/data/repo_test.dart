@@ -249,6 +249,170 @@ void main() {
     });
   });
 
+  group('save with a base', () {
+    late Store other;
+    late Repos otherRepos;
+    final day = Day(2026, 12, 26);
+
+    setUp(() {
+      other = Store.memory(clock: clock, device: 'b');
+      otherRepos = Repos(other, clock: clock);
+    });
+    tearDown(() {
+      otherRepos.dispose();
+      other.close();
+    });
+
+    /// Saves [item] on the other device and brings it here.
+    void remotely<T extends Model>(RecordType<T> type, T item) {
+      sync(store, other);
+      clock.advance(const Duration(minutes: 1));
+      otherRepos.of(type).save(item, message: 'remote');
+      sync(store, other);
+    }
+
+    test('keeps what changed meanwhile in other fields', () {
+      final opened = tasks().save(
+        const Task(id: '', title: 'Read'),
+        message: 'm',
+      );
+      remotely(RecordTypes.task, opened.copyWith(minutes: 45));
+      final edited = opened.copyWith(title: 'Read more');
+      expect(tasks().save(edited, base: opened, message: 'm'), edited);
+      expect(written(), {'title'});
+      expect(tasks().get(opened.id), edited.copyWith(minutes: 45));
+    });
+
+    test('lets the edit win in the same field and keeps the other value '
+        'in history', () {
+      final opened = tasks().save(
+        const Task(id: '', title: 'Read'),
+        message: 'm',
+      );
+      remotely(RecordTypes.task, opened.copyWith(title: 'theirs'));
+      tasks().save(
+        opened.copyWith(title: 'mine'),
+        base: opened,
+        message: 'm',
+      );
+      sync(store, other);
+      for (final s in [store, other]) {
+        expect(s.get('task', opened.id)!.fields['title'], 'mine');
+        expect(
+          [
+            for (final c in s.history())
+              for (final op in c.ops)
+                if (op.field == 'title') op.value,
+          ],
+          ['mine', 'theirs', 'Read'],
+        );
+      }
+    });
+
+    test('an editor that saves often never writes back an old value', () {
+      final opened = tasks().save(
+        const Task(id: '', title: 'Read'),
+        message: 'm',
+      );
+      var base = tasks().save(
+        opened.copyWith(title: 'Read a'),
+        base: opened,
+        message: 'm',
+      );
+      remotely(RecordTypes.task, base.copyWith(minutes: 45));
+      base = tasks().save(
+        base.copyWith(title: 'Read ab'),
+        base: base,
+        message: 'm',
+      );
+      base = tasks().save(
+        base.copyWith(title: 'Read abc'),
+        base: base,
+        message: 'm',
+      );
+      final stored = tasks().get(opened.id)!;
+      expect((stored.title, stored.minutes), ('Read abc', 45));
+    });
+
+    test('an entry begun on both devices keeps both parts', () {
+      final opened = DiaryEntry(day: day);
+      remotely(RecordTypes.diary, DiaryEntry(day: day, text: 'theirs'));
+      diary().save(opened.copyWith(mood: 4), base: opened, message: 'm');
+      expect(
+        diary().all().single,
+        DiaryEntry(day: day, mood: 4, text: 'theirs'),
+      );
+    });
+
+    test('a text replaced by the edit stays in history', () {
+      final opened = DiaryEntry(day: day);
+      remotely(RecordTypes.diary, DiaryEntry(day: day, text: 'theirs'));
+      diary().save(
+        opened.copyWith(text: 'mine'),
+        base: opened,
+        message: 'm',
+      );
+      expect(diary().all().single.text, 'mine');
+      expect(
+        [
+          for (final c in store.history())
+            for (final op in c.ops)
+              if (op.field == 'text') op.value,
+        ],
+        ['mine', 'theirs'],
+      );
+    });
+
+    test('writes nothing without an edit, also when the item is gone', () {
+      final opened = tasks().save(
+        const Task(id: '', title: 'Read'),
+        message: 'm',
+      );
+      remotely(RecordTypes.task, opened.copyWith(title: 'theirs'));
+      tasks().save(opened, base: opened, message: 'm');
+      expect(tasks().get(opened.id)!.title, 'theirs');
+      tasks().delete(opened.id, message: 'm');
+      tasks().save(opened, base: opened, message: 'm');
+      expect(tasks().all(), isEmpty);
+      final entry = DiaryEntry(day: day);
+      diary().save(entry, base: entry, message: 'm');
+      expect(diary().all(), isEmpty);
+    });
+
+    test('an edit brings a deleted item back as the editor showed it', () {
+      diary().save(
+        DiaryEntry(day: day, text: 'old'),
+        message: 'm',
+      );
+      diary().delete(DiaryEntry.idFor(day), message: 'm');
+      final opened = DiaryEntry(day: day);
+      final edited = opened.copyWith(mood: 3);
+      diary().save(edited, base: opened, message: 'm');
+      expect(diary().all(), [edited]);
+    });
+
+    test('works in a batch and needs the same item', () {
+      final opened = tasks().save(
+        const Task(id: '', title: 'Read'),
+        message: 'm',
+      );
+      remotely(RecordTypes.task, opened.copyWith(minutes: 45));
+      repos.commit(
+        'm',
+        (batch) => batch.save(opened.copyWith(title: 'x'), base: opened),
+      );
+      expect(tasks().get(opened.id)!.minutes, 45);
+      expect(
+        () => tasks().save(
+          opened,
+          base: const Task(id: 'y', title: ''),
+          message: 'm',
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
   group('reading', () {
     test('unknown, empty and deleted ids give null', () {
       final task = tasks().save(

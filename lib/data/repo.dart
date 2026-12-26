@@ -237,8 +237,8 @@ class Repo<T extends Model> {
 
   /// Stores [item] in a commit of its own; see [Batch.save]. Returns it with
   /// its id. [message] is shown in the history.
-  T save(T item, {required String message}) =>
-      _repos.commit(message, (batch) => batch.save(item));
+  T save(T item, {T? base, required String message}) =>
+      _repos.commit(message, (batch) => batch.save(item, base: base));
 
   /// Deletes only this record, and does nothing if there is none. Items that
   /// point to it keep its id. Saving the item again brings it back.
@@ -260,13 +260,18 @@ class Batch {
   /// Adds or changes [item] and returns it with its id. An empty id is replaced
   /// by a new one.
   ///
-  /// Only the fields that differ from the stored record are written, so change
-  /// a fresh item (from the provider or [Repo.get]) rather than one read long
-  /// ago. A stored value that this version of borrd cannot read is kept as long
-  /// as [item] has the default for it.
+  /// Editors pass [base], the item as it was when they opened. Then only the
+  /// fields that differ between the two are written, so what another device
+  /// changed meanwhile in other fields is kept, and nothing is written when
+  /// none differ. The returned item is the next base for an editor that stays
+  /// open: it holds what the editor shows, not what others changed.
+  ///
+  /// Without [base], every field that differs from the stored record is
+  /// written. A stored value that this version of borrd cannot read is kept as
+  /// long as [item] has the default for it.
   ///
   /// Reviews can be added but not changed: that throws [StateError].
-  T save<T extends Model>(T item) {
+  T save<T extends Model>(T item, {T? base}) {
     _checkOpen();
     final type = RecordTypes._byName[item.type];
     if (type == null) throw ArgumentError.value(item, 'item', 'Unknown type');
@@ -274,7 +279,11 @@ class Batch {
       throw ArgumentError.value(item, 'item', 'Needs a grade from 1 to 4');
     }
 
-    final fields = item.toFields();
+    if (base != null && base.id != item.id) {
+      throw ArgumentError.value(base, 'base', 'Is another item');
+    }
+
+    var fields = item.toFields();
     if (item.id.isEmpty) {
       final id = _repos._newId();
       _set(type.name, id, fields);
@@ -285,17 +294,29 @@ class Batch {
     // An item that starts on two devices, such as a day's diary entry, merges
     // better when fields that were not filled in are not written.
     final before = stored?.fields ?? const <String, Object?>{};
+    Map<String, Object?> shownWith(Map<String, Object?> changed) => type
+        .read(
+          Record(type: type.name, id: item.id, fields: {...before, ...changed}),
+        )
+        .toFields();
+
+    if (base != null) {
+      final old = base.toFields();
+      final edited = {
+        for (final MapEntry(:key, :value) in fields.entries)
+          if (!sameJson(old[key], value)) key: value,
+      };
+      if (edited.isEmpty) return item;
+      // A deleted item comes back as the editor shows it, not with what it held
+      // before.
+      if (stored == null || !stored.deleted) {
+        fields = {...shownWith(const {}), ...edited};
+      }
+    }
+
     final changed = <String, Object?>{};
     while (true) {
-      final shown = type
-          .read(
-            Record(
-              type: type.name,
-              id: item.id,
-              fields: {...before, ...changed},
-            ),
-          )
-          .toFields();
+      final shown = shownWith(changed);
       final differs = {
         for (final MapEntry(:key, :value) in fields.entries)
           if (!changed.containsKey(key) && !sameJson(shown[key], value))

@@ -34,6 +34,7 @@ void main() {
       expect(s.useWindows, isTrue);
       expect(s.useFreeTime, isTrue);
       expect(s.protectBusy, isTrue);
+      expect(s.diaryPreviews, isFalse);
     }
     expect(const Settings(), read(const {}));
   });
@@ -62,6 +63,7 @@ void main() {
       useWindows: false,
       useFreeTime: false,
       protectBusy: false,
+      diaryPreviews: true,
     );
     expect(read(s.toFields()), s);
     expect(read(s.toFields()).accent, const Color(0xff0a0b0c));

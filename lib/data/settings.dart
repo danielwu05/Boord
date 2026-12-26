@@ -58,6 +58,7 @@ class Settings extends Model {
         useWindows: true,
         useFreeTime: true,
         protectBusy: true,
+        diaryPreviews: false,
       );
 
   const Settings._({
@@ -83,6 +84,7 @@ class Settings extends Model {
     required this.useWindows,
     required this.useFreeTime,
     required this.protectBusy,
+    required this.diaryPreviews,
   });
 
   factory Settings.fromRecord(Record r) => Settings._read(r.fields);
@@ -125,6 +127,7 @@ class Settings extends Model {
       useWindows: _readBool(f['useWindows'], d.useWindows),
       useFreeTime: _readBool(f['useFreeTime'], d.useFreeTime),
       protectBusy: _readBool(f['protectBusy'], d.protectBusy),
+      diaryPreviews: _readBool(f['diaryPreviews'], d.diaryPreviews),
     );
   }
 
@@ -209,6 +212,9 @@ class Settings extends Model {
   /// Keep classes and personal blocks free of reviews.
   final bool protectBusy;
 
+  /// Show the diary's text where it is previewed outside the diary.
+  final bool diaryPreviews;
+
   @override
   String get id => recordId;
 
@@ -239,6 +245,7 @@ class Settings extends Model {
     'useWindows': useWindows,
     'useFreeTime': useFreeTime,
     'protectBusy': protectBusy,
+    'diaryPreviews': diaryPreviews,
   };
 
   Settings copyWith({
@@ -264,6 +271,7 @@ class Settings extends Model {
     bool? useWindows,
     bool? useFreeTime,
     bool? protectBusy,
+    bool? diaryPreviews,
   }) {
     // Reading the values back is what keeps them in range.
     return Settings._read(
@@ -290,6 +298,7 @@ class Settings extends Model {
         useWindows: useWindows ?? this.useWindows,
         useFreeTime: useFreeTime ?? this.useFreeTime,
         protectBusy: protectBusy ?? this.protectBusy,
+        diaryPreviews: diaryPreviews ?? this.diaryPreviews,
       ).toFields(),
     );
   }
