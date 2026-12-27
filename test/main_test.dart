@@ -158,7 +158,8 @@ void main() {
       tester,
     ) async {
       final bytes = List.filled(5000, 7);
-      final file = File('${dir.path}/borrd.db')..writeAsBytesSync(bytes);
+      final file = File('${dir.path}${Platform.pathSeparator}borrd.db')
+        ..writeAsBytesSync(bytes);
       await tester.pumpWidget(await open(tester));
       await tester.pump();
       expect(find.text('Your data could not be opened'), findsOneWidget);
