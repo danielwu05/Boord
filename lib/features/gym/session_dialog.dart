@@ -133,20 +133,26 @@ class _SessionFormState extends ConsumerState<SessionForm> {
       );
     }
     final name = workoutName(_draft.name.trim());
-    ref
-        .read(gymSessionRepoProvider)
-        .save(
-          GymSession(
-            id: base?.id ?? '',
-            at: at,
-            name: name,
-            exercises: exercises,
-          ),
-          base: base,
-          message: base == null
-              ? 'Logged a session: $name'
-              : 'Changed a session: $name',
-        );
+    try {
+      ref
+          .read(gymSessionRepoProvider)
+          .save(
+            GymSession(
+              id: base?.id ?? '',
+              at: at,
+              name: name,
+              exercises: exercises,
+            ),
+            base: base,
+            message: base == null
+                ? 'Logged a session: $name'
+                : 'Changed a session: $name',
+          );
+    } catch (error) {
+      return setState(
+        () => _error = '${saveProblem(error)}. Your changes are still here.',
+      );
+    }
     ref.read(gymDraftsProvider.notifier).drop(_key);
     Navigator.pop(context);
   }
@@ -156,7 +162,11 @@ class _SessionFormState extends ConsumerState<SessionForm> {
     final session = repo.get(widget.session!.id);
     if (session != null) {
       final name = workoutName(session.name);
-      repo.delete(session.id, message: 'Deleted a session: $name');
+      try {
+        repo.delete(session.id, message: 'Deleted a session: $name');
+      } catch (error) {
+        return setState(() => _error = 'This could not be deleted. $error');
+      }
       showUndo(
         context,
         'Deleted a $name session.',

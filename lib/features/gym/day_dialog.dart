@@ -97,17 +97,23 @@ class _DayFormState extends ConsumerState<DayForm> {
         base != null &&
         base.name == stored.name &&
         listEquals(base.exercises, stored.exercises);
-    ref
-        .read(gymDayRepoProvider)
-        .save(
-          GymDay(
-            day: widget.weekday,
-            name: workoutName(_draft.name.trim()),
-            exercises: exercises,
-          ),
-          base: unchanged ? base : null,
-          message: 'Changed the ${weekdayNames[widget.weekday]} workout',
-        );
+    try {
+      ref
+          .read(gymDayRepoProvider)
+          .save(
+            GymDay(
+              day: widget.weekday,
+              name: workoutName(_draft.name.trim()),
+              exercises: exercises,
+            ),
+            base: unchanged ? base : null,
+            message: 'Changed the ${weekdayNames[widget.weekday]} workout',
+          );
+    } catch (error) {
+      return setState(
+        () => _error = '${saveProblem(error)}. Your changes are still here.',
+      );
+    }
     ref.read(gymDraftsProvider.notifier).drop(_key);
     Navigator.pop(context);
   }

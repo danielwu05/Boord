@@ -10,11 +10,13 @@ import 'package:borrd/shell/nav.dart';
 import 'package:borrd/shell/registry.dart';
 import 'package:borrd/ui/ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/pump.dart';
 import '../../helpers/shell.dart';
+import '../diary/helpers.dart' show FailingStore;
 import 'support.dart';
 
 void main() {
@@ -432,5 +434,144 @@ void main() {
     await pump(tester);
     expect(find.textContaining('the latest on the right'), findsOneWidget);
     expect(find.textContaining('dark'), findsNothing);
+  });
+
+  group('a failed write is said', () {
+    late FailingStore failing;
+    setUp(() => failing = FailingStore(store));
+
+    Future<void> open(WidgetTester tester) =>
+        pumpGymPage(tester, failing, clock);
+
+    Finder problem(String text) => find.textContaining(text);
+
+    testWidgets('in the day dialog, which keeps the input', (tester) async {
+      saveDay(0, 'Push');
+      await open(tester);
+      await tapText(tester, 'Edit program');
+      await tapText(tester, 'Edit');
+      await tester.enterText(input('Workout type'), 'Chest');
+      failing.failing = true;
+      await tapText(tester, 'Save day');
+      expect(problem('This could not be saved.'), findsOneWidget);
+      expect(problem('Your changes are still here.'), findsOneWidget);
+      expect(problem('disk full'), findsOneWidget);
+      expect(find.text('Chest'), findsOneWidget);
+      failing.failing = false;
+      await tapText(tester, 'Save day');
+      expect(day(0)!.name, 'Chest');
+    });
+
+    testWidgets('in the session dialog, for saving and deleting', (
+      tester,
+    ) async {
+      saveSession(today);
+      await open(tester);
+      await tapText(tester, 'Sat 26 Dec 2026 · 1,920 kg');
+      await tester.enterText(input('kg'), '70');
+      failing.failing = true;
+      await tapText(tester, 'Save session');
+      expect(problem('This could not be saved.'), findsOneWidget);
+      expect(problem('disk full'), findsOneWidget);
+      expect(find.text('70'), findsOneWidget);
+      await tapText(tester, 'Delete session');
+      expect(problem('This could not be deleted.'), findsOneWidget);
+      expect(problem('disk full'), findsOneWidget);
+      expect(find.text('Save session'), findsOneWidget);
+      expect(undoBar(), findsNothing);
+      expect(sessions().single.exercises.single.kg, 60);
+    });
+
+    testWidgets('by the day card for a rest day and a move', (tester) async {
+      saveDay(0, 'Push');
+      await open(tester);
+      await tapText(tester, 'Edit program');
+      failing.failing = true;
+      await tapText(tester, 'Make rest day');
+      expect(problem('disk full'), findsOneWidget);
+      expect(undoBar(), findsNothing);
+      expect(day(0)!.name, 'Push');
+      failing.failing = false;
+      await tapLabel(tester, 'Move Push to Tuesday');
+      expect(problem('disk full'), findsNothing);
+      failing.failing = true;
+      await tapLabel(tester, 'Move Push to Wednesday');
+      expect(problem('disk full'), findsOneWidget);
+      expect(day(1)!.name, 'Push');
+    });
+
+    testWidgets('below the workout types', (tester) async {
+      await open(tester);
+      await tapText(tester, 'Edit program');
+      failing.failing = true;
+      await tapText(tester, 'Upper');
+      expect(problem('This could not be saved.'), findsOneWidget);
+      expect(problem('disk full'), findsOneWidget);
+      expect(undoBar(), findsNothing);
+      expect(
+        tester.getTopLeft(problem('disk full')).dy,
+        lessThan(tester.getTopLeft(find.text('Monday')).dy),
+      );
+    });
+  });
+
+  Future<void> pumpBesideSidebar(WidgetTester tester, double width) async {
+    await pumpAt(
+      tester,
+      Row(
+        children: [
+          const SizedBox(width: 220),
+          Expanded(child: appPage('gym')),
+        ],
+      ),
+      size: Size(width, 900),
+      store: store,
+      clock: clock,
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a draft in a narrow card is said below the week', (
+    tester,
+  ) async {
+    for (var k = 0; k < 7; k++) {
+      saveDay(k, 'Push');
+    }
+    await pumpBesideSidebar(tester, 1001);
+    await tapText(tester, 'Edit program');
+    final before = tester.getTopLeft(find.text('Edit').last).dy;
+    await tap(tester, find.text('Edit').first);
+    await tester.enterText(input('Workout type'), 'Chest');
+    await tapText(tester, 'Close');
+    expect(find.text('Monday: not saved.'), findsOneWidget);
+    // One line, so no word is broken.
+    expect(
+      tester.getSize(find.text('Continue')).height,
+      tester.getSize(find.text('Edit').first).height,
+    );
+    expect(
+      tester.getTopLeft(find.text('Monday: not saved.')).dy,
+      greaterThan(tester.getBottomLeft(find.text('Make rest day').first).dy),
+    );
+    expect(tester.getTopLeft(find.text('Edit').last).dy, before);
+    await tapText(tester, 'Continue');
+    expect(find.text('Chest'), findsOneWidget);
+  });
+
+  testWidgets('exercise lines wrap rather than cut off sets and reps', (
+    tester,
+  ) async {
+    saveDay(0, 'Push', const [
+      Exercise(name: 'Overhead press', sets: 4, reps: 8, kg: 62.5),
+    ]);
+    for (final width in [1001.0, 1366.0]) {
+      await pumpBesideSidebar(tester, width);
+      final line = find.text('Overhead press · 4×8 · 62.5 kg');
+      expect(
+        tester.renderObject<RenderParagraph>(line).didExceedMaxLines,
+        isFalse,
+      );
+      expect(tester.widget<Text>(line).maxLines, isNull);
+    }
   });
 }

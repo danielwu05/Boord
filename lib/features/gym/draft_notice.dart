@@ -11,10 +11,14 @@ class DraftNotice extends ConsumerWidget {
     super.key,
     required this.draftKey,
     required this.onContinue,
+    this.what,
   });
 
   final String draftKey;
   final VoidCallback onContinue;
+
+  /// Names what is not saved, where the notice stands apart from it.
+  final String? what;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Padding(
@@ -27,7 +31,7 @@ class DraftNotice extends ConsumerWidget {
         Semantics(
           liveRegion: true,
           child: Text(
-            'Not saved.',
+            what == null ? 'Not saved.' : '$what: not saved.',
             style: body(context, weight: FontWeight.w700),
           ),
         ),

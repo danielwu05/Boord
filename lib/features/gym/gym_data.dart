@@ -161,6 +161,9 @@ void swapDays(Repos repos, GymDay a, GymDay b) {
   });
 }
 
+/// What is shown when a write failed.
+String saveProblem(Object error) => 'This could not be saved. $error';
+
 /// Why an Undo was refused.
 class Outdated implements Exception {
   const Outdated(this.what);

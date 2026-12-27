@@ -69,14 +69,18 @@ class _BirthFormState extends ConsumerState<BirthForm> {
       }
       years = typed;
     }
-    ref
-        .read(settingsRepoProvider)
-        .save(
-          settings.copyWith(birthDate: birth, lifeYears: years),
-          message: birth == settings.birthDate
-              ? 'Changed the years of life shown'
-              : 'Set the birth date',
-        );
+    try {
+      ref
+          .read(settingsRepoProvider)
+          .save(
+            settings.copyWith(birthDate: birth, lifeYears: years),
+            message: birth == settings.birthDate
+                ? 'Changed the years of life shown'
+                : 'Set the birth date',
+          );
+    } catch (error) {
+      return setState(() => _error = 'This could not be saved. $error');
+    }
     _typed.clear();
     widget.onSaved?.call();
   }

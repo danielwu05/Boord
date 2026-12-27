@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/pump.dart';
+import '../diary/helpers.dart' show FailingStore;
 import '../gym/support.dart';
 
 void main() {
@@ -204,7 +205,7 @@ void main() {
       size: desktop,
     );
     final paint = find.byWidgetPredicate(
-      (w) => w is CustomPaint && '${w.painter.runtimeType}' == '_GridPainter',
+      (w) => w is CustomPaint && w.painter is GridPainter,
     );
     expect(
       tester
@@ -221,6 +222,48 @@ void main() {
     await tester.pumpAndSettle();
     final after = tester.widget<CustomPaint>(paint).painter!;
     expect(after.shouldRepaint(before), isTrue);
+  });
+
+  testWidgets('a failed save is said and keeps what was typed', (tester) async {
+    final failing = FailingStore(store)..failing = true;
+    await pumpGym(tester, failing, clock, const LifePage());
+    await enter(tester, '14', '3', '2000');
+    expect(find.textContaining('This could not be saved.'), findsOneWidget);
+    expect(find.textContaining('disk full'), findsOneWidget);
+    expect(find.text('2000'), findsOneWidget);
+    expect(settings().birthDate, isNull);
+  });
+
+  group('the grid repaints when only', () {
+    Future<GridPainter> painter(WidgetTester tester) async {
+      seed();
+      await pump(tester, size: desktop);
+      final paint = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is GridPainter,
+      );
+      return tester.widget<CustomPaint>(paint).painter! as GridPainter;
+    }
+
+    GridPainter having(GridPainter old, GridGeometry geometry) => GridPainter(
+      life: old.life,
+      geometry: geometry,
+      selected: old.selected,
+      tokens: old.tokens,
+      labelStyle: old.labelStyle,
+    );
+
+    testWidgets('the left edge moves', (tester) async {
+      final old = await painter(tester);
+      expect(having(old, old.geometry.copyWith()).shouldRepaint(old), isFalse);
+      final moved = old.geometry.copyWith(left: old.geometry.left + 1);
+      expect(having(old, moved).shouldRepaint(old), isTrue);
+    });
+
+    testWidgets('the text size changes', (tester) async {
+      final old = await painter(tester);
+      final larger = old.geometry.copyWith(textScale: 1.01);
+      expect(having(old, larger).shouldRepaint(old), isTrue);
+    });
   });
 
   group('fits', () {

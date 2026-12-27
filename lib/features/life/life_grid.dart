@@ -56,6 +56,19 @@ class GridGeometry {
     required this.tops,
   });
 
+  @visibleForTesting
+  GridGeometry copyWith({double? left, double? textScale}) => GridGeometry._(
+    width: width,
+    height: height,
+    perLine: perLine,
+    pitch: pitch,
+    cell: cell,
+    left: left ?? this.left,
+    head: head,
+    textScale: textScale ?? this.textScale,
+    tops: tops,
+  );
+
   final double width, height, pitch, cell, left, head, textScale;
   final int perLine;
 
@@ -225,7 +238,7 @@ class LifeGridState extends State<LifeGrid> {
                 child: RepaintBoundary(
                   child: CustomPaint(
                     size: Size(box.maxWidth, geometry.height),
-                    painter: _GridPainter(
+                    painter: GridPainter(
                       life: life,
                       geometry: geometry,
                       selected: at,
@@ -243,8 +256,9 @@ class LifeGridState extends State<LifeGrid> {
   }
 }
 
-class _GridPainter extends CustomPainter {
-  _GridPainter({
+@visibleForTesting
+class GridPainter extends CustomPainter {
+  GridPainter({
     required this.life,
     required this.geometry,
     required this.selected,
@@ -317,7 +331,7 @@ class _GridPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_GridPainter old) =>
+  bool shouldRepaint(GridPainter old) =>
       life != old.life ||
       selected != old.selected ||
       tokens != old.tokens ||

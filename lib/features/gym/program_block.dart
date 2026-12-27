@@ -10,6 +10,7 @@ import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'day_dialog.dart';
 import 'draft_notice.dart';
+import 'exercise_rows.dart';
 import 'gym_data.dart';
 import 'gym_state.dart';
 
@@ -28,6 +29,10 @@ class ProgramBlock extends ConsumerWidget {
     );
     final week = [for (var i = 0; i < 7; i++) program[(first + i) % 7]];
     final count = program.where(isTraining).length;
+    final unsaved = ref
+        .watch(gymDraftsProvider.select((d) => d.keys.join(' ')))
+        .split(' ')
+        .toSet();
     return Block(
       title: 'Training program',
       trailing: Text('$count training ${count == 1 ? 'day' : 'days'} a week'),
@@ -43,6 +48,8 @@ class ProgramBlock extends ConsumerWidget {
               ? 7
               : max(1, (box.maxWidth + gap) ~/ (scaler.scale(180) + gap));
           final width = (box.maxWidth - gap * (columns - 1)) / columns;
+          // In a narrower card the words of a draft notice would break.
+          final inside = width >= scaler.scale(130);
           final cards = Wrap(
             spacing: gap,
             runSpacing: gap,
@@ -51,21 +58,31 @@ class ProgramBlock extends ConsumerWidget {
                 SizedBox(
                   width: width,
                   child: _DayCard(
+                    key: ValueKey(day.day),
                     day: day,
                     program: program,
                     today: day.day == today,
                     editing: editing,
+                    noticeInside: inside,
                   ),
                 ),
             ],
           );
-          if (!editing) return cards;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
             children: [
-              _Types(week: week),
+              if (editing) _Types(week: week),
               cards,
+              if (!inside)
+                for (final day in week)
+                  if (unsaved.contains('day:${day.day}'))
+                    DraftNotice(
+                      key: ValueKey('draft ${day.day}'),
+                      draftKey: 'day:${day.day}',
+                      what: weekdayNames[day.day],
+                      onContinue: () => showDayDialog(context, day.day),
+                    ),
             ],
           );
         },
@@ -75,17 +92,29 @@ class ProgramBlock extends ConsumerWidget {
 }
 
 /// Adds a ready-made workout to the first day off of [week].
-class _Types extends ConsumerWidget {
+class _Types extends ConsumerStatefulWidget {
   const _Types({required this.week});
 
   final List<GymDay> week;
 
-  void _add(BuildContext context, WidgetRef ref, GymDay rest, String type) {
+  @override
+  ConsumerState<_Types> createState() => _TypesState();
+}
+
+class _TypesState extends ConsumerState<_Types> {
+  String? _problem;
+
+  void _add(GymDay rest, String type) {
     final (name, exercises) = workoutTypes[type]!;
     final repo = ref.read(gymDayRepoProvider);
     final weekday = weekdayNames[rest.day];
     final added = GymDay(day: rest.day, name: name, exercises: exercises);
-    repo.save(added, message: 'Added the workout $name on $weekday');
+    try {
+      repo.save(added, message: 'Added the workout $name on $weekday');
+    } catch (error) {
+      return setState(() => _problem = saveProblem(error));
+    }
+    setState(() => _problem = null);
     showUndo(
       context,
       'Added $name on $weekday.',
@@ -94,8 +123,8 @@ class _Types extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final rest = week.where((d) => !isTraining(d)).firstOrNull;
+  Widget build(BuildContext context) {
+    final rest = widget.week.where((d) => !isTraining(d)).firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -109,12 +138,11 @@ class _Types extends ConsumerWidget {
                 type,
                 icon: Icons.add,
                 small: true,
-                onPressed: rest == null
-                    ? null
-                    : () => _add(context, ref, rest, type),
+                onPressed: rest == null ? null : () => _add(rest, type),
               ),
           ],
         ),
+        if (_problem != null) FormError(_problem!),
         Text(
           rest == null
               ? 'Every day already has a workout. Remove one to add another.'
@@ -128,30 +156,55 @@ class _Types extends ConsumerWidget {
   }
 }
 
-class _DayCard extends ConsumerWidget {
+class _DayCard extends ConsumerStatefulWidget {
   const _DayCard({
+    super.key,
     required this.day,
     required this.program,
     required this.today,
     required this.editing,
+    required this.noticeInside,
   });
 
   final GymDay day;
   final List<GymDay> program;
   final bool today, editing;
 
-  void _move(WidgetRef ref, int by) {
-    final other = program[(day.day + by) % 7];
-    swapDays(ref.read(reposProvider), day, other);
+  /// Whether the card is wide enough to hold the draft notice.
+  final bool noticeInside;
+
+  @override
+  ConsumerState<_DayCard> createState() => _DayCardState();
+}
+
+class _DayCardState extends ConsumerState<_DayCard> {
+  String? _problem;
+
+  /// Runs [write], and says in the card if it could not be saved.
+  bool _try(VoidCallback write) {
+    try {
+      write();
+    } catch (error) {
+      setState(() => _problem = saveProblem(error));
+      return false;
+    }
+    setState(() => _problem = null);
+    return true;
+  }
+
+  void _move(int by) {
+    final day = widget.day;
+    final other = widget.program[(day.day + by) % 7];
+    if (!_try(() => swapDays(ref.read(reposProvider), day, other))) return;
     ref.read(gymDraftsProvider.notifier).swapDays(day.day, other.day);
   }
 
-  void _rest(BuildContext context, WidgetRef ref) {
+  void _rest() {
     final repo = ref.read(gymDayRepoProvider);
-    final old = day;
+    final old = widget.day;
     final name = weekdayNames[old.day];
     final rest = GymDay(day: old.day);
-    repo.save(rest, message: 'Made $name a rest day');
+    if (!_try(() => repo.save(rest, message: 'Made $name a rest day'))) return;
     showUndo(
       context,
       'Made $name a rest day.',
@@ -160,7 +213,8 @@ class _DayCard extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final _DayCard(:day, :today, :editing) = widget;
     final tokens = BorrdTheme.of(context);
     final training = isTraining(day);
     final what = training ? workoutName(day.name) : 'rest day';
@@ -194,12 +248,12 @@ class _DayCard extends ConsumerWidget {
           else
             Text('Rest day', style: muted),
           for (final e in day.exercises)
-            ExpandableText(
+            Text(
               '${e.name} · ${e.sets}×${e.reps}'
               '${e.kg > 0 ? ' · ${kgText(e.kg)} kg' : ''}',
               style: body(context, size: 13.6),
             ),
-          if (unsaved)
+          if (unsaved && widget.noticeInside)
             DraftNotice(
               draftKey: draftKey,
               onContinue: () => showDayDialog(context, day.day),
@@ -213,13 +267,13 @@ class _DayCard extends ConsumerWidget {
                   Icons.arrow_back,
                   small: true,
                   label: 'Move $what to ${weekdayNames[(day.day + 6) % 7]}',
-                  onPressed: () => _move(ref, -1),
+                  onPressed: () => _move(-1),
                 ),
                 IconBtn(
                   Icons.arrow_forward,
                   small: true,
                   label: 'Move $what to ${weekdayNames[(day.day + 1) % 7]}',
-                  onPressed: () => _move(ref, 1),
+                  onPressed: () => _move(1),
                 ),
               ],
             ),
@@ -229,17 +283,14 @@ class _DayCard extends ConsumerWidget {
                 small: true,
                 onPressed: () => showDayDialog(context, day.day),
               ),
-              Btn(
-                'Make rest day',
-                small: true,
-                onPressed: () => _rest(context, ref),
-              ),
+              Btn('Make rest day', small: true, onPressed: _rest),
             ] else
               Btn(
                 'Make training day',
                 small: true,
                 onPressed: () => showDayDialog(context, day.day),
               ),
+            if (_problem != null) FormError(_problem!),
           ],
         ],
       ),
