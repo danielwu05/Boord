@@ -67,6 +67,23 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('a note on its way to the diary is hidden with the diary', (
+    tester,
+  ) async {
+    final container = await sort(tester, 'A plain note', CaptureKind.note);
+    await press(tester, 'Diary');
+    await tester.enterText(find.byType(EditableText).first, 'Dear diary');
+    await tester.pumpAndSettle();
+    container.read(privateHiddenProvider.notifier).set(true);
+    await tester.pumpAndSettle();
+    expect(find.byType(EditableText), findsNothing);
+    expect(find.textContaining('Dear diary'), findsNothing);
+    expect(find.textContaining('once the diary is unlocked'), findsOneWidget);
+    container.read(privateHiddenProvider.notifier).set(false);
+    await tester.pumpAndSettle();
+    expect(find.text('Dear diary'), findsOneWidget);
+  });
+
   testWidgets('the back of a card stays when its front was corrected', (
     tester,
   ) async {

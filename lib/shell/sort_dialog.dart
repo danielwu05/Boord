@@ -429,7 +429,9 @@ class _SortState extends ConsumerState<_Sort> {
   Widget build(BuildContext context) {
     final topics = ref.watch(topicsProvider);
     final hidden = ref.watch(privateHiddenProvider);
-    if (hidden && widget.item.kind == CaptureKind.diary) {
+    // Also what is only on its way there. The fields keep their text.
+    if (hidden &&
+        (widget.item.kind == CaptureKind.diary || _kind == CaptureKind.diary)) {
       return const Empty('Diary items show here once the diary is unlocked.');
     }
 
