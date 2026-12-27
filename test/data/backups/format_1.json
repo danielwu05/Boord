@@ -1,0 +1,674 @@
+{
+  "records": {
+    "card/card1": "deleted {\"back\":\"Independent vectors that span the space.\",\"front\":\"What is a basis?\",\"tags\":[\"tag1\"],\"topicId\":\"top1\"}",
+    "diary/diary:2026-01-05": {
+      "day": "2026-01-05",
+      "mood": 4,
+      "text": "First line\r\n\n  \"quotes\" \\ and   a sign, 😀 é é\tend"
+    },
+    "diary/diary:2026-01-06": {
+      "day": "2026-01-06",
+      "text": "From both."
+    },
+    "goal/goal1": {
+      "percent": 55,
+      "title": "Pass the exam"
+    },
+    "gymDay/gymDay:0": {
+      "day": 0,
+      "exercises": [
+        {
+          "kg": 62.5,
+          "name": "Press",
+          "reps": 8,
+          "sets": 3
+        }
+      ],
+      "name": "Push"
+    },
+    "habit/habit1": {
+      "name": "Walk"
+    },
+    "habitCheck/habit1:2026-01-05": {
+      "day": "2026-01-05",
+      "done": true,
+      "habitId": "habit1"
+    },
+    "odd/odd1": {
+      "big": 9007199254740991,
+      "map": {
+        "a": [
+          1,
+          [
+            2
+          ]
+        ],
+        "z": 1
+      },
+      "no": false,
+      "none": null,
+      "part": 1.0,
+      "small": 1e-7
+    },
+    "review/rev1": {
+      "at": 1767600000000,
+      "grade": 3,
+      "itemId": "card1",
+      "kind": "card",
+      "method": "card"
+    },
+    "settings/settings": {
+      "corners": 2.5,
+      "weekStart": 7
+    },
+    "tag/tag1": {
+      "name": "exam"
+    },
+    "task/task1": {
+      "due": null,
+      "goalId": "goal1",
+      "minutes": 45,
+      "title": "Read chapter 5"
+    },
+    "topic/top1": {
+      "buildsOn": [],
+      "name": "Linear algebra",
+      "notes": "Start with matrices."
+    },
+    "topic/top2": {
+      "buildsOn": [
+        "top1"
+      ],
+      "name": "Eigenvalues",
+      "notes": ""
+    },
+    "conflict topic/top1/notes": [
+      "Start with matrices.",
+      "Vectors, then matrices."
+    ]
+  },
+  "conflicts": [
+    {
+      "type": "topic",
+      "id": "top1",
+      "field": "notes",
+      "versions": [
+        {
+          "value": "Start with matrices.",
+          "hlc": "001767602520000-0000-phone"
+        },
+        {
+          "value": "Vectors, then matrices.",
+          "hlc": "001767602100000-0000-laptop"
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "id": "c8dfe7970cf43397bd3d13529d17d522d0b744b7942c6930313208bd96ebed01",
+      "parents": [
+        "ef31573986d3f7b035c85203b7bd6120c86ddf175656d4bf758aec458d9142f7"
+      ],
+      "device": "laptop",
+      "hlc": "001767605460000-0000-laptop",
+      "message": "Cleared the date",
+      "ops": [
+        {
+          "type": "task",
+          "id": "task1",
+          "field": "due",
+          "value": null,
+          "base": [
+            "001767600840000-0000-laptop"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ef31573986d3f7b035c85203b7bd6120c86ddf175656d4bf758aec458d9142f7",
+      "parents": [
+        "cba399ae4c7445cb658348f78130de007a02fe0c668a0d8b60bec1f023879cae"
+      ],
+      "device": "laptop",
+      "hlc": "001767605040000-0000-laptop",
+      "message": "Brought the goal back",
+      "ops": [
+        {
+          "type": "goal",
+          "id": "goal1",
+          "field": "percent",
+          "value": 55,
+          "base": [
+            "001767600840000-0000-laptop"
+          ]
+        },
+        {
+          "type": "goal",
+          "id": "goal1",
+          "field": "_deleted",
+          "value": false,
+          "base": [
+            "001767604620000-0000-laptop"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cba399ae4c7445cb658348f78130de007a02fe0c668a0d8b60bec1f023879cae",
+      "parents": [
+        "837f0e7b48343157ba1ddd484ffe437990e60b05881885d8d123e620ef0d5641"
+      ],
+      "device": "laptop",
+      "hlc": "001767604620000-0000-laptop",
+      "message": "Deleted a goal",
+      "ops": [
+        {
+          "type": "goal",
+          "id": "goal1",
+          "field": "_deleted",
+          "value": true,
+          "base": []
+        }
+      ]
+    },
+    {
+      "id": "837f0e7b48343157ba1ddd484ffe437990e60b05881885d8d123e620ef0d5641",
+      "parents": [
+        "dacfdececb32a3c9a7130621602307b77328d8832f1947e549a1056294faa2ce"
+      ],
+      "device": "laptop",
+      "hlc": "001767604200000-0000-laptop",
+      "message": "Deleted a card",
+      "ops": [
+        {
+          "type": "card",
+          "id": "card1",
+          "field": "_deleted",
+          "value": true,
+          "base": []
+        }
+      ]
+    },
+    {
+      "id": "dacfdececb32a3c9a7130621602307b77328d8832f1947e549a1056294faa2ce",
+      "parents": [
+        "d0151f16fa63c7640cdbe20dc6be60aa37574f5a597715e34e1e00c390abe3a3",
+        "d6e021c1d024d87fc262baf183e22077a1f6e6205fe75dc14f0388eeccab1f71"
+      ],
+      "device": "laptop",
+      "hlc": "001767603780000-0000-laptop",
+      "message": "Settled the diary text",
+      "ops": [
+        {
+          "type": "diary",
+          "id": "diary:2026-01-06",
+          "field": "text",
+          "value": "From both.",
+          "base": [
+            "001767602940000-0000-phone",
+            "001767603360000-0000-laptop"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d6e021c1d024d87fc262baf183e22077a1f6e6205fe75dc14f0388eeccab1f71",
+      "parents": [
+        "589e79b51a98af75f586988bef2bc1b76c7bf1a24b9d7155993373eb6f07676a"
+      ],
+      "device": "laptop",
+      "hlc": "001767603360000-0000-laptop",
+      "message": "Wrote about today",
+      "ops": [
+        {
+          "type": "diary",
+          "id": "diary:2026-01-06",
+          "field": "day",
+          "value": "2026-01-06",
+          "base": []
+        },
+        {
+          "type": "diary",
+          "id": "diary:2026-01-06",
+          "field": "text",
+          "value": "From the laptop.",
+          "base": []
+        }
+      ]
+    },
+    {
+      "id": "d0151f16fa63c7640cdbe20dc6be60aa37574f5a597715e34e1e00c390abe3a3",
+      "parents": [
+        "38e3c2c4524921c6b3d5b744faeab7fa6cc53a97049655c221fc3d7c909938bf"
+      ],
+      "device": "phone",
+      "hlc": "001767602940000-0000-phone",
+      "message": "Wrote about today",
+      "ops": [
+        {
+          "type": "diary",
+          "id": "diary:2026-01-06",
+          "field": "day",
+          "value": "2026-01-06",
+          "base": []
+        },
+        {
+          "type": "diary",
+          "id": "diary:2026-01-06",
+          "field": "text",
+          "value": "From the phone.",
+          "base": []
+        }
+      ]
+    },
+    {
+      "id": "38e3c2c4524921c6b3d5b744faeab7fa6cc53a97049655c221fc3d7c909938bf",
+      "parents": [
+        "1857f9bc4ad6d70dbb087bb1cbd31015064f245c9c5b503a8d05f20dec899d08"
+      ],
+      "device": "phone",
+      "hlc": "001767602520000-0000-phone",
+      "message": "Changed the notes on the phone",
+      "ops": [
+        {
+          "type": "topic",
+          "id": "top1",
+          "field": "notes",
+          "value": "Start with matrices.",
+          "base": [
+            "001767600420000-0000-laptop"
+          ]
+        },
+        {
+          "type": "task",
+          "id": "task1",
+          "field": "title",
+          "value": "Read chapter 5",
+          "base": [
+            "001767600840000-0000-laptop"
+          ]
+        },
+        {
+          "type": "task",
+          "id": "task1",
+          "field": "minutes",
+          "value": 45,
+          "base": [
+            "001767600840000-0000-laptop"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "589e79b51a98af75f586988bef2bc1b76c7bf1a24b9d7155993373eb6f07676a",
+      "parents": [
+        "1857f9bc4ad6d70dbb087bb1cbd31015064f245c9c5b503a8d05f20dec899d08"
+      ],
+      "device": "laptop",
+      "hlc": "001767602100000-0000-laptop",
+      "message": "Changed the notes",
+      "ops": [
+        {
+          "type": "topic",
+          "id": "top1",
+          "field": "notes",
+          "value": "Vectors, then matrices.",
+          "base": [
+            "001767600420000-0000-laptop"
+          ]
+        },
+        {
+          "type": "task",
+          "id": "task1",
+          "field": "title",
+          "value": "Read chapters 3 and 4",
+          "base": [
+            "001767600840000-0000-laptop"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1857f9bc4ad6d70dbb087bb1cbd31015064f245c9c5b503a8d05f20dec899d08",
+      "parents": [
+        "d54aa4a249aef8dd5931d5ece853dfa0677f88f0859e378b4d2435234c3502f0"
+      ],
+      "device": "laptop",
+      "hlc": "001767601680000-0000-laptop",
+      "message": "Added more",
+      "ops": [
+        {
+          "type": "habit",
+          "id": "habit1",
+          "field": "name",
+          "value": "Walk",
+          "base": []
+        },
+        {
+          "type": "habitCheck",
+          "id": "habit1:2026-01-05",
+          "field": "habitId",
+          "value": "habit1",
+          "base": []
+        },
+        {
+          "type": "habitCheck",
+          "id": "habit1:2026-01-05",
+          "field": "day",
+          "value": "2026-01-05",
+          "base": []
+        },
+        {
+          "type": "habitCheck",
+          "id": "habit1:2026-01-05",
+          "field": "done",
+          "value": true,
+          "base": []
+        },
+        {
+          "type": "review",
+          "id": "rev1",
+          "field": "itemId",
+          "value": "card1",
+          "base": []
+        },
+        {
+          "type": "review",
+          "id": "rev1",
+          "field": "kind",
+          "value": "card",
+          "base": []
+        },
+        {
+          "type": "review",
+          "id": "rev1",
+          "field": "grade",
+          "value": 3,
+          "base": []
+        },
+        {
+          "type": "review",
+          "id": "rev1",
+          "field": "at",
+          "value": 1767600000000,
+          "base": []
+        },
+        {
+          "type": "review",
+          "id": "rev1",
+          "field": "method",
+          "value": "card",
+          "base": []
+        },
+        {
+          "type": "gymDay",
+          "id": "gymDay:0",
+          "field": "day",
+          "value": 0,
+          "base": []
+        },
+        {
+          "type": "gymDay",
+          "id": "gymDay:0",
+          "field": "name",
+          "value": "Push",
+          "base": []
+        },
+        {
+          "type": "gymDay",
+          "id": "gymDay:0",
+          "field": "exercises",
+          "value": [
+            {
+              "kg": 62.5,
+              "name": "Press",
+              "reps": 8,
+              "sets": 3
+            }
+          ],
+          "base": []
+        },
+        {
+          "type": "odd",
+          "id": "odd1",
+          "field": "big",
+          "value": 9007199254740991,
+          "base": []
+        },
+        {
+          "type": "odd",
+          "id": "odd1",
+          "field": "part",
+          "value": 1.0,
+          "base": []
+        },
+        {
+          "type": "odd",
+          "id": "odd1",
+          "field": "small",
+          "value": 1e-7,
+          "base": []
+        },
+        {
+          "type": "odd",
+          "id": "odd1",
+          "field": "none",
+          "value": null,
+          "base": []
+        },
+        {
+          "type": "odd",
+          "id": "odd1",
+          "field": "no",
+          "value": false,
+          "base": []
+        },
+        {
+          "type": "odd",
+          "id": "odd1",
+          "field": "map",
+          "value": {
+            "a": [
+              1,
+              [
+                2
+              ]
+            ],
+            "z": 1
+          },
+          "base": []
+        }
+      ]
+    },
+    {
+      "id": "d54aa4a249aef8dd5931d5ece853dfa0677f88f0859e378b4d2435234c3502f0",
+      "parents": [
+        "92326925cae4e7d76ea9938687e19bf4e2c3216d85ce190812df6d574f08e537"
+      ],
+      "device": "laptop",
+      "hlc": "001767601260000-0000-laptop",
+      "message": "Wrote in the diary",
+      "ops": [
+        {
+          "type": "diary",
+          "id": "diary:2026-01-05",
+          "field": "day",
+          "value": "2026-01-05",
+          "base": []
+        },
+        {
+          "type": "diary",
+          "id": "diary:2026-01-05",
+          "field": "mood",
+          "value": 4,
+          "base": []
+        },
+        {
+          "type": "diary",
+          "id": "diary:2026-01-05",
+          "field": "text",
+          "value": "First line\r\n\n  \"quotes\" \\ and   a sign, 😀 é é\tend",
+          "base": []
+        }
+      ]
+    },
+    {
+      "id": "92326925cae4e7d76ea9938687e19bf4e2c3216d85ce190812df6d574f08e537",
+      "parents": [
+        "09787cc8602dd97343d150031ffad575e14c80edb27b8dc518dc5667e88cf387"
+      ],
+      "device": "laptop",
+      "hlc": "001767600840000-0000-laptop",
+      "message": "Added a task",
+      "ops": [
+        {
+          "type": "task",
+          "id": "task1",
+          "field": "title",
+          "value": "Read chapter 3",
+          "base": []
+        },
+        {
+          "type": "task",
+          "id": "task1",
+          "field": "due",
+          "value": "2026-01-09",
+          "base": []
+        },
+        {
+          "type": "task",
+          "id": "task1",
+          "field": "minutes",
+          "value": 30,
+          "base": []
+        },
+        {
+          "type": "task",
+          "id": "task1",
+          "field": "goalId",
+          "value": "goal1",
+          "base": []
+        },
+        {
+          "type": "goal",
+          "id": "goal1",
+          "field": "title",
+          "value": "Pass the exam",
+          "base": []
+        },
+        {
+          "type": "goal",
+          "id": "goal1",
+          "field": "percent",
+          "value": 40,
+          "base": []
+        }
+      ]
+    },
+    {
+      "id": "09787cc8602dd97343d150031ffad575e14c80edb27b8dc518dc5667e88cf387",
+      "parents": [],
+      "device": "laptop",
+      "hlc": "001767600420000-0000-laptop",
+      "message": "Set up borrd",
+      "ops": [
+        {
+          "type": "topic",
+          "id": "top1",
+          "field": "name",
+          "value": "Linear algebra",
+          "base": []
+        },
+        {
+          "type": "topic",
+          "id": "top1",
+          "field": "notes",
+          "value": "Vectors first.",
+          "base": []
+        },
+        {
+          "type": "topic",
+          "id": "top1",
+          "field": "buildsOn",
+          "value": [],
+          "base": []
+        },
+        {
+          "type": "topic",
+          "id": "top2",
+          "field": "name",
+          "value": "Eigenvalues",
+          "base": []
+        },
+        {
+          "type": "topic",
+          "id": "top2",
+          "field": "notes",
+          "value": "",
+          "base": []
+        },
+        {
+          "type": "topic",
+          "id": "top2",
+          "field": "buildsOn",
+          "value": [
+            "top1"
+          ],
+          "base": []
+        },
+        {
+          "type": "tag",
+          "id": "tag1",
+          "field": "name",
+          "value": "exam",
+          "base": []
+        },
+        {
+          "type": "card",
+          "id": "card1",
+          "field": "topicId",
+          "value": "top1",
+          "base": []
+        },
+        {
+          "type": "card",
+          "id": "card1",
+          "field": "front",
+          "value": "What is a basis?",
+          "base": []
+        },
+        {
+          "type": "card",
+          "id": "card1",
+          "field": "back",
+          "value": "Independent vectors that span the space.",
+          "base": []
+        },
+        {
+          "type": "card",
+          "id": "card1",
+          "field": "tags",
+          "value": [
+            "tag1"
+          ],
+          "base": []
+        },
+        {
+          "type": "settings",
+          "id": "settings",
+          "field": "weekStart",
+          "value": 7,
+          "base": []
+        },
+        {
+          "type": "settings",
+          "id": "settings",
+          "field": "corners",
+          "value": 2.5,
+          "base": []
+        }
+      ]
+    }
+  ]
+}

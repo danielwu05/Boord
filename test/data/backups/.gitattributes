@@ -1,0 +1,2 @@
+# Backups are compared byte by byte, so git must not change line ends.
+* -text
