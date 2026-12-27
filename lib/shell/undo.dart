@@ -20,6 +20,13 @@ void showUndo(BuildContext context, String text, VoidCallback onUndo) =>
       listen: false,
     ).read(_undoProvider.notifier).offer(text, onUndo);
 
+/// Closes the bar of [showUndo], for good. For a step within a page that needs
+/// the space, such as a review. Not while widgets are being built.
+void hideUndo(BuildContext context) => ProviderScope.containerOf(
+  context,
+  listen: false,
+).read(_undoProvider.notifier).hide();
+
 final _undoProvider = NotifierProvider<_Undo, _Offer?>(_Undo.new);
 
 class _Offer {
@@ -51,6 +58,8 @@ class _Undo extends Notifier<_Offer?> {
   }
 
   void offer(String text, VoidCallback onUndo) => state = _Offer(text, onUndo);
+
+  void hide() => state = null;
 
   void close(_Offer offer) {
     if (identical(state, offer)) state = null;

@@ -99,6 +99,25 @@ void main() {
     expect(undone, isEmpty);
   });
 
+  testWidgets('hideUndo closes it for good, and needs none to be there', (
+    tester,
+  ) async {
+    await show(tester, size: desktop);
+    hideUndo(page(tester));
+    await offer(tester);
+    hideUndo(page(tester));
+    await tester.pump();
+    expect(bar, findsNothing);
+    await pressWith(
+      tester,
+      LogicalKeyboardKey.controlLeft,
+      LogicalKeyboardKey.keyZ,
+    );
+    expect(undone, isEmpty);
+    await offer(tester, 'Second');
+    expect(find.text('Second'), findsOneWidget);
+  });
+
   testWidgets('a new one replaces the old one and has its full time', (
     tester,
   ) async {
