@@ -7,6 +7,7 @@ import '../../data/providers.dart';
 import '../../shell/format.dart';
 import '../../shell/nav.dart';
 import '../../shell/page_top.dart';
+import '../../shell/undo.dart';
 import '../../ui/ui.dart';
 import 'session_dialog.dart';
 import 'session_draft.dart';
@@ -56,7 +57,8 @@ class _NewSessionState extends ConsumerState<_NewSession> {
         ref.read(clockProvider).now(),
       );
       final topic = ref.read(topicRepoProvider).get(saved.topicId);
-      _message = 'Saved ${full(saved.minutes)} min of "${topic?.name}".';
+      final of = topic == null ? 'a deleted topic' : '"${topic.name}"';
+      _message = 'Saved ${full(saved.minutes)} min of $of.';
       _draft.clear();
     } catch (e) {
       _message = 'This could not be saved. $e';
@@ -93,18 +95,18 @@ class _SessionsState extends ConsumerState<_Sessions> {
   static const _step = 10;
 
   int _earlierShown = _step;
-  StudySession? _deleted;
 
   Future<void> _open(StudySession session) async {
     final deleted = await openSessionDialog(context, session);
-    if (deleted != null && mounted) setState(() => _deleted = deleted);
-  }
-
-  void _undo(StudySession session) {
-    ref
-        .read(studySessionRepoProvider)
-        .save(session, message: 'Restored a study session');
-    setState(() => _deleted = null);
+    if (deleted == null || !mounted) return;
+    final repo = ref.read(studySessionRepoProvider);
+    showUndo(
+      context,
+      deleted.grade == null
+          ? 'Deleted a session'
+          : 'Deleted a session. The review it recorded stays.',
+      () => repo.save(deleted, message: 'Restored a study session'),
+    );
   }
 
   @override
@@ -113,6 +115,10 @@ class _SessionsState extends ConsumerState<_Sessions> {
     final sessions = ref.watch(studySessionsProvider);
     final topics = {for (final t in ref.watch(topicsProvider)) t.id: t.name};
     final settings = ref.watch(settingsProvider);
+    final conflicted = {
+      for (final conflict in ref.watch(conflictsProvider))
+        if (conflict.type == StudySession.typeName) conflict.id,
+    };
     final now = [
       for (final session in sessions)
         if (Day.of(session.at) == today) session,
@@ -125,7 +131,11 @@ class _SessionsState extends ConsumerState<_Sessions> {
     Widget row(StudySession session, String when) => ListRow(
       key: ValueKey(session.id),
       text: topics[session.topicId] ?? 'Deleted topic',
-      sub: [when, ?gradeNames[session.grade]].join(' · '),
+      sub: [
+        when,
+        ?gradeNames[session.grade],
+        if (conflicted.contains(session.id)) 'Notes changed on several devices',
+      ].join(' · '),
       trailing: Text('${full(session.minutes)} min'),
       onTap: () => _open(session),
     );
@@ -138,18 +148,6 @@ class _SessionsState extends ConsumerState<_Sessions> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_deleted case final deleted?)
-            ListRow(
-              text: 'Deleted a session',
-              sub: deleted.grade == null
-                  ? null
-                  : 'The review it recorded stays.',
-              trailing: Btn(
-                'Undo',
-                small: true,
-                onPressed: () => _undo(deleted),
-              ),
-            ),
           if (now.isEmpty) const Empty('No sessions yet today.'),
           for (final session in now)
             row(session, formatTime(session.at, time24: settings.time24)),

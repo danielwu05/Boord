@@ -10,7 +10,8 @@ import '../../ui/ui.dart';
 import 'session_draft.dart';
 import 'session_form.dart';
 
-/// Changes or deletes a session. Returns the session when it was deleted.
+/// Changes or deletes a session. Returns the session when it was deleted, as
+/// it was just before.
 Future<StudySession?> openSessionDialog(
   BuildContext context,
   StudySession session,
@@ -45,7 +46,7 @@ Future<StudySession?> openSessionDialog(
   }
   // The dialog still shows the text while it closes.
   Future.delayed(const Duration(seconds: 1), draft.dispose);
-  return deleted == true ? session : null;
+  return deleted == true ? draft.session : null;
 }
 
 /// What [openSessionDialog] shows. It closes with true when the session was
@@ -68,6 +69,14 @@ class _SessionEditorState extends ConsumerState<SessionEditor> {
       return setState(() => _problem = problem);
     }
     try {
+      if (draft.session case final session?
+          when ref.read(studySessionRepoProvider).get(session.id) == null) {
+        return setState(
+          () => _problem =
+              'This session was deleted, so it was not saved. What you typed '
+              'is still here.',
+        );
+      }
       draft.save(ref.read(reposProvider), ref.read(clockProvider).now());
     } catch (e) {
       return setState(() => _problem = 'This could not be saved. $e');
@@ -76,14 +85,19 @@ class _SessionEditorState extends ConsumerState<SessionEditor> {
   }
 
   void _delete() {
+    final draft = widget.draft;
+    var deleted = false;
     try {
-      ref
-          .read(studySessionRepoProvider)
-          .delete(widget.draft.session!.id, message: 'Deleted a study session');
+      final repo = ref.read(studySessionRepoProvider);
+      if (repo.get(draft.session!.id) case final newest?) {
+        repo.delete(newest.id, message: 'Deleted a study session');
+        draft.session = newest;
+        deleted = true;
+      }
     } catch (e) {
       return setState(() => _problem = 'This could not be deleted. $e');
     }
-    Navigator.pop(context, true);
+    Navigator.pop(context, deleted);
   }
 
   @override

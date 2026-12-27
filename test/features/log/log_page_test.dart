@@ -4,11 +4,9 @@ import 'package:borrd/data/providers.dart';
 import 'package:borrd/data/record.dart';
 import 'package:borrd/data/repo.dart';
 import 'package:borrd/data/store.dart';
-import 'package:borrd/features/log/log_page.dart';
 import 'package:borrd/features/log/log_today.dart';
 import 'package:borrd/features/log/session_dialog.dart';
 import 'package:borrd/features/log/session_draft.dart';
-import 'package:borrd/shell/nav.dart';
 import 'package:borrd/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../data/store_helpers.dart' show sync;
 import '../../helpers/pump.dart';
+import '../../helpers/shell.dart';
 
 const _long =
     'The thermodynamics of irreversible processes in open systems far away '
@@ -63,10 +62,7 @@ void main() {
         message: 'seed',
       );
 
-  Widget page([Topic? args]) => VisitScope(
-    visit: Visit('log', args),
-    child: const SingleChildScrollView(child: LogPage()),
-  );
+  Widget page([Topic? args]) => appPage('log', args: args);
   Finder input(String label) => find.descendant(
     of: find.widgetWithText(Field, label),
     matching: find.byType(EditableText),
@@ -181,7 +177,10 @@ void main() {
     await press(tester, 'Waves');
     await press(tester, 'Delete session');
     expect(sessions(), isEmpty);
-    expect(find.text('The review it recorded stays.'), findsOneWidget);
+    expect(
+      find.textContaining('The review it recorded stays.'),
+      findsOneWidget,
+    );
     expect(reviews(), [review]);
     await press(tester, 'Undo');
     expect(sessions().single.minutes, 50);
@@ -258,6 +257,130 @@ void main() {
     expect(sessions().single.notes, 'Joined again');
     expect(store.conflicts(), isEmpty);
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  String typed(WidgetTester tester, String label) =>
+      tester.widget<EditableText>(input(label).last).controller.text;
+  void rename(Topic topic, String name) => repos
+      .of(RecordTypes.topic)
+      .save(topic.copyWith(name: name), message: 'elsewhere');
+  void remove(Topic topic) =>
+      repos.of(RecordTypes.topic).delete(topic.id, message: 'elsewhere');
+
+  for (final deleted in [false, true]) {
+    final what = deleted ? 'deleted' : 'renamed';
+
+    testWidgets('a topic $what while a new session is typed is kept', (
+      tester,
+    ) async {
+      final optics = topic('Optics');
+      await pumpAt(tester, page(optics));
+      await tester.enterText(input('Minutes'), '10');
+      deleted ? remove(optics) : rename(optics, 'Light');
+      await tester.pumpAndSettle();
+      expect(typed(tester, 'Topic'), deleted ? 'Optics' : 'Light');
+      expect(find.textContaining('as a new topic'), findsNothing);
+      expect(
+        find.textContaining('This topic was deleted'),
+        deleted ? findsOneWidget : findsNothing,
+      );
+      expect(find.text('Not graded'), deleted ? findsNothing : findsOneWidget);
+      await press(tester, 'Save session');
+      expect(sessions().single.topicId, optics.id);
+      expect(topics(), hasLength(deleted ? 0 : 1));
+    });
+
+    testWidgets('a topic $what while its session is edited is kept', (
+      tester,
+    ) async {
+      final optics = topic('Optics');
+      log(optics.id);
+      await pumpAt(tester, page());
+      await press(tester, 'Optics');
+      deleted ? remove(optics) : rename(optics, 'Light');
+      await tester.pumpAndSettle();
+      expect(typed(tester, 'Topic'), deleted ? 'Optics' : 'Light');
+      // Nothing was typed, so closing asks nothing.
+      await press(tester, 'Close');
+      expect(find.text('Discard your changes?'), findsNothing);
+      await press(tester, deleted ? 'Deleted topic' : 'Light');
+      await tester.enterText(input('Minutes').last, '5');
+      await press(tester, 'Save changes');
+      expect(sessions().single.topicId, optics.id);
+      expect(topics(), hasLength(deleted ? 0 : 1));
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
+
+  testWidgets('a grade is not recorded for a topic that is gone', (
+    tester,
+  ) async {
+    log('gone');
+    await pumpAt(tester, page());
+    await press(tester, 'Deleted topic');
+    expect(find.text('Not graded'), findsOneWidget); // The new session only.
+    await press(tester, 'Close');
+
+    final optics = topic('Optics');
+    await tester.enterText(input('Topic'), 'Opt');
+    await tester.pump();
+    await press(tester, 'Optics');
+    await tester.enterText(input('Minutes'), '5');
+    await press(tester, 'Good');
+    remove(optics);
+    await tester.pumpAndSettle();
+    await press(tester, 'Save session');
+    expect(reviews(), isEmpty);
+    expect(sessions().map((s) => s.grade), [null, null]);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('saving a session deleted elsewhere does not bring it back', (
+    tester,
+  ) async {
+    final session = log(topic('Optics').id);
+    await pumpAt(tester, page());
+    await press(tester, 'Optics');
+    await tester.enterText(input('Notes').last, 'Mirrors');
+    repos.of(RecordTypes.studySession).delete(session.id, message: 'elsewhere');
+    await press(tester, 'Save changes');
+    expect(sessions(), isEmpty);
+    expect(find.textContaining('This session was deleted'), findsOneWidget);
+    expect(find.text('Mirrors'), findsOneWidget);
+  });
+
+  testWidgets('a session with two versions of its notes is marked', (
+    tester,
+  ) async {
+    final session = log(topic('Optics').id);
+    final other = Store.memory(clock: clock, device: 'b');
+    addTearDown(other.close);
+    sync(store, other);
+    for (final (on, text) in [(store, 'Mine'), (other, 'Theirs')]) {
+      on.commit('edit', [
+        Change.set('session', session.id, {'notes': text}),
+      ]);
+    }
+    await pumpAt(tester, page());
+    expect(find.textContaining('several devices'), findsNothing);
+    sync(store, other);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Notes changed on several devices'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('midnight passes with the page open', (tester) async {
+    final late = FakeClock(testTime);
+    log(topic('Optics').id);
+    await pumpAt(tester, page(), clock: late);
+    expect(find.text('Earlier'), findsNothing);
+    late.advance(const Duration(hours: 14, minutes: 1));
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump();
+    expect(find.text('Earlier'), findsOneWidget);
+    expect(find.text('No sessions yet today.'), findsOneWidget);
   });
 
   testWidgets('today shows the time, the sessions and the streak', (

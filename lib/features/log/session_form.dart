@@ -45,24 +45,19 @@ class _SessionFormState extends State<SessionForm> {
           label: 'Notes',
           child: TextInput(controller: draft.notes, maxLines: 4),
         ),
-        if (recorded == null) ...[
-          Field(
-            label: 'How well do you remember it?',
-            child: Seg<int?>(
-              options: [
-                (null, 'Not graded'),
-                for (final MapEntry(:key, :value) in gradeNames.entries)
-                  (key, value),
-              ],
-              value: draft.grade,
-              onChanged: (grade) => setState(() => draft.grade = grade),
-            ),
-          ),
-          const _Note(
-            'A grade also records a review of the topic. That review stays as '
-            'it is, even if you change or delete the session later.',
-          ),
-        ] else
+        if (recorded == null)
+          Consumer(
+            builder: (context, ref, _) {
+              final topics = ref.watch(topicsProvider);
+              return ListenableBuilder(
+                listenable: draft.topic,
+                builder: (context, _) => draft.isTopicGone(topics)
+                    ? const SizedBox.shrink()
+                    : _grade(draft),
+              );
+            },
+          )
+        else
           _Note(
             'Graded ${gradeNames[recorded]}. That review is already recorded '
             'and stays as it is, also when you change or delete this session.',
@@ -70,6 +65,28 @@ class _SessionFormState extends State<SessionForm> {
       ],
     );
   }
+
+  Widget _grade(SessionDraft draft) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Field(
+        label: 'How well do you remember it?',
+        child: Seg<int?>(
+          options: [
+            (null, 'Not graded'),
+            for (final MapEntry(:key, :value) in gradeNames.entries)
+              (key, value),
+          ],
+          value: draft.grade,
+          onChanged: (grade) => setState(() => draft.grade = grade),
+        ),
+      ),
+      const _Note(
+        'A grade also records a review of the topic. That review stays as '
+        'it is, even if you change or delete the session later.',
+      ),
+    ],
+  );
 }
 
 class _Note extends StatelessWidget {
@@ -117,6 +134,8 @@ class TopicInput extends ConsumerWidget {
     final topics = ref.watch(topicsProvider);
     final sessions = ref.watch(studySessionsProvider);
     final tokens = BorrdTheme.of(context);
+    // Not during the build, which the field takes part in.
+    WidgetsBinding.instance.addPostFrameCallback((_) => draft.follow(topics));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -133,6 +152,12 @@ class TopicInput extends ConsumerWidget {
           listenable: draft.topic,
           builder: (context, _) {
             if (draft.topicIn(topics) != null) return const SizedBox.shrink();
+            if (draft.isPicked) {
+              return const _Note(
+                'This topic was deleted. The session stays with it. Change the '
+                'name to choose another.',
+              );
+            }
             final name = draft.topic.text.trim();
             final suggestions = _suggestions(topics, sessions);
             if (name.isEmpty && suggestions.isEmpty) {

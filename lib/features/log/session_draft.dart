@@ -16,11 +16,14 @@ final sessionDraftProvider = Provider<SessionDraft>((ref) {
 
 /// What a session form holds, for a new session or for [session].
 class SessionDraft {
-  SessionDraft();
+  SessionDraft() {
+    topic.addListener(_forget);
+  }
 
   /// With a [conflict] in the notes, all versions are put in the text, for the
   /// user to keep what they want.
   SessionDraft.of(StudySession this.session, Topic? topic, {this.conflict}) {
+    this.topic.addListener(_forget);
     grade = session!.grade;
     minutes.text = '${session!.minutes}';
     notes.text =
@@ -44,26 +47,50 @@ class SessionDraft {
   /// 1 to 4, or null for a session without a review.
   int? grade;
 
-  /// Tells topics with the same name apart.
-  String? _pickedId;
+  /// The topic that was picked, and its name then. They count while the field
+  /// holds that name, also when the topic is renamed or deleted meanwhile.
+  String? _pickedId, _pickedName;
 
-  Object _start = ('', '', '', null);
-  Object get _typed => (topic.text, minutes.text, notes.text, grade);
+  (String, String, String, int?) _start = ('', '', '', null);
+  (String, String, String, int?) get _typed =>
+      (topic.text, minutes.text, notes.text, grade);
   bool get isChanged => _typed != _start;
+  bool get isPicked => _pickedId != null;
 
   void pick(Topic picked) {
     _pickedId = picked.id;
-    topic.text = picked.name;
+    topic.text = _pickedName = picked.name;
   }
 
-  /// The topic that is named, or null when there is none like it.
+  void _forget() {
+    if (topic.text != _pickedName) _pickedId = _pickedName = null;
+  }
+
+  /// Shows the name that the picked topic has now. That is nothing typed.
+  void follow(List<Topic> topics) {
+    final picked = topics.byId(_pickedId);
+    if (picked == null || picked.name == _pickedName) return;
+    final (name, minutes, notes, grade) = _start;
+    if (name == _pickedName) _start = (picked.name, minutes, notes, grade);
+    topic.text = _pickedName = picked.name;
+  }
+
+  /// The topic that is picked or named, or null when there is none like it.
   Topic? topicIn(List<Topic> topics) {
+    if (isPicked) return topics.byId(_pickedId);
     final name = topic.text.trim().toLowerCase();
     if (name.isEmpty) return null;
-    bool named(Topic topic) => topic.name.trim().toLowerCase() == name;
-    final picked = topics.byId(_pickedId);
-    if (picked != null && named(picked)) return picked;
-    return topics.where(named).firstOrNull;
+    return topics
+        .where((topic) => topic.name.trim().toLowerCase() == name)
+        .firstOrNull;
+  }
+
+  /// Whether the session would belong to a topic that was deleted.
+  bool isTopicGone(List<Topic> topics) {
+    if (isPicked) return topics.byId(_pickedId) == null;
+    return topic.text.trim().isEmpty &&
+        session != null &&
+        topics.byId(session!.topicId) == null;
   }
 
   int? get _minutes {
@@ -87,15 +114,22 @@ class SessionDraft {
     assert(problem == null);
     final before = session;
     final name = topic.text.trim();
-    final known = topicIn(repos.of(RecordTypes.topic).all());
-    final about = name.isEmpty ? 'a deleted topic' : '"${known?.name ?? name}"';
-    final time = '${full(_minutes!)} min of $about';
+    final topics = repos.of(RecordTypes.topic);
+    final known = topicIn(topics.all());
+    // The id that stays, also without a topic behind it.
+    final kept = _pickedId ?? (name.isEmpty ? before!.topicId : null);
+    final gone = kept != null && topics.get(kept) == null;
+    final shown = gone
+        ? 'a deleted topic'
+        : '"${known?.name ?? (kept == null ? name : topics.get(kept)!.name)}"';
+    // Without a topic there is nothing to review.
+    final graded = before?.grade ?? (gone ? null : grade);
+    final time = '${full(_minutes!)} min of $shown';
     return repos.commit(
       before == null ? 'Logged $time' : 'Changed a session: $time',
       (batch) {
-        final topicId = name.isEmpty
-            ? before!.topicId
-            : (known ?? batch.save(Topic(id: '', name: name))).id;
+        final topicId =
+            kept ?? (known ?? batch.save(Topic(id: '', name: name))).id;
         final notes = this.notes.text.trim();
         if (conflict case final conflict?) batch.settle(conflict, notes);
         final saved = batch.save(
@@ -105,18 +139,18 @@ class SessionDraft {
             minutes: _minutes!,
             notes: notes,
             at: before?.at ?? now,
-            grade: grade,
+            grade: graded,
           ),
           // The settled text is in the batch already.
           base: conflict == null ? before : before?.copyWith(notes: notes),
         );
-        if (grade != null && before?.grade == null) {
+        if (graded != null && before?.grade == null) {
           batch.save(
             Review(
               id: '',
               itemId: topicId,
               kind: ItemKind.topic,
-              grade: grade!,
+              grade: graded,
               at: now,
               method: ReviewMethod.session,
             ),
@@ -131,7 +165,7 @@ class SessionDraft {
     for (final text in [topic, minutes, notes]) {
       text.clear();
     }
-    grade = _pickedId = null;
+    grade = _pickedId = _pickedName = null;
   }
 
   void dispose() {
