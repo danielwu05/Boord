@@ -93,8 +93,8 @@ data from there afterwards. Use an emulator.
   nor with a fingerprint.
 - **Linux:** the release build starts and creates its database. Its window,
   keyboard use and the keyring have not been tried by hand.
-- **Windows:** not built yet. The first push to GitHub builds it, runs all tests
-  there and starts it.
+- **Windows:** GitHub runs all tests on Windows, then installs borrd, starts it
+  and removes it. Windows Hello and everyday use have not been tried by hand.
 - **macOS and iOS:** planned for later. The projects are set up, but have never
   been built.
 
