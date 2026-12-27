@@ -14,6 +14,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'helpers/lock.dart';
+
 void main() {
   final clock = FakeClock(DateTime(2026, 12, 26, 10));
 
@@ -31,6 +33,7 @@ void main() {
           overrides: [
             storeProvider.overrideWithValue(store),
             clockProvider.overrideWithValue(clock),
+            ...FakeSystem(clock).overrides(),
           ],
           child: const BorrdApp(),
         ),
@@ -118,7 +121,11 @@ void main() {
     });
 
     Future<Widget> open(WidgetTester tester) async => (await tester.runAsync(
-      () => openApp(support: () async => dir, clock: clock),
+      () => openApp(
+        support: () async => dir,
+        clock: clock,
+        overrides: FakeSystem(clock).overrides(),
+      ),
     ))!;
 
     testWidgets('makes a new database, and finds it again', (tester) async {
