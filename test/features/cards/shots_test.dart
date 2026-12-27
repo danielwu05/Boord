@@ -73,6 +73,27 @@ void main() {
           () => onPage(const CardsPage(), args: entropy),
           (t) => t.choose('Add card'),
         ),
+        'unsaved': (
+          () => onPage(const CardsPage(), args: entropy),
+          (t) async {
+            world.disk.failsCommits = false;
+            world.store.setDeviceValue(
+              'cards.drafts',
+              '{"":{"front":"What is enthalpy?","back":"Heat content",'
+                  '"newTag":"Chapter 2"}}',
+            );
+            await t.pumpWidget(const SizedBox());
+            await pumpAt(
+              t,
+              onPage(const CardsPage(), args: entropy),
+              size: t.view.physicalSize,
+            );
+            await t.pumpAndSettle();
+            await t.choose('Add card');
+            world.disk.failsCommits = true;
+            await t.choose('Save');
+          },
+        ),
         'review': (() => onPage(const ReviewPage()), none),
         'question': (
           () => onPage(const ReviewPage(), args: ItemKind.card),

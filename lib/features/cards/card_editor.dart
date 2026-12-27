@@ -7,7 +7,9 @@ import '../../data/repo.dart';
 import '../../shell/confirm.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
+import '../review/controls.dart';
 import '../review/tags.dart';
+import 'card_draft.dart';
 import 'new_tag.dart';
 
 /// Opens a dialog to edit [card], or to add cards, first to [topicId].
@@ -19,88 +21,72 @@ Future<Flashcard?> showCardEditor(
   Flashcard? card,
   String? topicId,
 }) async {
-  final draft = _Draft(card, topicId);
+  // The page of [context] can be gone when the question below is answered.
+  final root = Navigator.of(context, rootNavigator: true);
+  final draft = CardDraft(
+    card,
+    ProviderScope.containerOf(context, listen: false).read(cardDraftsProvider),
+    topicId: topicId,
+  );
   while (true) {
     final deleted = await showBorrdDialog<Flashcard>(
-      context,
+      root.context,
       title: card == null ? 'New card' : 'Edit card',
       builder: (_) => _CardEditor(draft: draft),
     );
-    if (deleted != null || draft.isClean || !context.mounted) return deleted;
+    if (deleted != null || draft.isClean || !root.mounted) return deleted;
     // However the dialog was closed, typed text is not dropped silently.
     final discard = await confirm(
-      context,
+      root.context,
       title: card == null ? 'Discard this card?' : 'Discard your changes?',
       text: 'What you typed is not saved yet.',
       action: 'Discard',
     );
-    if (discard || !context.mounted) return null;
-  }
-}
-
-/// What the editor holds. It outlives the dialog, so that a dialog closed by
-/// accident can open again with it.
-class _Draft {
-  _Draft(this.base, String? topicId)
-    : front = base?.front ?? '',
-      back = base?.back ?? '',
-      topicId = base?.topicId ?? topicId,
-      tags = [...?base?.tags];
-
-  /// The card as it was when the editor opened, or null for a new one.
-  final Flashcard? base;
-
-  String front, back;
-  String? topicId;
-  String newTopic = '';
-  List<String> tags;
-  bool done = false;
-
-  bool get isClean {
-    if (done) return true;
-    final card = base;
-    if (card == null) {
-      return front.trim().isEmpty &&
-          back.trim().isEmpty &&
-          newTopic.trim().isEmpty;
-    }
-    return front == card.front &&
-        back == card.back &&
-        topicId == card.topicId &&
-        tags.length == card.tags.length &&
-        tags.toSet().containsAll(card.tags);
+    if (discard) draft.forget();
+    if (discard || !root.mounted) return null;
   }
 }
 
 class _CardEditor extends ConsumerStatefulWidget {
   const _CardEditor({required this.draft});
 
-  final _Draft draft;
+  final CardDraft draft;
 
   @override
   ConsumerState<_CardEditor> createState() => _CardEditorState();
 }
 
-/// Stands for a topic that is made together with the card.
-const _newTopic = '+';
-
 class _CardEditorState extends ConsumerState<_CardEditor> {
-  _Draft get _draft => widget.draft;
+  CardDraft get _draft => widget.draft;
 
   late final _front = TextEditingController(text: _draft.front);
   late final _back = TextEditingController(text: _draft.back);
   final _frontFocus = FocusNode();
-  String? _saved;
+  late final AppLifecycleListener _lifecycle;
+  String? _saved, _problem;
+
+  /// Goes up when the fields start again with other text.
+  int _round = 0;
 
   @override
   void initState() {
     super.initState();
+    _pickTopic();
+    _lifecycle = AppLifecycleListener(
+      onStateChange: (state) {
+        if (state != AppLifecycleState.resumed) _draft.flush();
+      },
+    );
+  }
+
+  /// Replaces a missing topic by one that is likely.
+  void _pickTopic() {
     final topics = ref.read(topicsProvider);
-    if (topics.byId(_draft.topicId) == null && _draft.topicId != _newTopic) {
+    if (topics.byId(_draft.topicId) == null && _draft.topicId != newTopicId) {
       _draft.topicId = _draft.base != null
           ? _draft.base!.topicId
           : switch (topics.length) {
-              0 => _newTopic,
+              0 => newTopicId,
               1 => topics.single.id,
               _ => null,
             };
@@ -109,36 +95,76 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _front.dispose();
     _back.dispose();
     _frontFocus.dispose();
     super.dispose();
   }
 
-  bool _hasTopic(List<Topic> topics) => _draft.topicId == _newTopic
+  bool _hasTopic(List<Topic> topics) => _draft.topicId == newTopicId
       ? _draft.newTopic.trim().isNotEmpty
       // An old card may keep a topic that no longer exists.
       : topics.byId(_draft.topicId) != null ||
             (_draft.base != null && _draft.topicId == _draft.base!.topicId);
 
-  void _save() {
+  bool get _hasTexts =>
+      _draft.front.trim().isNotEmpty && _draft.back.trim().isNotEmpty;
+
+  /// Changes what the user sees, and keeps it for when the app is closed.
+  void _change(VoidCallback change) => setState(() {
+    change();
+    _draft.keep();
+  });
+
+  /// False when nothing was saved. The buttons can be pressed again before the
+  /// next frame, so this looks at the draft and not at what is shown.
+  bool _save() {
+    if (_draft.isDone ||
+        !_hasTexts ||
+        !_hasTopic(ref.read(topicsProvider)) ||
+        !_tagFits) {
+      return false;
+    }
     final base = _draft.base;
-    final front = _draft.front.trim(), back = _draft.back.trim();
-    ref.read(reposProvider).commit(
-      base == null
-          ? 'Added a card to "${_topicName()}"'
-          : 'Changed a card in "${_topicName()}"',
-      (batch) {
-        final card = Flashcard(
-          id: base?.id ?? '',
-          topicId: _topicFor(batch),
-          front: front,
-          back: back,
-          tags: _draft.tags,
-        );
-        batch.save(card, base: base);
-      },
-    );
+    try {
+      _draft.tags = ref.read(reposProvider).commit(
+        base == null
+            ? 'Added a card to "${_topicName()}"'
+            : 'Changed a card in "${_topicName()}"',
+        (batch) {
+          final card = Flashcard(
+            id: base?.id ?? '',
+            topicId: _topicFor(batch),
+            front: _draft.front.trim(),
+            back: _draft.back.trim(),
+            tags: _tagsFor(batch),
+          );
+          return batch.save(card, base: base).tags;
+        },
+      );
+    } catch (e) {
+      setState(() {
+        _saved = null;
+        _problem = 'This could not be saved. $e';
+      });
+      return false;
+    }
+    _draft.newTag = '';
+    return true;
+  }
+
+  bool get _tagFits => _draft.newTag.trim().length <= longestTag;
+
+  /// With the tag whose name was typed but not added yet.
+  List<String> _tagsFor(Batch batch) {
+    final name = _draft.newTag.trim();
+    if (name.isEmpty) return _draft.tags;
+    final all = ref.read(tagsProvider);
+    final tag =
+        tagNamed(all, name) ??
+        batch.save(Tag(id: '', name: name, colorIndex: all.length));
+    return {..._draft.tags, tag.id}.toList();
   }
 
   Topic? _topicNamed(String name) {
@@ -148,52 +174,76 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
     return null;
   }
 
-  String _topicName() => _draft.topicId == _newTopic
+  String _topicName() => _draft.topicId == newTopicId
       ? _draft.newTopic.trim()
       : ref.read(topicsProvider).byId(_draft.topicId)?.name ?? 'no topic';
 
   String _topicFor(Batch batch) {
-    if (_draft.topicId != _newTopic) return _draft.topicId!;
+    if (_draft.topicId != newTopicId) return _draft.topicId!;
     final name = _draft.newTopic.trim();
     final topic = _topicNamed(name) ?? batch.save(Topic(id: '', name: name));
     return topic.id;
   }
 
   void _saveAndClose() {
-    _save();
-    _draft.done = true;
-    Navigator.pop(context);
+    if (!_save()) return;
+    _close();
+  }
+
+  void _close([Flashcard? deleted]) {
+    _draft
+      ..isDone = true
+      ..forget();
+    Navigator.pop(context, deleted);
   }
 
   /// Keeps the topic and tags, which are often the same.
   void _saveAndAddAnother() {
-    _save();
+    if (!_save()) return;
     final name = _topicName();
-    if (_draft.topicId == _newTopic) {
+    if (_draft.topicId == newTopicId) {
       _draft
         ..topicId = _topicNamed(name)?.id
         ..newTopic = '';
     }
+    _draft
+      ..front = ''
+      ..back = ''
+      ..isFromLastTime = false
+      ..forget();
+    _showDraft(saved: 'Added to $name.');
+  }
+
+  /// Shows a draft that was changed from here and not by typing.
+  void _showDraft({String? saved}) {
     setState(() {
-      _draft
-        ..front = ''
-        ..back = '';
-      _front.clear();
-      _back.clear();
-      _saved = 'Added to $name.';
+      _front.text = _draft.front;
+      _back.text = _draft.back;
+      _saved = saved;
+      _problem = null;
+      _round++;
     });
     _frontFocus.requestFocus();
   }
 
+  void _discard() {
+    _draft.discard();
+    _pickTopic();
+    _showDraft();
+  }
+
   void _delete() {
-    // The newest version, so that undo brings back all of it.
-    final card =
-        ref.read(flashcardRepoProvider).get(_draft.base!.id) ?? _draft.base!;
-    ref
-        .read(flashcardRepoProvider)
-        .delete(card.id, message: 'Deleted a card from "${_topicName()}"');
-    _draft.done = true;
-    Navigator.pop(context, card);
+    if (_draft.isDone) return;
+    final Flashcard card;
+    try {
+      final repo = ref.read(flashcardRepoProvider);
+      // The newest version, so that undo brings back all of it.
+      card = repo.get(_draft.base!.id) ?? _draft.base!;
+      repo.delete(card.id, message: 'Deleted a card from "${_topicName()}"');
+    } catch (e) {
+      return setState(() => _problem = 'This could not be deleted. $e');
+    }
+    _close(card);
   }
 
   @override
@@ -201,14 +251,24 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
     final topics = ref.watch(topicsProvider);
     final tags = ref.watch(tagsProvider);
     final isNew = _draft.base == null;
-    final complete =
-        _draft.front.trim().isNotEmpty &&
-        _draft.back.trim().isNotEmpty &&
-        _hasTopic(topics);
+    final complete = _hasTexts && _hasTopic(topics);
     final quiet = body(context, size: 13.6, color: BorrdTheme.of(context).mute);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_draft.isFromLastTime)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Text('This was not saved last time.'),
+                Btn('Discard it', small: true, onPressed: _discard),
+              ],
+            ),
+          ),
         Field(
           label: 'Front',
           child: TextInput(
@@ -217,7 +277,7 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
             hint: 'The question',
             maxLines: 2,
             autofocus: true,
-            onChanged: (text) => setState(() {
+            onChanged: (text) => _change(() {
               _draft.front = text;
               _saved = null;
             }),
@@ -229,7 +289,7 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
             controller: _back,
             hint: 'The answer',
             maxLines: 2,
-            onChanged: (text) => setState(() => _draft.back = text),
+            onChanged: (text) => _change(() => _draft.back = text),
           ),
         ),
         if (topics.isNotEmpty)
@@ -238,20 +298,21 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
             child: SelectInput<String>(
               options: [
                 for (final topic in topics) (topic.id, topic.name),
-                (_newTopic, 'New topic'),
+                (newTopicId, 'New topic'),
               ],
               value: _draft.topicId,
               hint: 'Choose a topic',
-              onChanged: (id) => setState(() => _draft.topicId = id),
+              onChanged: (id) => _change(() => _draft.topicId = id),
             ),
           ),
-        if (_draft.topicId == _newTopic)
+        if (_draft.topicId == newTopicId)
           Field(
             label: 'Name of the new topic',
             child: TextInput(
+              key: ValueKey(_round),
               initialValue: _draft.newTopic,
               hint: 'What the cards are about',
-              onChanged: (text) => setState(() => _draft.newTopic = text),
+              onChanged: (text) => _change(() => _draft.newTopic = text),
             ),
           ),
         Field(
@@ -266,10 +327,13 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
                   tag.name,
                   dotColor: tagColor(context, tag),
                   selected: _draft.tags.contains(tag.id),
-                  onTap: () => setState(() => _toggle(tag.id)),
+                  onTap: () => _change(() => _toggle(tag.id)),
                 ),
               NewTag(
-                onAdded: (tag) => setState(() {
+                key: ValueKey(_round),
+                text: _draft.newTag,
+                onTyped: (text) => _change(() => _draft.newTag = text),
+                onAdded: (tag) => _change(() {
                   if (!_draft.tags.contains(tag.id)) _toggle(tag.id);
                 }),
               ),
@@ -289,6 +353,7 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
               style: quiet,
             ),
           ),
+        if (_problem case final problem?) Problem(problem),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -296,12 +361,12 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
             Btn(
               'Save',
               primary: true,
-              onPressed: complete ? _saveAndClose : null,
+              onPressed: complete && _tagFits ? _saveAndClose : null,
             ),
             if (isNew)
               Btn(
                 'Save and add another',
-                onPressed: complete ? _saveAndAddAnother : null,
+                onPressed: complete && _tagFits ? _saveAndAddAnother : null,
               )
             else
               Btn('Delete card', onPressed: _delete),

@@ -24,13 +24,11 @@ class DeckView extends ConsumerStatefulWidget {
     required this.onAdd,
     required this.onEdit,
     required this.onReview,
-    this.notice,
   });
 
   final Deck deck;
   final VoidCallback onBack, onAdd, onReview;
   final ValueChanged<Flashcard> onEdit;
-  final Widget? notice;
 
   @override
   ConsumerState<DeckView> createState() => _DeckViewState();
@@ -68,7 +66,6 @@ class _DeckViewState extends ConsumerState<DeckView> {
               ),
             ],
           ),
-          ?widget.notice,
           Block(
             title: 'Cards',
             child: Column(
@@ -123,8 +120,8 @@ class _CardLine extends ConsumerWidget {
     final phone = ScreenSize.of(context) == ScreenSize.phone;
     // The editor shows all of it.
     return ListRow(
-      text: _short(card.front),
-      sub: _short(card.back),
+      text: shortText(card.front),
+      sub: shortText(card.back),
       onTap: onTap,
       trailing: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 240),
@@ -150,12 +147,12 @@ class _CardLine extends ConsumerWidget {
       ),
     );
   }
+}
 
-  /// One paragraph that is short enough for a list.
-  static String _short(String text) {
-    const most = 140;
-    final line = text.trim().replaceAll(RegExp(r'\s+'), ' ');
-    final chars = line.characters;
-    return chars.length <= most ? line : '${chars.take(most)}…';
-  }
+/// One paragraph that is short enough for a list.
+String shortText(String text) {
+  const most = 140;
+  final line = text.trim().replaceAll(RegExp(r'\s+'), ' ');
+  final chars = line.characters;
+  return chars.length <= most ? line : '${chars.take(most)}…';
 }

@@ -4,10 +4,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../ui/ui.dart';
+import '../review/controls.dart';
+
+/// How many letters the name of a tag can have.
+const longestTag = 40;
+
+/// The one of [tags] with this name, in capitals or not.
+Tag? tagNamed(List<Tag> tags, String name) {
+  for (final tag in tags) {
+    if (tag.name.toLowerCase() == name.toLowerCase()) return tag;
+  }
+  return null;
+}
 
 /// "Tag" with a plus, which turns into a text box for the name of a new tag.
 class NewTag extends ConsumerStatefulWidget {
-  const NewTag({super.key, this.onAdded});
+  const NewTag({super.key, this.text = '', this.onTyped, this.onAdded});
+
+  /// A name that was typed before. The text box is open when there is one.
+  final String text;
+
+  /// Called with each change of the name that is not added yet.
+  final ValueChanged<String>? onTyped;
 
   /// Also called with an existing tag when it has the typed name.
   final ValueChanged<Tag>? onAdded;
@@ -17,10 +35,9 @@ class NewTag extends ConsumerStatefulWidget {
 }
 
 class _NewTagState extends ConsumerState<NewTag> {
-  static const _longest = 40;
-
-  bool _open = false;
-  final _name = TextEditingController();
+  late bool _open = widget.text.isNotEmpty;
+  late final _name = TextEditingController(text: widget.text);
+  String? _problem;
 
   @override
   void dispose() {
@@ -28,25 +45,32 @@ class _NewTagState extends ConsumerState<NewTag> {
     super.dispose();
   }
 
-  void _close() => setState(() {
-    _open = false;
-    _name.clear();
-  });
+  void _close() {
+    setState(() {
+      _open = false;
+      _problem = null;
+      _name.clear();
+    });
+    widget.onTyped?.call('');
+  }
 
   void _add() {
     final name = _name.text.trim();
-    if (name.isEmpty || name.length > _longest) return;
+    if (name.isEmpty || name.length > longestTag) return;
     final tags = ref.read(tagsProvider);
-    Tag? tag;
-    for (final other in tags) {
-      if (other.name.toLowerCase() == name.toLowerCase()) tag = other;
+    final Tag tag;
+    try {
+      tag =
+          tagNamed(tags, name) ??
+          ref
+              .read(tagRepoProvider)
+              .save(
+                Tag(id: '', name: name, colorIndex: tags.length),
+                message: 'Added the tag "$name"',
+              );
+    } catch (e) {
+      return setState(() => _problem = 'This could not be saved. $e');
     }
-    tag ??= ref
-        .read(tagRepoProvider)
-        .save(
-          Tag(id: '', name: name, colorIndex: tags.length),
-          message: 'Added the tag "$name"',
-        );
     _close();
     widget.onAdded?.call(tag);
   }
@@ -81,7 +105,9 @@ class _NewTagState extends ConsumerState<NewTag> {
                     child: TextInput(
                       controller: _name,
                       hint: 'New tag name',
-                      autofocus: true,
+                      // Text from before leaves the focus to the first field.
+                      autofocus: widget.text.isEmpty,
+                      onChanged: widget.onTyped,
                       onSubmitted: (_) => _add(),
                     ),
                   ),
@@ -90,13 +116,14 @@ class _NewTagState extends ConsumerState<NewTag> {
                   'Add',
                   small: true,
                   primary: true,
-                  onPressed: length == 0 || length > _longest ? null : _add,
+                  onPressed: length == 0 || length > longestTag ? null : _add,
                 ),
                 Btn('Cancel', small: true, onPressed: _close),
               ],
             ),
-            if (length > _longest)
-              const Text('A tag can have up to $_longest letters.'),
+            if (length > longestTag)
+              const Text('A tag can have up to $longestTag letters.'),
+            if (_problem case final problem?) Problem(problem),
           ],
         );
       },

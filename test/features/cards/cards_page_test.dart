@@ -1,10 +1,15 @@
 import 'package:borrd/data/models.dart';
 import 'package:borrd/data/repo.dart';
 import 'package:borrd/features/cards/cards_page.dart';
+import 'package:borrd/shell/nav.dart';
+import 'package:borrd/shell/shell.dart';
 import 'package:borrd/ui/ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/pump.dart';
+import '../../helpers/shell.dart';
 import '../review/support.dart';
 
 void main() {
@@ -13,7 +18,7 @@ void main() {
   setUp(() => world = World());
 
   Future<void> open(WidgetTester tester, {Object? args}) async {
-    await pumpAt(tester, onPage(const CardsPage(), args: args));
+    await pumpAt(tester, appPage('cards', args: args));
     await tester.pumpAndSettle();
   }
 
@@ -112,11 +117,280 @@ void main() {
     await press(tester, 'Better question');
     await press(tester, 'Delete card');
     expect(cards(), isEmpty);
-    expect(find.text('Card deleted.'), findsOneWidget);
+    expect(find.text('Deleted the card "Better question"'), findsOneWidget);
     await press(tester, 'Undo');
     expect(cards().single.back, 'Synced');
     expect(find.text('Better question'), findsOneWidget);
-    expect(find.text('Card deleted.'), findsNothing);
+    expect(find.textContaining('Deleted the card'), findsNothing);
+  });
+
+  testWidgets('undo leaves a card alone that is there again', (tester) async {
+    final topic = world.topic('Physics');
+    final card = world.card(topic, 'Q1');
+    await open(tester, args: topic);
+    await press(tester, 'Q1');
+    await press(tester, 'Delete card');
+    world.repos.commit('Sync', (b) => b.save(card.copyWith(back: 'Newer')));
+    await press(tester, 'Undo');
+    expect(cards().single.back, 'Newer');
+  });
+
+  testWidgets('says why undoing failed, and can try again', (tester) async {
+    final topic = world.topic('Physics');
+    world.card(topic, 'Q1');
+    await open(tester, args: topic);
+    await press(tester, 'Q1');
+    await press(tester, 'Delete card');
+    world.disk.failsCommits = true;
+    await press(tester, 'Undo');
+    expect(find.textContaining('could not be undone'), findsOneWidget);
+    world.disk.failsCommits = false;
+    await press(tester, 'Undo');
+    expect(cards(), hasLength(1));
+  });
+
+  testWidgets('the Undo bar makes way for a review', (tester) async {
+    final topic = world.topic('Physics');
+    world
+      ..card(topic, 'Q1')
+      ..card(topic, 'Q2');
+    await open(tester, args: topic);
+    await press(tester, 'Q1');
+    await press(tester, 'Delete card');
+    expect(find.text('Undo'), findsOneWidget);
+    await press(tester, 'Review 1 card');
+    expect(find.text('Show answer'), findsOneWidget);
+    expect(find.text('Undo'), findsNothing);
+  });
+
+  testWidgets('two taps on "Save and add another" add one card', (
+    tester,
+  ) async {
+    await open(tester, args: world.topic('Physics'));
+    await press(tester, 'Add card');
+    await type(tester, 'Front', 'Q1');
+    await type(tester, 'Back', 'A1');
+    final button = find.text('Save and add another');
+    await tester.ensureVisible(button);
+    await tester.pump();
+    await tester.tap(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(cards().single.front, 'Q1');
+    await type(tester, 'Front', 'Q2');
+    await type(tester, 'Back', 'A2');
+    // Nor do two on "Save" close more than the dialog.
+    final save = find.text('Save');
+    await tester.ensureVisible(save);
+    await tester.pump();
+    await tester.tap(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(cards(), hasLength(2));
+    expect(find.text('Deck · 2 cards'), findsOneWidget);
+  });
+
+  testWidgets('what cannot be saved or deleted is said, and stays', (
+    tester,
+  ) async {
+    final topic = world.topic('Physics');
+    await open(tester, args: topic);
+    await press(tester, 'Add card');
+    await type(tester, 'Front', 'Q1');
+    await type(tester, 'Back', 'A1');
+    for (final button in ['Save', 'Save and add another']) {
+      world.disk.failsCommits = true;
+      await press(tester, button);
+      expectAnnounced(tester, 'This could not be saved.');
+      expect(find.text('Q1'), findsOneWidget);
+      expect(cards(), isEmpty);
+    }
+    world.disk.failsCommits = false;
+    await press(tester, 'Save');
+    expect(find.text('New card'), findsNothing);
+    await press(tester, 'Q1');
+    world.disk.failsCommits = true;
+    await press(tester, 'Delete card');
+    expectAnnounced(tester, 'This could not be deleted.');
+    expect(find.text('Edit card'), findsOneWidget);
+    expect(cards(), hasLength(1));
+  });
+
+  testWidgets('a tag that cannot be saved is said, and stays', (tester) async {
+    await open(tester);
+    await press(tester, '+ Tag');
+    await tester.enterText(find.byType(TextInput), 'Exam');
+    await tester.pump();
+    world.disk.failsCommits = true;
+    await press(tester, 'Add');
+    expectAnnounced(tester, 'This could not be saved.');
+    world.disk.failsCommits = false;
+    await press(tester, 'Add');
+    expect(world.repos.of(RecordTypes.tag).all().single.name, 'Exam');
+  });
+
+  group('a typed tag name', () {
+    List<Tag> tags() => world.repos.of(RecordTypes.tag).all();
+
+    Future<void> typeTag(WidgetTester tester, String text) async {
+      await press(tester, '+ Tag');
+      await tester.enterText(find.byType(EditableText).last, text);
+      await tester.pump();
+    }
+
+    testWidgets('is added with the card, in one commit', (tester) async {
+      await open(tester, args: world.topic('Physics'));
+      await press(tester, 'Add card');
+      await type(tester, 'Front', 'Q1');
+      await type(tester, 'Back', 'A1');
+      await typeTag(tester, 'Exam ');
+      final before = world.store.history(limit: -1).length;
+      await press(tester, 'Save and add another');
+      expect(world.store.history(limit: -1), hasLength(before + 1));
+      expect(tags().single.name, 'Exam');
+      expect(cards().single.tags, [tags().single.id]);
+      expect(find.text('+ Tag'), findsOneWidget);
+      // It is kept for the next card, and a known name adds no second tag.
+      await type(tester, 'Front', 'Q2');
+      await type(tester, 'Back', 'A2');
+      await typeTag(tester, 'exam');
+      await press(tester, 'Save');
+      expect(tags(), hasLength(1));
+      expect(cards().last.tags, [tags().single.id]);
+    });
+
+    testWidgets('counts as unsaved text', (tester) async {
+      final topic = world.topic('Physics');
+      world.card(topic, 'Q1');
+      await open(tester, args: topic);
+      await press(tester, 'Q1');
+      await typeTag(tester, 'Exam');
+      await press(tester, 'Close');
+      expect(find.text('Discard your changes?'), findsOneWidget);
+      await press(tester, 'Cancel');
+      expect(find.text('Exam'), findsOneWidget);
+      await press(tester, 'Cancel');
+      expect(find.text('+ Tag'), findsOneWidget);
+      await press(tester, 'Close');
+      expect(find.text('Discard your changes?'), findsNothing);
+    });
+
+    testWidgets('that is too long is not cut or dropped', (tester) async {
+      await open(tester, args: world.topic('Physics'));
+      await press(tester, 'Add card');
+      await type(tester, 'Front', 'Q1');
+      await type(tester, 'Back', 'A1');
+      await typeTag(tester, 'x' * 41);
+      expect(find.textContaining('up to 40 letters'), findsOneWidget);
+      final save = find.widgetWithText(Btn, 'Save');
+      expect(tester.widget<Btn>(save).onPressed, isNull);
+    });
+  });
+
+  testWidgets('typed text survives a change of page, too', (tester) async {
+    await pumpAt(
+      tester,
+      Consumer(
+        builder: (_, ref, _) {
+          final visit = ref.watch(navProvider);
+          return PageHost(key: ValueKey(visit), visit: visit);
+        },
+      ),
+    );
+    goTo(tester.element(find.byType(PageHost)), 'cards');
+    await tester.pumpAndSettle();
+    await press(tester, 'Add card');
+    await type(tester, 'Front', 'Half a question');
+    goTo(tester.element(find.byType(PageHost)), 'log');
+    await tester.pumpAndSettle();
+    expect(find.byType(CardsPage), findsNothing);
+    await press(tester, 'Cancel');
+    expect(find.text('Half a question'), findsOneWidget);
+    await press(tester, 'Close');
+    await press(tester, 'Discard');
+    expect(find.text('New card'), findsNothing);
+  });
+
+  group('after the app was closed', () {
+    String? kept() => world.store.deviceValue('cards.drafts');
+
+    testWidgets('a new card is offered again', (tester) async {
+      final topic = world.topic('Physics');
+      world.topic('Biology');
+      await open(tester, args: topic);
+      await press(tester, 'Add card');
+      await type(tester, 'Front', 'Half a question');
+      await press(tester, '+ Tag');
+      await tester.enterText(find.byType(EditableText).last, 'Exam');
+      await tester.pump(const Duration(seconds: 1));
+      await open(tester);
+      await press(tester, 'Add card');
+      expect(find.textContaining('not saved last time'), findsOneWidget);
+      expect(find.text('Half a question'), findsOneWidget);
+      await type(tester, 'Back', 'A');
+      await press(tester, 'Save');
+      expect(cards().single.topicId, topic.id);
+      expect(cards().single.tags, hasLength(1));
+      expect(kept(), isNull);
+      await press(tester, 'Add card');
+      expect(find.textContaining('not saved last time'), findsNothing);
+    });
+
+    testWidgets('it can start empty instead', (tester) async {
+      await open(tester);
+      await press(tester, 'Add card');
+      await type(tester, 'Front', 'Half a question');
+      await type(tester, 'Name of the new topic', 'Physics');
+      await tester.pump(const Duration(seconds: 1));
+      await open(tester);
+      await press(tester, 'Add card');
+      expect(find.text('Physics'), findsOneWidget);
+      await press(tester, 'Discard it');
+      expect(find.text('Half a question'), findsNothing);
+      expect(find.text('Physics'), findsNothing);
+      expect(kept(), isNull);
+      await press(tester, 'Close');
+      expect(find.text('Discard this card?'), findsNothing);
+    });
+
+    testWidgets('changes to a card are offered on the newest version', (
+      tester,
+    ) async {
+      final topic = world.topic('Physics');
+      final card = world.card(topic, 'Q1');
+      world.card(topic, 'Q2');
+      await open(tester, args: topic);
+      await press(tester, 'Q1');
+      await type(tester, 'Front', 'Better question');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      expect(kept(), contains('Better question'));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      world.repos.commit('Sync', (b) => b.save(card.copyWith(back: 'Synced')));
+      await open(tester, args: topic);
+      await press(tester, 'Q2');
+      expect(find.textContaining('not saved last time'), findsNothing);
+      await press(tester, 'Close');
+      await press(tester, 'Q1');
+      expect(find.text('Better question'), findsOneWidget);
+      expect(find.text('Synced'), findsWidgets);
+      await press(tester, 'Save');
+      expect(
+        (cards().first.front, cards().first.back),
+        ('Better question', 'Synced'),
+      );
+      expect(kept(), isNull);
+    });
+
+    testWidgets('nothing is left once it was discarded', (tester) async {
+      await open(tester);
+      await press(tester, 'Add card');
+      await type(tester, 'Front', 'Half a question');
+      await tester.pump(const Duration(seconds: 1));
+      expect(kept(), isNotNull);
+      await press(tester, 'Close');
+      await press(tester, 'Discard');
+      expect(kept(), isNull);
+    });
   });
 
   testWidgets('opens the card it was given', (tester) async {
@@ -176,7 +450,10 @@ void main() {
     await press(tester, 'Easy');
     await press(tester, 'Show answer');
     await press(tester, 'Easy');
-    expect(find.text('1 card is still due outside this review.'), findsOneWidget);
+    expect(
+      find.text('1 card is still due outside this review.'),
+      findsOneWidget,
+    );
     await tester.tap(find.widgetWithText(Btn, 'Decks').first);
     await tester.pumpAndSettle();
     await press(tester, 'Select all');
@@ -284,6 +561,37 @@ void main() {
         tester,
         (_) => onPage(const CardsPage(), args: topic),
       );
+    });
+
+    testWidgets('the editor with text from last time and a problem', (
+      tester,
+    ) async {
+      for (final size in [phone, tablet, desktop]) {
+        for (final scale in [1.0, 1.6]) {
+          world.disk.failsCommits = false;
+          await pumpAt(
+            tester,
+            appPage('cards', args: card),
+            size: size,
+            textScale: scale,
+          );
+          await tester.pumpAndSettle();
+          await type(tester, 'Front', 'What is it? ' * 9);
+          await tester.pump(const Duration(seconds: 1));
+          await pumpAt(
+            tester,
+            appPage('cards', args: card),
+            size: size,
+            textScale: scale,
+          );
+          await tester.pumpAndSettle();
+          expect(find.textContaining('not saved last time'), findsOneWidget);
+          world.disk.failsCommits = true;
+          await press(tester, 'Save');
+          expect(find.textContaining('could not be saved'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      }
     });
 
     testWidgets('the editor', (tester) async {

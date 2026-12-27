@@ -7,6 +7,7 @@ import '../../data/providers.dart';
 import '../../data/repo.dart';
 import '../../shell/nav.dart';
 import '../../shell/page_top.dart';
+import '../../shell/undo.dart';
 import '../../ui/ui.dart';
 import '../review/card_run.dart';
 import 'card_editor.dart';
@@ -34,7 +35,6 @@ class _CardsPageState extends ConsumerState<CardsPage> {
   String? _openDeck;
   String? _tagId;
   _Scope? _review;
-  Flashcard? _deleted;
 
   @override
   void didChangeDependencies() {
@@ -66,20 +66,23 @@ class _CardsPageState extends ConsumerState<CardsPage> {
     final newest = card == null
         ? null
         : ref.read(flashcardRepoProvider).get(card.id) ?? card;
-    setState(() => _deleted = null);
+    // Both outlive this page, which the user can leave while the editor asks.
+    final root = Navigator.of(context, rootNavigator: true);
+    final repo = ref.read(flashcardRepoProvider);
     final deleted = await showCardEditor(
       context,
       card: newest,
       topicId: topicId,
     );
-    if (deleted != null && mounted) setState(() => _deleted = deleted);
-  }
-
-  void _undo() {
-    ref
-        .read(flashcardRepoProvider)
-        .save(_deleted!, message: 'Restored a deleted card');
-    setState(() => _deleted = null);
+    if (deleted == null || !root.mounted) return;
+    showUndo(
+      root.context,
+      'Deleted the card "${shortText(deleted.front)}"',
+      () {
+        if (repo.get(deleted.id) != null) return;
+        repo.save(deleted, message: 'Restored a deleted card');
+      },
+    );
   }
 
   void _startReview(Iterable<Deck> decks) {
@@ -92,8 +95,8 @@ class _CardsPageState extends ConsumerState<CardsPage> {
         ? ref.read(tagsProvider).byId(_tagId)?.name
         : null;
     final others = picked.length - 1;
+    hideUndo(context);
     setState(() {
-      _deleted = null;
       _review = (
         decks: {for (final deck in picked) deck.id},
         tagId: _openDeck == null ? _tagId : null,
@@ -120,18 +123,13 @@ class _CardsPageState extends ConsumerState<CardsPage> {
       );
     }
 
-    final notice = _deleted == null ? null : _Deleted(onUndo: _undo);
     if (_openDeck != null) {
       for (final deck in ref.watch(decksProvider(null))) {
         if (deck.id != _openDeck) continue;
         return DeckView(
           key: ValueKey(deck.id),
           deck: deck,
-          notice: notice,
-          onBack: () => setState(() {
-            _openDeck = null;
-            _deleted = null;
-          }),
+          onBack: () => setState(() => _openDeck = null),
           onAdd: () => _edit(topicId: deck.topic?.id),
           onEdit: (card) => _edit(card: card),
           onReview: () => _startReview([deck]),
@@ -153,7 +151,6 @@ class _CardsPageState extends ConsumerState<CardsPage> {
             Btn('Add card', icon: Icons.add, primary: true, onPressed: _edit),
           ],
         ),
-        ?notice,
         TagsBlock(
           selected: tagId,
           onSelect: (id) => setState(() => _tagId = id),
@@ -162,38 +159,11 @@ class _CardsPageState extends ConsumerState<CardsPage> {
         DecksBlock(
           decks: decks,
           tagId: tagId,
-          onOpen: (deck) => setState(() {
-            _openDeck = deck.id;
-            _deleted = null;
-          }),
+          onOpen: (deck) => setState(() => _openDeck = deck.id),
           onReview: () =>
               _startReview(decks.where((deck) => !leftOut.contains(deck.id))),
         ),
       ],
     );
   }
-}
-
-/// Says that a card was deleted, and brings it back.
-class _Deleted extends StatelessWidget {
-  const _Deleted({required this.onUndo});
-
-  final VoidCallback onUndo;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
-    child: Semantics(
-      liveRegion: true,
-      child: Wrap(
-        spacing: 10,
-        runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          const Text('Card deleted.'),
-          Btn('Undo', small: true, onPressed: onUndo),
-        ],
-      ),
-    ),
-  );
 }
