@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'data/providers.dart';
 import 'shell/app_frame.dart';
+import 'shell/app_message.dart';
 import 'shell/lock.dart';
 import 'shell/shell.dart';
 import 'theme/styles.dart';
@@ -41,7 +42,7 @@ class _BorrdAppState extends ConsumerState<BorrdApp> {
       debugShowCheckedModeBanner: false,
       builder: (context, child) => Consumer(
         // Above the Navigator, so that it covers dialogs too, and below the theme.
-        child: LockGate(child: child!),
+        child: AppMessageHost(child: LockGate(child: child!)),
         builder: (context, ref, child) {
           final (theme, style, accent, font, corners, textSize) = ref.watch(
             settingsProvider.select(
