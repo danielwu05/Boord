@@ -26,7 +26,7 @@ class DayView extends ConsumerWidget {
   });
 
   final Day day;
-  final Set<Category> off;
+  final Set<Object> off;
   final ValueChanged<CalEvent> onEvent;
   final ValueChanged<DateTime> onAdd;
 

@@ -8,7 +8,9 @@ import '../../core/day.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/format.dart';
+import '../../data/repo.dart';
 import '../../shell/nav.dart';
+import '../../shell/tags.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'calendar_size.dart';
@@ -27,7 +29,7 @@ class WeekView extends StatelessWidget {
   });
 
   final Day first;
-  final Set<Category> off;
+  final Set<Object> off;
   final ValueChanged<CalEvent> onEvent;
   final ValueChanged<Day> onDay;
 
@@ -74,7 +76,7 @@ class _DayCard extends ConsumerWidget {
   });
 
   final Day day;
-  final Set<Category> off;
+  final Set<Object> off;
   final ValueChanged<CalEvent> onEvent;
   final ValueChanged<Day> onDay;
 
@@ -132,7 +134,7 @@ class AgendaView extends StatelessWidget {
   });
 
   final Day first;
-  final Set<Category> off;
+  final Set<Object> off;
   final ValueChanged<CalEvent> onEvent;
   final ValueChanged<Day> onDay;
 
@@ -163,7 +165,7 @@ class _AgendaDay extends ConsumerWidget {
   });
 
   final Day day;
-  final Set<Category> off;
+  final Set<Object> off;
   final ValueChanged<CalEvent> onEvent;
   final ValueChanged<Day> onDay;
 
@@ -175,6 +177,7 @@ class _AgendaDay extends ConsumerWidget {
     );
     final today = ref.watch(todayProvider);
     final items = shownItems(plan, off);
+    final tags = ref.watch(tagsProvider);
     final unplaced = hasUnplacedOnly(plan, off);
     final name = formatShortDay(day, settings.order);
     Widget review(Widget chip) =>
@@ -207,6 +210,8 @@ class _AgendaDay extends ConsumerWidget {
                 text: itemName(item),
                 trailing: item is PlannedBlock
                     ? const ChipLabel('weekly')
+                    : item.tags.any((id) => tags.byId(id) != null)
+                    ? TagDots(ids: item.tags, tags: tags)
                     : null,
                 onTap: () => switch (item) {
                   PlannedEvent(:final event) => onEvent(event),

@@ -1,9 +1,9 @@
 import 'package:flutter/widgets.dart';
 
-import '../../data/models.dart';
-import '../../data/repo.dart';
-import '../../theme/borrd_theme.dart';
-import '../../ui/ui.dart';
+import '../data/models.dart';
+import '../data/repo.dart';
+import '../theme/borrd_theme.dart';
+import '../ui/ui.dart';
 
 /// The colour of a tag in the current style.
 Color tagColor(BuildContext context, Tag tag) {
@@ -31,6 +31,29 @@ class TagChips extends StatelessWidget {
         for (final tag in found.take(most ?? found.length))
           ChipLabel(tag.name, dotColor: tagColor(context, tag)),
       ],
+    );
+  }
+}
+
+/// The colours of the tags with [ids], for places without room for names.
+class TagDots extends StatelessWidget {
+  const TagDots({super.key, required this.ids, required this.tags});
+
+  final Iterable<String> ids;
+  final List<Tag> tags;
+
+  @override
+  Widget build(BuildContext context) {
+    final found = ids.map(tags.byId).nonNulls.toList();
+    return Semantics(
+      label: 'Tags: ${found.map((tag) => tag.name).join(', ')}',
+      child: Wrap(
+        spacing: 3,
+        runSpacing: 3,
+        children: [
+          for (final tag in found) Dot(color: tagColor(context, tag), size: 8),
+        ],
+      ),
     );
   }
 }

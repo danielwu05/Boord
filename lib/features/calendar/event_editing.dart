@@ -1,6 +1,7 @@
 import '../../data/models.dart';
 import '../../data/repo.dart';
 import '../../data/store.dart';
+import '../../shell/new_tag.dart';
 import 'event_draft.dart';
 
 /// What became of an event in the editor.
@@ -80,16 +81,20 @@ class EventEditing {
     failure = null;
     final result = draft.result;
     final conflict = this.conflict;
-    if (!draft.isNew && conflict == null && result == _base) {
+    if (!draft.isNew &&
+        conflict == null &&
+        draft.newTag.trim().isEmpty &&
+        result == _base) {
       return const EventDone(null);
     }
     try {
       final saved = _repos.commit(
         '${draft.isNew ? 'Added' : 'Changed'} the event "${result.title}"',
         (batch) {
-          if (draft.isNew) return batch.save(result);
-          if (conflict != null) batch.settle(conflict, result.notes);
-          return batch.save(result, base: _baseFor(result));
+          final event = _withNewTag(result, batch);
+          if (draft.isNew) return batch.save(event);
+          if (conflict != null) batch.settle(conflict, event.notes);
+          return batch.save(event, base: _baseFor(event));
         },
       );
       // With what changed elsewhere meanwhile.
@@ -98,6 +103,17 @@ class EventEditing {
       failure = 'This could not be saved. $e';
       return null;
     }
+  }
+
+  /// With the tag whose name was typed but not added yet.
+  CalEvent _withNewTag(CalEvent event, Batch batch) {
+    final name = draft.newTag.trim();
+    if (name.isEmpty) return event;
+    final all = _repos.of(RecordTypes.tag).all();
+    final tag =
+        tagNamed(all, name) ??
+        batch.save(Tag(id: '', name: name, colorIndex: all.length));
+    return event.copyWith(tags: {...event.tags, tag.id}.toList());
   }
 
   CalEvent _baseFor(CalEvent result) {

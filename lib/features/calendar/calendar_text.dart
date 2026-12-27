@@ -60,10 +60,11 @@ bool hasNoSlot(PlanItem item, Day day) =>
     item.start.isBefore(day.at(0)) ||
     itemTime(item, day, time24: true) == 'All day';
 
-/// What the filters leave of [plan].
-List<PlanItem> shownItems(DayPlan plan, Set<Category> off) => [
+/// What the filters leave of [plan]. [off] has the categories and the ids of
+/// the tags that are filtered out.
+List<PlanItem> shownItems(DayPlan plan, Set<Object> off) => [
   for (final item in plan.withoutUsedWindows)
-    if (!off.contains(item.category)) item,
+    if (!off.contains(item.category) && !item.tags.any(off.contains)) item,
 ];
 
 /// The first day of the week around [day].

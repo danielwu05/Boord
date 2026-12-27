@@ -6,9 +6,13 @@ import 'package:intl/intl.dart';
 import '../../core/day.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/repo.dart';
+import '../../shell/edit_tags.dart';
 import '../../shell/format.dart';
 import '../../shell/nav.dart';
+import '../../shell/new_tag.dart';
 import '../../shell/page_top.dart';
+import '../../shell/tags.dart';
 import '../../shell/try_write.dart';
 import '../../shell/undo.dart';
 import '../../theme/borrd_theme.dart';
@@ -29,8 +33,8 @@ final calendarLookProvider = NotifierProvider<CalendarLook, CalendarLookState>(
   CalendarLook.new,
 );
 
-/// [off] has the categories that are filtered out.
-typedef CalendarLookState = ({CalendarView view, Set<Category> off});
+/// [off] has the categories and the ids of the tags that are filtered out.
+typedef CalendarLookState = ({CalendarView view, Set<Object> off});
 
 class CalendarLook extends Notifier<CalendarLookState> {
   @override
@@ -38,15 +42,15 @@ class CalendarLook extends Notifier<CalendarLookState> {
 
   void show(CalendarView view) => state = (view: view, off: state.off);
 
-  void toggle(Category category) => state = (
+  void toggle(Object category) => state = (
     view: state.view,
     off: state.off.contains(category)
         ? state.off.difference({category})
         : {...state.off, category},
   );
 
-  /// Turns [category] back on, for something that was just put in it.
-  void reveal(Category category) {
+  /// Turns a category or tag back on, for something that was just put in it.
+  void reveal(Object category) {
     if (state.off.contains(category)) toggle(category);
   }
 
@@ -99,6 +103,11 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       case EventSaved(event: final saved):
         if (event.id.isEmpty || saved.category != event.category) {
           ref.read(calendarLookProvider.notifier).reveal(saved.category);
+        }
+        for (final tag in saved.tags) {
+          if (event.id.isEmpty || !event.tags.contains(tag)) {
+            ref.read(calendarLookProvider.notifier).reveal(tag);
+          }
         }
         final (first, last) = _range(ref.read(calendarLookProvider).view);
         if (!touches(saved, first.at(0), last.addDays(1).at(0))) {
@@ -154,7 +163,13 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
 
   @override
   Widget build(BuildContext context) {
-    final (:view, :off) = ref.watch(calendarLookProvider);
+    final (:view, off: chosen) = ref.watch(calendarLookProvider);
+    final tags = ref.watch(tagsProvider);
+    // A deleted tag has no button to show its events again.
+    final off = {
+      for (final one in chosen)
+        if (one is! String || tags.byId(one) != null) one,
+    };
     final look = ref.read(calendarLookProvider.notifier);
     final today = ref.watch(todayProvider);
     // For _range.
@@ -180,7 +195,12 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             Btn('Event', icon: Icons.add, primary: true, onPressed: _add),
           ],
         ),
-        _Filters(off: off, onToggle: look.toggle, onAll: look.showAll),
+        _Filters(
+          tags: tags,
+          off: off,
+          onToggle: look.toggle,
+          onAll: look.showAll,
+        ),
         const SizedBox(height: 16),
         _Period(
           title: _title(view, first, last, today),
@@ -246,13 +266,15 @@ class _Changed implements Exception {
 
 class _Filters extends StatelessWidget {
   const _Filters({
+    required this.tags,
     required this.off,
     required this.onToggle,
     required this.onAll,
   });
 
-  final Set<Category> off;
-  final ValueChanged<Category> onToggle;
+  final List<Tag> tags;
+  final Set<Object> off;
+  final ValueChanged<Object> onToggle;
   final VoidCallback onAll;
 
   @override
@@ -264,6 +286,17 @@ class _Filters extends StatelessWidget {
           selected: !off.contains(category),
           onTap: () => onToggle(category),
         ),
+    ];
+    final own = [
+      for (final tag in tags)
+        TagPill(
+          tag.name,
+          dotColor: tagColor(context, tag),
+          selected: !off.contains(tag.id),
+          onTap: () => onToggle(tag.id),
+        ),
+      const NewTag(),
+      if (tags.isNotEmpty) const EditTagsPill(),
     ];
     final all = Btn(
       'Show all',
@@ -279,7 +312,7 @@ class _Filters extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
-              children: [...pills, all],
+              children: [...pills, ...own, all],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -293,6 +326,12 @@ class _Filters extends StatelessWidget {
                       Expanded(child: pills[i + 1]),
                     ],
                   ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: own,
+                ),
                 all,
               ],
             ),

@@ -4,9 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/providers.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
-import '../review/tags.dart';
+import '../../shell/edit_tags.dart';
+import '../../shell/tags.dart';
 import 'decks.dart';
-import 'new_tag.dart';
+import '../../shell/new_tag.dart';
 
 /// The tags, which filter the decks.
 class TagsBlock extends ConsumerWidget {
@@ -42,6 +43,7 @@ class TagsBlock extends ConsumerWidget {
                   onTap: () => onSelect(tag.id == selected ? null : tag.id),
                 ),
               const NewTag(),
+              const EditTagsPill(),
             ],
           ),
           Text(

@@ -11,7 +11,7 @@ import '../../shell/nav.dart';
 import '../../shell/page_top.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
-import '../review/tags.dart';
+import '../../shell/tags.dart';
 import '../review/when.dart';
 import 'decks.dart';
 

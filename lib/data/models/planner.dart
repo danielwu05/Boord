@@ -104,6 +104,7 @@ class CalEvent extends Model {
     required this.end,
     this.category = Category.personal,
     this.notes = '',
+    this.tags = const [],
   });
 
   factory CalEvent.fromRecord(Record r) {
@@ -122,6 +123,7 @@ class CalEvent extends Model {
         Category.personal,
       ),
       notes: readText(r.fields['notes']),
+      tags: readTexts(r.fields['tags']),
     );
   }
 
@@ -135,6 +137,9 @@ class CalEvent extends Model {
   final Category category;
   final String notes;
 
+  /// Ids of its tags.
+  final List<String> tags;
+
   @override
   String get type => typeName;
 
@@ -145,6 +150,7 @@ class CalEvent extends Model {
     'end': writeInstant(end),
     'category': category.name,
     'notes': notes,
+    'tags': tags,
   };
 
   CalEvent copyWith({
@@ -153,6 +159,7 @@ class CalEvent extends Model {
     DateTime? end,
     Category? category,
     String? notes,
+    List<String>? tags,
   }) => CalEvent(
     id: id,
     title: title ?? this.title,
@@ -160,6 +167,7 @@ class CalEvent extends Model {
     end: end ?? this.end,
     category: category ?? this.category,
     notes: notes ?? this.notes,
+    tags: tags ?? this.tags,
   );
 }
 

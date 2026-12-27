@@ -13,7 +13,7 @@ import '../review/card_done.dart';
 import '../review/cards_part.dart';
 import '../review/controls.dart';
 import '../review/due.dart';
-import '../review/tags.dart';
+import '../../shell/tags.dart';
 import '../review/today_blocks.dart';
 import '../review/when.dart';
 import 'deck_choice.dart';

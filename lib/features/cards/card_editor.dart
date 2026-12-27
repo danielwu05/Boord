@@ -8,9 +8,9 @@ import '../../shell/confirm.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import '../review/controls.dart';
-import '../review/tags.dart';
+import '../../shell/tags.dart';
 import 'card_draft.dart';
-import 'new_tag.dart';
+import '../../shell/new_tag.dart';
 
 /// Opens a dialog to edit [card], or to add cards, first to [topicId].
 ///

@@ -75,11 +75,15 @@ class EventChip extends StatelessWidget {
   const EventChip({
     super.key,
     required this.text,
+    this.tags,
     this.review = false,
     this.onTap,
   });
 
   final String text;
+
+  /// Shown after the text of one that can be tapped.
+  final Widget? tags;
   final bool review;
   final VoidCallback? onTap;
 
@@ -106,7 +110,15 @@ class EventChip extends StatelessWidget {
           alignment: Alignment.centerLeft,
           widthFactor: 1,
           heightFactor: 1,
-          child: Text(text, style: style),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(text, style: style),
+              ?tags,
+            ],
+          ),
         ),
         active: active,
       ),

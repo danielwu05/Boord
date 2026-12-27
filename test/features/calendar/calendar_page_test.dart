@@ -1,3 +1,4 @@
+import 'package:borrd/shell/new_tag.dart';
 import 'package:borrd/core/clock.dart';
 import 'package:borrd/core/day.dart';
 import 'package:borrd/data/models.dart';
@@ -39,6 +40,93 @@ void main() {
 
   void setWeekStart(TestData data, WeekStart start) =>
       data.save(const Settings().copyWith(weekStart: start));
+
+  testWidgets('own tags: made on the page and in an event, and filter', (
+    tester,
+  ) async {
+    final data = TestData();
+    List<Tag> tags() => data.repos.of(RecordTypes.tag).all();
+    final typed = find.descendant(
+      of: find.byType(NewTag),
+      matching: find.byType(EditableText),
+    );
+    await show(tester);
+    expect(find.text('Edit tags'), findsNothing);
+    await press(tester, find.text('+ Tag'));
+    await tester.enterText(typed, 'Exam');
+    await tester.pump();
+    await press(tester, find.text('Add'));
+    expect(tags().map((t) => t.name), ['Exam']);
+
+    await press(tester, find.text('Event'));
+    await tester.enterText(input('Title'), 'Finals');
+    final dialog = find.byType(NewTag).last;
+    await press(tester, find.text('Exam').last);
+    await press(
+      tester,
+      find.descendant(of: dialog, matching: find.text('+ Tag')),
+    );
+    await tester.enterText(typed.last, 'Physics');
+    await tester.pump();
+    // Saved with the event, though Add was not pressed.
+    final before = data.messages.length;
+    await press(tester, find.text('Add event'));
+    expect(data.messages.length, before + 1);
+    expect(tags().map((t) => t.name), ['Exam', 'Physics']);
+    expect(data.events.single.tags, [for (final t in tags()) t.id]);
+    expect(
+      find.bySemanticsLabel(RegExp('Tags: Exam, Physics')),
+      findsOneWidget,
+    );
+
+    expect(find.textContaining('Finals'), findsOneWidget);
+    await press(tester, find.text('Physics'));
+    expect(find.textContaining('Finals'), findsNothing);
+    await press(tester, find.text('Show all'));
+    expect(find.textContaining('Finals'), findsOneWidget);
+
+    // Deleting a tag that hides an event shows it again.
+    await press(tester, find.text('Physics'));
+    await press(tester, find.text('Edit tags'));
+    await press(tester, find.bySemanticsLabel('Delete the tag Physics'));
+    expect(find.textContaining('1 event has this tag'), findsOneWidget);
+    await press(tester, find.text('Delete'));
+    await tester.enterText(
+      find.descendant(
+        of: find.bySemanticsLabel(RegExp('Name of the tag Exam')).first,
+        matching: find.byType(EditableText),
+      ),
+      'Test',
+    );
+    await tester.pump();
+    await press(tester, find.text('Done'));
+    expect(tags().map((t) => t.name), ['Test']);
+    expect(find.textContaining('Finals'), findsOneWidget);
+  });
+
+  testWidgets('tags fit everywhere', (tester) async {
+    final data = TestData();
+    final ids = [
+      for (var i = 0; i < 5; i++)
+        data.save(Tag(id: '', name: 'A tag with quite a long name $i')).id,
+    ];
+    data.save(
+      data
+          .event('Exam', testDay.at(12), testDay.at(13))
+          .copyWith(tags: [...ids, 'gone']),
+    );
+    for (final size in [phone, tablet, desktop]) {
+      await show(tester, size: size);
+      for (final view in ['Day', 'Week', 'Month']) {
+        await press(tester, find.text(view));
+        expect(tester.takeException(), isNull, reason: '$size $view');
+      }
+      await press(tester, find.text('Week'));
+      await press(tester, find.text('Edit tags'));
+      expect(tester.takeException(), isNull, reason: '$size');
+      await press(tester, find.text('Done'));
+    }
+  });
 
   testWidgets('can be made larger and smaller, and stays so', (tester) async {
     TestData();

@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/repo.dart';
 import '../../shell/nav.dart';
+import '../../shell/tags.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'calendar_text.dart';
@@ -35,9 +37,19 @@ class PlanChip extends ConsumerWidget {
     final time24 = ref.watch(settingsProvider.select((s) => s.time24));
     final time = itemTime(item, plan.day, time24: time24, range: range);
     final text = '$time ${itemName(item)}';
+    final all = ref.watch(tagsProvider);
+    final tags = [
+      for (final id in item.tags)
+        if (all.byId(id) != null) id,
+    ];
     return switch (item) {
       PlannedEvent(:final event) => EventChip(
         text: text,
+        tags: tags.isEmpty
+            ? null
+            : range
+            ? TagChips(ids: tags, tags: all)
+            : TagDots(ids: tags, tags: all),
         onTap: () => onEvent(event),
       ),
       PlannedBlock() => WeeklyChip(
@@ -236,7 +248,7 @@ class DayChips extends StatelessWidget {
   });
 
   final DayPlan plan;
-  final Set<Category> off;
+  final Set<Object> off;
   final ValueChanged<CalEvent> onEvent;
 
   @override
@@ -256,18 +268,18 @@ class DayChips extends StatelessWidget {
 
 /// Whether there are reviews to show, but no time for any of them, or none that
 /// the daily limit still allows.
-bool hasUnplacedOnly(DayPlan plan, Set<Category> off) =>
+bool hasUnplacedOnly(DayPlan plan, Set<Object> off) =>
     plan.reviewCount + plan.waitingReviews > 0 &&
     !off.contains(Category.review) &&
     !plan.items.any((item) => item is PlannedReview);
 
 /// Whether the filters leave nothing of a day that has something.
-bool hidesAll(DayPlan plan, Set<Category> off) =>
+bool hidesAll(DayPlan plan, Set<Object> off) =>
     plan.items.length + plan.reviewCount + plan.waitingReviews > 0 &&
     !showsAny(plan, off);
 
 /// Whether the filters leave something of a day.
-bool showsAny(DayPlan plan, Set<Category> off) =>
+bool showsAny(DayPlan plan, Set<Object> off) =>
     hasUnplacedOnly(plan, off) || shownItems(plan, off).isNotEmpty;
 
 /// Keeps what is open while the plan changes around it.

@@ -22,6 +22,9 @@ sealed class PlanItem {
   String get title;
   Category get category;
 
+  /// Ids of its tags.
+  List<String> get tags => const [];
+
   int get minutes => end.difference(start).inMinutes;
 }
 
@@ -34,6 +37,8 @@ final class PlannedEvent extends PlanItem {
   String get title => event.title;
   @override
   Category get category => event.category;
+  @override
+  List<String> get tags => event.tags;
 
   @override
   bool operator ==(Object other) =>

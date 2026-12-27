@@ -128,10 +128,17 @@ class _Export {
     }
   }
 
+  late final _tagNames = {
+    for (final tag in _all(RecordTypes.tag)) tag.id: _named(tag.name),
+  };
+
+  /// A line with the names of the tags with [ids], or nothing.
+  String _tags(List<String> ids) {
+    final names = [for (final id in ids) ?_tagNames[id]];
+    return names.isEmpty ? '' : 'Tags: ${names.join(', ')}\n\n';
+  }
+
   void _cards() {
-    final tags = {
-      for (final tag in _all(RecordTypes.tag)) tag.id: _named(tag.name),
-    };
     final decks = <String?, List<Flashcard>>{
       for (final topic in _topics) topic.id: [],
       null: [],
@@ -145,10 +152,9 @@ class _Export {
       final title = _topicNames[topicId] ?? 'Cards without a topic';
       final text = StringBuffer('# $title\n\n');
       for (final (i, card) in cards.indexed) {
-        final own = [for (final id in card.tags) ?tags[id]];
         text
           ..write('## Card ${i + 1}\n\n')
-          ..write(own.isEmpty ? '' : 'Tags: ${own.join(', ')}\n\n')
+          ..write(_tags(card.tags))
           ..write('**Front**\n\n${card.front}\n\n')
           ..write('**Back**\n\n${card.back}\n\n');
       }
@@ -176,6 +182,7 @@ class _Export {
       '## ${_named(event.title)}\n\n'
       '${_time(event.start)} to ${_time(event.end)}, '
       '${_categories[event.category]}\n\n'
+      '${_tags(event.tags)}'
       '${_text(event, 'notes', event.notes)}';
 
   void _schedule() {

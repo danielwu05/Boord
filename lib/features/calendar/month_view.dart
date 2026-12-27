@@ -24,7 +24,7 @@ class MonthView extends ConsumerWidget {
   });
 
   final Day day;
-  final Set<Category> off;
+  final Set<Object> off;
   final ValueChanged<Day> onDay;
 
   @override
@@ -85,7 +85,7 @@ class _NothingMatches extends ConsumerWidget {
   const _NothingMatches(this.days, this.off);
 
   final List<Day> days;
-  final Set<Category> off;
+  final Set<Object> off;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -107,7 +107,7 @@ class _DayCell extends ConsumerWidget {
 
   final Day day;
   final int month;
-  final Set<Category> off;
+  final Set<Object> off;
   final ValueChanged<Day> onDay;
 
   @override

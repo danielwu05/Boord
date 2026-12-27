@@ -14,7 +14,7 @@ import 'card_done.dart';
 import 'card_session.dart';
 import 'controls.dart';
 import 'due.dart';
-import 'tags.dart';
+import '../../shell/tags.dart';
 import 'when.dart';
 
 /// Reviews today's cards one by one, in place of the page that starts it.

@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../data/models.dart';
-import '../../data/providers.dart';
-import '../../ui/ui.dart';
-import '../review/controls.dart';
+import '../data/models.dart';
+import '../data/providers.dart';
+import '../ui/ui.dart';
+import 'problem.dart';
 
 /// How many letters the name of a tag can have.
 const longestTag = 40;

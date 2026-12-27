@@ -256,7 +256,10 @@ class FieldText {
         _nameOf(Flashcard.typeName, value) ??
             _nameOf(Topic.typeName, value) ??
             _gone,
-      (Flashcard.typeName, 'tags') => _names(Tag.typeName, value),
+      (Flashcard.typeName || CalEvent.typeName, 'tags') => _names(
+        Tag.typeName,
+        value,
+      ),
       (Topic.typeName, 'buildsOn') => _names(Topic.typeName, value),
       (_, 'tabs' || 'quickAccess' || 'startPage') => [
         for (final id in value is List ? value : [value])

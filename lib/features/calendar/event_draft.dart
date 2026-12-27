@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import '../../core/day.dart';
 import '../../data/models.dart';
 import '../../shell/format.dart';
+import '../../shell/new_tag.dart';
 
 /// An event while it is being edited. Times are kept as the user reads them on
 /// a clock, so that a clock change does not move them.
@@ -13,6 +14,7 @@ class EventDraft {
     : title = event.title,
       notes = notes ?? event.notes,
       category = event.category,
+      tags = [...event.tags],
       startDay = Day.of(event.start),
       endDay = Day.of(event.end),
       startTime = formatTime(event.start, time24: time24),
@@ -26,6 +28,12 @@ class EventDraft {
 
   String title, notes;
   Category category;
+
+  /// Ids of its tags.
+  final List<String> tags;
+
+  /// The name of a tag that was typed but not added yet. Saving adds it.
+  String newTag = '';
   Day startDay, endDay;
 
   /// As typed.
@@ -44,6 +52,8 @@ class EventDraft {
     endDay,
     startTime,
     endTime,
+    newTag.trim(),
+    ...tags,
   ];
 
   bool get isChanged => !listEquals(_values, _first);
@@ -82,6 +92,9 @@ class EventDraft {
       return 'Type times like ${time24 ? '14:30' : '2:30 pm'}.';
     }
     if (end.isBefore(start)) return 'The event ends before it starts.';
+    if (newTag.trim().length > longestTag) {
+      return 'A tag can have up to $longestTag letters.';
+    }
     return null;
   }
 
@@ -110,6 +123,7 @@ class EventDraft {
       title: title.trim(),
       notes: notes,
       category: category,
+      tags: [...tags],
       start: from,
       end: to.isBefore(from) ? from : to,
     );
