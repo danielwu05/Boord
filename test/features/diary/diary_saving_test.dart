@@ -5,6 +5,7 @@ import 'package:borrd/core/day.dart';
 import 'package:borrd/data/providers.dart';
 import 'package:borrd/data/store.dart';
 import 'package:borrd/features/diary/diary_drafts.dart';
+import 'package:borrd/features/diary/diary_journal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -39,9 +40,9 @@ void main() {
       await show(tester);
       await tester.enterText(entryField, 'Dear diary');
       await tester.pump(const Duration(milliseconds: 900));
-      expect(store.deviceValue(DiaryDrafts.journalKey), isNull);
+      expect(store.deviceValue(DiaryJournal.key), isNull);
       await tester.pump(const Duration(milliseconds: 200));
-      expect(store.deviceValue(DiaryDrafts.journalKey), contains('Dear diary'));
+      expect(store.deviceValue(DiaryJournal.key), contains('Dear diary'));
     });
 
     testWidgets('text survives a crash and is then committed', (tester) async {
@@ -52,14 +53,14 @@ void main() {
       final other = Store.memory(clock: clock);
       addTearDown(other.close);
       other.setDeviceValue(
-        DiaryDrafts.journalKey,
-        store.deviceValue(DiaryDrafts.journalKey),
+        DiaryJournal.key,
+        store.deviceValue(DiaryJournal.key),
       );
       await show(tester, using: other);
       await tester.pump();
       expect(shownText(tester), 'Dear diary');
       expect(committed(other), 'Dear diary');
-      expect(other.deviceValue(DiaryDrafts.journalKey), isNull);
+      expect(other.deviceValue(DiaryJournal.key), isNull);
     });
 
     testWidgets('pauses do not each add a commit', (tester) async {
@@ -135,7 +136,7 @@ void main() {
       await show(tester);
       await tester.enterText(entryField, 'Looking something up');
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      expect(store.deviceValue(DiaryDrafts.journalKey), contains('Looking'));
+      expect(store.deviceValue(DiaryJournal.key), contains('Looking'));
       expect(commits(), 0);
     });
 
@@ -263,7 +264,7 @@ void main() {
       await tester.enterText(entryField, 'Precious');
       FocusManager.instance.primaryFocus!.unfocus();
       await tester.pump();
-      expect(store.deviceValue(DiaryDrafts.journalKey), contains('Precious'));
+      expect(store.deviceValue(DiaryJournal.key), contains('Precious'));
       expect(commits(), 0);
       failing.failingCommits = false;
       await tester.pump(DiaryDrafts.retryAfter);

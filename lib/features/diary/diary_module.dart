@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers.dart';
 import '../../shell/module.dart';
-import 'diary_drafts.dart';
+import 'diary_search.dart';
 import 'diary_page.dart';
 import 'diary_text.dart';
 import 'diary_today.dart';
@@ -50,18 +50,17 @@ class DiaryModule extends FeatureModule {
     final (previews, order) = ref.watch(
       settingsProvider.select((s) => (s.diaryPreviews, s.dateFormat)),
     );
-    for (final entry in ref.watch(diaryListProvider)) {
+    for (final (:entry, :texts) in ref.watch(searchableDiaryProvider)) {
       final title = 'Entry · ${entryDate(entry.day, order, today)}';
-      if (!textMatches(title, query) && !textMatches(entry.text, query)) {
-        continue;
-      }
+      // The text that was found, which may be a version that is not on top.
+      final found = texts.where((text) => text.matches(query)).firstOrNull;
+      if (found == null && !textMatches(title, query)) continue;
+      final text = found?.text ?? entry.text;
       hits.add(
         SearchHit(
           kind: 'Diary',
           title: title,
-          sub: previews && entry.text.trim().isNotEmpty
-              ? previewOf(entry.text)
-              : null,
+          sub: previews && text.trim().isNotEmpty ? previewOf(text) : null,
           pageId: 'diary',
           args: entry.day,
           private: true,

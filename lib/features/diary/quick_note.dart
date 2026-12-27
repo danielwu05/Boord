@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/day.dart';
 import '../../data/providers.dart';
 import '../../data/store.dart';
+import '../../shell/app_message.dart';
 import 'diary_drafts.dart';
 
 /// [day] is the entry the note goes to, or went to when [added].
@@ -44,6 +45,7 @@ class QuickNote extends Notifier<NoteView> {
       onExitRequested: () async {
         if (_keep() || _refusedExit) return AppExitResponse.exit;
         _refusedExit = true;
+        ref.read(appMessageProvider.notifier).show(this, exitRefused);
         return AppExitResponse.cancel;
       },
     );
@@ -130,8 +132,19 @@ class QuickNote extends Notifier<NoteView> {
 
   bool _writeJournal() {
     final written = _tryJournal();
-    if (written) _refusedExit = false;
+    if (written) _allowExit();
     return written;
+  }
+
+  void _allowExit() {
+    if (!_refusedExit) return;
+    _refusedExit = false;
+    // Not at once, since widgets may be being removed.
+    scheduleMicrotask(() {
+      if (ref.mounted && !_refusedExit) {
+        ref.read(appMessageProvider.notifier).clear(this);
+      }
+    });
   }
 
   bool _tryJournal() {

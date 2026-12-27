@@ -3,9 +3,13 @@ import 'package:borrd/core/day.dart';
 import 'package:borrd/data/providers.dart';
 import 'package:borrd/data/record.dart';
 import 'package:borrd/data/store.dart';
+import 'package:borrd/shell/lock.dart';
+import 'package:borrd/shell/registry.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/lock.dart';
 import '../../helpers/pump.dart';
+import '../../helpers/shell.dart';
 import 'helpers.dart';
 
 void main() {
@@ -29,9 +33,55 @@ void main() {
     expect(store.get('diary', 'diary:$today')!.fields['mood'], 4);
     expect(find.text('Good'), findsOneWidget);
     expect(find.text('Open now · Only a mood'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.bySemanticsLabel('Mood: good').first);
     await tester.pump();
     expect(store.get('diary', 'diary:$today')!.fields['mood'], isNull);
+  });
+
+  testWidgets('a double tap on a mood sets it, two taps clear it', (
+    tester,
+  ) async {
+    await show(tester);
+    final good = tester.getCenter(find.bySemanticsLabel('Mood: good'));
+    Future<int?> tapTwice(int apart) async {
+      await tester.tapAt(good);
+      await tester.pump(Duration(milliseconds: apart));
+      await tester.tapAt(good);
+      await tester.pump(const Duration(seconds: 1));
+      return store.get('diary', 'diary:$today')!.fields['mood'] as int?;
+    }
+
+    expect(await tapTwice(120), 4);
+    // Clears it, and sets it again.
+    expect(await tapTwice(350), 4);
+    expect(await tapTwice(120), isNull);
+    // Another mood is no repetition.
+    await tester.tapAt(good);
+    await tester.tap(find.bySemanticsLabel('Mood: bad'));
+    await tester.pump();
+    expect(store.get('diary', 'diary:$today')!.fields['mood'], 2);
+  });
+
+  testWidgets('unlocking returns to the day that was open', (tester) async {
+    await pumpAt(
+      tester,
+      appPage('diary', args: today.addDays(-3)),
+      store: store,
+      clock: clock,
+      overrides: [lockedPages, ...FakeSystem(clock).overrides()],
+    );
+    await tester.tap(find.bySemanticsLabel('Day before'));
+    await tester.pump();
+    await tester.enterText(entryField, 'Tuesday');
+    final hidden = containerOf(tester).read(privateHiddenProvider.notifier);
+    hidden.set(true);
+    await tester.pumpAndSettle();
+    expect(entryField, findsNothing);
+    hidden.set(false);
+    await tester.pumpAndSettle();
+    expect(find.text('Tuesday 22 December'), findsOneWidget);
+    expect(shownText(tester), 'Tuesday');
   });
 
   testWidgets('lists entries, with their text only when previews are on', (

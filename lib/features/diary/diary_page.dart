@@ -15,6 +15,15 @@ import 'diary_text.dart';
 import 'mood_row.dart';
 import 'quick_note.dart';
 
+/// The day that is open during a visit. Locking the diary removes its page, and
+/// unlocking comes back to the same visit.
+class _Place {
+  Visit? visit;
+  late Day day;
+}
+
+final _placeProvider = Provider<_Place>((ref) => _Place());
+
 /// Opens on the day in its arguments, or on today. It stays on that day past
 /// midnight, so that a late text is not split.
 class DiaryPage extends ConsumerStatefulWidget {
@@ -26,7 +35,7 @@ class DiaryPage extends ConsumerStatefulWidget {
 
 class _DiaryPageState extends ConsumerState<DiaryPage> {
   final _editor = GlobalKey();
-  late Day _day;
+  late final _Place _place;
   bool _started = false;
 
   @override
@@ -41,11 +50,19 @@ class _DiaryPageState extends ConsumerState<DiaryPage> {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    _day = argsOf<Day>(context) ?? ref.read(todayProvider);
+    _place = ref.read(_placeProvider);
+    final visit = context
+        .dependOnInheritedWidgetOfExactType<VisitScope>()
+        ?.visit;
+    if (visit == null || !identical(_place.visit, visit)) {
+      _place
+        ..visit = visit
+        ..day = argsOf<Day>(context) ?? ref.read(todayProvider);
+    }
   }
 
   void _open(Day day) {
-    setState(() => _day = day);
+    setState(() => _place.day = day);
     // On narrow windows the list is far below the editor.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final editor = _editor.currentContext;
@@ -57,6 +74,7 @@ class _DiaryPageState extends ConsumerState<DiaryPage> {
 
   @override
   Widget build(BuildContext context) {
+    final day = _place.day;
     final count = ref.watch(diaryListProvider.select((list) => list.length));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -65,13 +83,13 @@ class _DiaryPageState extends ConsumerState<DiaryPage> {
           title: 'Diary',
           actions: [Text('${full(count)} ${count == 1 ? 'entry' : 'entries'}')],
         ),
-        UnsavedNotice(shown: _day),
+        UnsavedNotice(shown: day),
         TwoCol(
           firstOnTopWhenNarrow: false,
-          first: _Entries(shown: _day, onOpen: _open),
+          first: _Entries(shown: day, onOpen: _open),
           second: KeyedSubtree(
             key: _editor,
-            child: DiaryEditor(key: ValueKey(_day), day: _day, onOpen: _open),
+            child: DiaryEditor(key: ValueKey(day), day: day, onOpen: _open),
           ),
         ),
       ],
@@ -99,7 +117,7 @@ class _EntriesState extends ConsumerState<_Entries> {
       settingsProvider.select((s) => (s.diaryPreviews, s.dateFormat)),
     );
     final today = ref.watch(todayProvider);
-    final conflicts = ref.watch(diaryConflictIdsProvider);
+    final conflicts = ref.watch(diaryVersionsProvider);
     final hidden = entries.length - _limit;
     return Block(
       title: 'Entries',
@@ -113,10 +131,10 @@ class _EntriesState extends ConsumerState<_Entries> {
                     text: entryDate(entry.day, order, today),
                     sub: [
                       if (entry.day == widget.shown) 'Open now',
-                      if (conflicts.contains(entry.id)) 'Two versions',
-                      if (entry.text.trim().isEmpty)
-                        'Only a mood'
-                      else if (previews)
+                      if (conflicts.containsKey(entry.id)) 'Two versions',
+                      if (entry.text.trim().isEmpty) ...[
+                        if (entry.mood != null) 'Only a mood',
+                      ] else if (previews)
                         previewOf(entry.text)
                       else
                         wordsText(entry.text),

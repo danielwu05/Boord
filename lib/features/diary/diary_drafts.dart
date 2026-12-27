@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
@@ -11,7 +10,9 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/repo.dart';
 import '../../data/store.dart';
+import '../../shell/app_message.dart';
 import '../../shell/format.dart';
+import 'diary_journal.dart';
 import 'diary_text.dart';
 
 /// Whether a text is safe on this device.
@@ -58,26 +59,32 @@ final diaryDraftsProvider = NotifierProvider<DiaryDrafts, Map<Day, DraftView>>(
   DiaryDrafts.new,
 );
 
+/// Why the window did not close. It is also shown over the lock.
+const exitRefused =
+    'Some diary text could not be saved. Closing again loses it.';
+
 class DiaryDrafts extends Notifier<Map<Day, DraftView>> {
   static const keepAfter = Duration(seconds: 1);
   static const commitAfter = Duration(minutes: 5);
   static const retryAfter = Duration(seconds: 10);
 
-  /// The device value with the texts that are not committed yet.
-  static const journalKey = 'diary_drafts';
-
   final _drafts = <Day, _Draft>{};
   late Store _store;
+  late DiaryJournal _journal;
   Timer? _retry;
-  String? _journal;
   bool _committing = false;
   bool _refusedExit = false;
 
   @override
   Map<Day, DraftView> build() {
     _store = ref.watch(storeProvider);
+    _journal = DiaryJournal(_store);
     _drafts.clear();
-    _readJournal();
+    _journal.read().forEach((day, kept) {
+      if (kept.text != _stored(day)) {
+        _drafts[day] = _Draft(kept.base)..text = kept.text;
+      }
+    });
     final lifecycle = AppLifecycleListener(
       onInactive: _keepAll,
       onHide: commitAll,
@@ -365,6 +372,7 @@ class DiaryDrafts extends Notifier<Map<Day, DraftView>> {
     commitAll();
     if (_writeJournal() || _refusedExit) return true;
     _refusedExit = true;
+    ref.read(appMessageProvider.notifier).show(this, exitRefused);
     return false;
   }
 
@@ -386,52 +394,25 @@ class DiaryDrafts extends Notifier<Map<Day, DraftView>> {
     if (!mapEquals(views, state)) state = views;
   }
 
-  // The journal: texts by day that are not committed, each with the text it was
-  // typed over, so that a conflict is still noticed after a restart.
-
-  void _readJournal() {
-    _journal = _store.deviceValue(journalKey);
-    final Object? json;
-    try {
-      json = jsonDecode(_journal ?? '{}');
-    } on FormatException {
-      return;
-    }
-    if (json is! Map<String, Object?>) return;
-    for (final MapEntry(:key, :value) in json.entries) {
-      if (value case {'base': final String base, 'text': final String text}) {
-        final Day day;
-        try {
-          day = Day.parse(key);
-        } on FormatException {
-          continue;
-        }
-        if (text != _stored(day)) _drafts[day] = _Draft(base)..text = text;
-      }
-    }
-  }
-
-  /// False when it could not be written.
+  /// Keeps what is not committed on the device. False when that failed.
   bool _writeJournal() {
-    final written = _tryJournal();
-    if (written) _refusedExit = false;
+    final written = _journal.write({
+      for (final MapEntry(key: day, value: draft) in _drafts.entries)
+        if (draft.dirty) day: (base: draft.base, text: draft.text),
+    });
+    if (written) _allowExit();
     return written;
   }
 
-  bool _tryJournal() {
-    final texts = {
-      for (final MapEntry(key: day, value: draft) in _drafts.entries)
-        if (draft.dirty) day.key: {'base': draft.base, 'text': draft.text},
-    };
-    final json = texts.isEmpty ? null : jsonEncode(texts);
-    if (json == _journal) return true;
-    try {
-      _store.setDeviceValue(journalKey, json);
-    } catch (_) {
-      return false;
-    }
-    _journal = json;
-    return true;
+  void _allowExit() {
+    if (!_refusedExit) return;
+    _refusedExit = false;
+    // Not at once, since widgets may be being removed.
+    scheduleMicrotask(() {
+      if (ref.mounted && !_refusedExit) {
+        ref.read(appMessageProvider.notifier).clear(this);
+      }
+    });
   }
 }
 
@@ -456,7 +437,7 @@ class _Draft {
   }
 }
 
-/// Every day with a text or a mood, newest first, with texts as they were typed
+/// Every day with a text, a mood or several versions, newest first, with texts as they were typed
 /// last.
 final diaryListProvider = Provider<List<DiaryEntry>>((ref) {
   ref.watch(diaryDraftsProvider);
@@ -472,15 +453,25 @@ final diaryListProvider = Provider<List<DiaryEntry>>((ref) {
     entries.add(DiaryEntry(day: day, text: text));
   }
   if (typed.isNotEmpty) entries.sort(RecordTypes.diary.compare);
+  final conflicts = ref.watch(diaryVersionsProvider);
   return List.unmodifiable(
-    entries.where((e) => e.mood != null || e.text.trim().isNotEmpty),
+    entries.where(
+      (e) =>
+          e.mood != null ||
+          e.text.trim().isNotEmpty ||
+          conflicts.containsKey(e.id),
+    ),
   );
 });
 
-/// The ids of the entries whose text has several versions.
-final diaryConflictIdsProvider = Provider<Set<String>>(
+/// The texts of each entry that has several versions, by its id.
+final diaryVersionsProvider = Provider<Map<String, List<String>>>(
   (ref) => {
     for (final conflict in ref.watch(conflictsProvider))
-      if (conflict.type == DiaryEntry.typeName) conflict.id,
+      if (conflict.type == DiaryEntry.typeName)
+        conflict.id: [
+          for (final version in conflict.versions)
+            if (version.value case final String text) text,
+        ],
   },
 );

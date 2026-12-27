@@ -25,7 +25,7 @@ class DiaryBlock extends ConsumerWidget {
       settingsProvider.select((s) => (s.diaryPreviews, s.dateFormat)),
     );
     final text = entries.byId(DiaryEntry.idFor(today))?.text.trim() ?? '';
-    final conflict = ref.watch(diaryConflictIdsProvider).firstOrNull;
+    final conflict = ref.watch(diaryVersionsProvider).keys.firstOrNull;
     final twoVersions = entries.byId(conflict)?.day;
     return Block(
       title: 'Diary',
@@ -130,10 +130,13 @@ class _NoteBlockState extends ConsumerState<NoteBlock> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Btn(
-                'Add',
-                small: true,
-                onPressed: _note.text.trim().isEmpty ? null : _note.add,
+              ValueListenableBuilder(
+                valueListenable: _text,
+                builder: (_, value, _) => Btn(
+                  'Add',
+                  small: true,
+                  onPressed: value.text.trim().isEmpty ? null : _note.add,
+                ),
               ),
               Semantics(
                 liveRegion: view.added,

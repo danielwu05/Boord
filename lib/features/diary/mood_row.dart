@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -47,7 +49,28 @@ class MoodRow extends ConsumerStatefulWidget {
 }
 
 class _MoodRowState extends ConsumerState<MoodRow> {
+  static const _wait = Duration(milliseconds: 300);
+
   bool _failed = false;
+
+  /// The mood that was just pressed. The second tap of a double tap on it would
+  /// take the first one back.
+  int? _pressed;
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _press(int value, int? mood) {
+    if (value == _pressed) return;
+    _pressed = value;
+    _timer?.cancel();
+    _timer = Timer(_wait, () => _pressed = null);
+    _set(value == mood ? null : value);
+  }
 
   void _set(int? mood) {
     final drafts = ref.read(diaryDraftsProvider.notifier);
@@ -72,7 +95,7 @@ class _MoodRowState extends ConsumerState<MoodRow> {
           children: [
             for (var value = 1; value <= 5; value++)
               Pressable(
-                onTap: () => _set(value == mood ? null : value),
+                onTap: () => _press(value, mood),
                 label: 'Mood: ${moodNames[value - 1].toLowerCase()}',
                 selected: value == mood,
                 minSize: 44,

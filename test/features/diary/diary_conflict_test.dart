@@ -1,10 +1,14 @@
 import 'package:borrd/core/clock.dart';
 import 'package:borrd/data/store.dart';
 import 'package:borrd/features/diary/diary_drafts.dart';
+import 'package:borrd/features/diary/diary_journal.dart';
+import 'package:borrd/features/diary/diary_today.dart';
+import 'package:borrd/shell/registry.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/pump.dart';
+import '../../helpers/shell.dart';
 import 'helpers.dart';
 
 void main() {
@@ -219,6 +223,28 @@ void main() {
     expect(versions(), unorderedEquals(['Start\nmine', 'Start\ntheirs']));
   });
 
+  testWidgets('a conflict with an empty newest version stays in sight', (
+    tester,
+  ) async {
+    writeEntry(store, 'Start', day: today.addDays(-2));
+    other = otherDevice(store, clock);
+    writeEntry(store, 'We discussed entropy', day: today.addDays(-2));
+    clock.advance(const Duration(minutes: 1));
+    writeEntry(other, '', day: today.addDays(-2));
+    sync(other, store);
+    await show(tester);
+    expect(find.text('Thu 24 Dec'), findsOneWidget);
+    expect(find.text('Two versions'), findsOneWidget);
+    final sub = containerOf(tester)
+        .listen(searchProvider('entropy'), (_, _) {});
+    addTearDown(sub.close);
+    expect(sub.read().single.args, today.addDays(-2));
+    await pumpAt(tester, const DiaryBlock(), store: store, clock: clock);
+    await tester.tap(find.text('Choose'));
+    await tester.pump();
+    expect(currentVisit(tester).args, today.addDays(-2));
+  });
+
   testWidgets('a newer text does not replace a committed one on screen', (
     tester,
   ) async {
@@ -264,7 +290,7 @@ void main() {
     writeEntry(store, 'Start');
     other = otherDevice(store, clock);
     store.setDeviceValue(
-      DiaryDrafts.journalKey,
+      DiaryJournal.key,
       '{"2026-12-26":{"base":"Start","text":"mine"}}',
     );
     writeEntry(other, 'theirs');

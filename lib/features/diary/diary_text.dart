@@ -11,8 +11,8 @@ String appendText(String text, String more) =>
     text.isEmpty || text.endsWith('\n') ? '$text$more' : '$text\n$more';
 
 /// All of [texts], oldest first, as one. Lines that two of them share at the
-/// beginning or the end come only once, and so does a text that another one
-/// continues or has all lines of. Nothing else is left out.
+/// beginning or the end come only once, and so does a text whose lines are all
+/// in another one, in a row. Nothing else is left out.
 String joinTexts(Iterable<String> texts) => texts.fold('', _join);
 
 String _join(String a, String b) {
@@ -36,9 +36,9 @@ String _join(String a, String b) {
   ].join('\n');
 }
 
-/// Whether every word of [b] is in [a] at its place: not just "art" in "party".
-bool _covers(String a, String b) =>
-    a.startsWith(b) || '\n$a\n'.contains('\n$b\n');
+/// Whether the lines of [b] are in [a]. Whole lines only: "Met Ann" is not in
+/// "Met Anna at the park".
+bool _covers(String a, String b) => '\n$a\n'.contains('\n$b\n');
 
 final _space = RegExp(r'\s+');
 

@@ -55,6 +55,17 @@ void main() {
       expect(store.deviceValue(QuickNote.journalKey), isNull);
     });
 
+    testWidgets('can be added when it starts with a space', (tester) async {
+      await show(tester, const NoteBlock());
+      await tester.enterText(noteField, ' ');
+      await tester.pump();
+      await tester.enterText(noteField, ' Milk');
+      await tester.pump();
+      await tester.tap(find.text('Add'));
+      await tester.pump();
+      expect(committed(store), ' Milk');
+    });
+
     testWidgets('joins unsaved text of the same day', (tester) async {
       await show(tester, Column(children: [const NoteBlock(), diaryPage()]));
       final entry = entryField.last;
