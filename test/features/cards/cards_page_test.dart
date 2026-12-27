@@ -358,8 +358,13 @@ void main() {
         if (discard) await press(tester, 'Discard it');
         await type(tester, 'Front', 'Q');
         await type(tester, 'Back', 'A');
+        // Cards of the same moment have no fixed order.
+        final before = {for (final card in cards()) card.id};
         await press(tester, 'Save');
-        expect(cards().last.topicId, (discard ? biology : physics).id);
+        expect(
+          cards().singleWhere((card) => !before.contains(card.id)).topicId,
+          (discard ? biology : physics).id,
+        );
       }
     });
 
