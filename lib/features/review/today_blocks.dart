@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/nav.dart';
-import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import '../topics/mastery.dart';
 import 'cards_part.dart';
@@ -122,16 +121,6 @@ class RecapBlock extends ConsumerWidget {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'Sessions from your study log that the model says are '
-                  'fading now.',
-                  style: body(
-                    context,
-                    size: 13.6,
-                    color: BorrdTheme.of(context).mute,
-                  ),
-                ),
-                const SizedBox(height: 4),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

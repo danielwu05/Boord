@@ -292,10 +292,17 @@ class _Gallery extends StatelessWidget {
               children: [
                 const SizedBox(
                   width: 150,
-                  child: EventChip(text: '08:00 Thermodynamics lecture'),
+                  child: EventChip(
+                    color: Color(0xff2f7de1),
+                    text: '08:00 Thermodynamics lecture',
+                  ),
                 ),
-                const EventChip(text: 'Reviews 12', review: true),
-                EventChip(text: '14:00 Study group', onTap: () {}),
+                const EventChip(color: Color(0xff2f7de1), text: 'Reviews 12'),
+                EventChip(
+                  color: Color(0xff2f7de1),
+                  text: '14:00 Study group',
+                  onTap: () {},
+                ),
                 const Row(spacing: 12, children: [BorrdLogo()]),
               ],
             ),

@@ -16,10 +16,10 @@ Download the newest files from the project's releases.
   `./install.sh`. `./install.sh --remove` takes it away again and keeps your
   data. It needs GTK 3, `libsecret`, `xdg-desktop-portal` and glibc 2.38 or
   newer, as in Ubuntu 24.04 and Fedora 39.
-
-- **Windows 10 or newer (x64):** unpack `borrd-<version>-windows-x64.zip` and
-  start `borrd.exe`. Windows may warn that it does not know the maker, because
-  borrd is not signed for Windows.
+- **Windows 10 or newer (x64):** open `borrd-<version>-windows-x64-setup.exe`. It
+  needs no administrator. Windows may warn that it does not know the maker,
+  because borrd is not signed for Windows. Removing borrd in Windows' settings
+  keeps your data.
 
 There is no sync between devices yet. A backup, in Settings, moves your data.
 

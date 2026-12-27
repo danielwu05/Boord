@@ -23,7 +23,6 @@ import 'day_plan.dart';
 import 'day_view.dart';
 import 'event_editor.dart';
 import 'month_view.dart';
-import 'plan_chips.dart';
 import 'week_view.dart';
 
 enum CalendarView { day, week, month }
@@ -235,8 +234,6 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             CalendarView.month => MonthView(day: first, off: off, onDay: _open),
           },
         ),
-        const SizedBox(height: 12),
-        _Legend(dots: phone && view == CalendarView.month),
       ],
     );
   }
@@ -264,7 +261,7 @@ class _Changed implements Exception {
   String toString() => '"$title" was changed since.';
 }
 
-class _Filters extends StatelessWidget {
+class _Filters extends ConsumerWidget {
   const _Filters({
     required this.tags,
     required this.off,
@@ -278,11 +275,12 @@ class _Filters extends StatelessWidget {
   final VoidCallback onAll;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final pills = [
       for (final MapEntry(key: category, value: name) in filterNames.entries)
         TagPill(
           name,
+          dotColor: watchCategoryColor(ref, category),
           selected: !off.contains(category),
           onTap: () => onToggle(category),
         ),
@@ -296,7 +294,7 @@ class _Filters extends StatelessWidget {
           onTap: () => onToggle(tag.id),
         ),
       const NewTag(),
-      if (tags.isNotEmpty) const EditTagsPill(),
+      const EditTagsPill(categories: filterNames),
     ];
     final all = Btn(
       'Show all',
@@ -420,47 +418,6 @@ class _Size extends ConsumerWidget {
               : null,
         ),
       ],
-    );
-  }
-}
-
-class _Legend extends StatelessWidget {
-  const _Legend({required this.dots});
-
-  /// Whether days show only a number and a dot, as a month on a phone does.
-  final bool dots;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = body(context, size: 13.6, color: BorrdTheme.of(context).mute);
-    Widget entry(Widget chip, String text) => Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 6,
-      children: [
-        chip,
-        Flexible(child: Text(text, style: style)),
-      ],
-    );
-    return Wrap(
-      spacing: 14,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: dots
-          ? [
-              entry(
-                Dot(color: BorrdTheme.of(context).accent, size: 8),
-                'reviews placed by the scheduler',
-              ),
-              entry(Text('2', style: style), 'events and weekly blocks'),
-            ]
-          : [
-              entry(
-                const EventChip(text: 'dashed', review: true),
-                'reviews placed by the scheduler',
-              ),
-              entry(const EventChip(text: 'solid'), 'your events'),
-              entry(const WeeklyChip(text: 'filled'), 'your weekly schedule'),
-            ],
     );
   }
 }

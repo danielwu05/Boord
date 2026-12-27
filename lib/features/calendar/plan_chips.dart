@@ -42,9 +42,11 @@ class PlanChip extends ConsumerWidget {
       for (final id in item.tags)
         if (all.byId(id) != null) id,
     ];
+    final color = watchCategoryColor(ref, item.category);
     return switch (item) {
       PlannedEvent(:final event) => EventChip(
         text: text,
+        color: color,
         tags: tags.isEmpty
             ? null
             : range
@@ -54,6 +56,7 @@ class PlanChip extends ConsumerWidget {
       ),
       PlannedBlock() => WeeklyChip(
         text: text,
+        color: color,
         onTap: () => goTo(context, 'schedule'),
       ),
       PlannedReview(:final part) => ReviewChip(
@@ -68,9 +71,15 @@ class PlanChip extends ConsumerWidget {
 
 /// A block of the weekly schedule.
 class WeeklyChip extends StatelessWidget {
-  const WeeklyChip({super.key, required this.text, this.onTap});
+  const WeeklyChip({
+    super.key,
+    required this.text,
+    required this.color,
+    this.onTap,
+  });
 
   final String text;
+  final Color color;
   final VoidCallback? onTap;
 
   @override
@@ -82,7 +91,7 @@ class WeeklyChip extends StatelessWidget {
       radius: tokens.r2,
       minSize: onTap == null ? 0 : 36,
       builder: (_, active) => Framed(
-        color: active ? tokens.line : tokens.fill2,
+        color: color.withValues(alpha: active ? 0.34 : 0.2),
         borderColor: tokens.line,
         borderWidth: max(1, tokens.borderWidth),
         radius: tokens.r2,
@@ -99,7 +108,7 @@ class WeeklyChip extends StatelessWidget {
 }
 
 /// The reviews of a day, which open to their topics.
-class ReviewChip extends StatefulWidget {
+class ReviewChip extends ConsumerStatefulWidget {
   const ReviewChip({super.key, required this.plan, required this.text});
 
   /// For reviews that have no time on their day.
@@ -110,16 +119,17 @@ class ReviewChip extends StatefulWidget {
   final String text;
 
   @override
-  State<ReviewChip> createState() => _ReviewChipState();
+  ConsumerState<ReviewChip> createState() => _ReviewChipState();
 }
 
-class _ReviewChipState extends State<ReviewChip> {
+class _ReviewChipState extends ConsumerState<ReviewChip> {
   bool _open = false;
 
   @override
   Widget build(BuildContext context) {
     final tokens = BorrdTheme.of(context);
-    final style = body(context, size: 12.8, color: tokens.accent);
+    final color = watchCategoryColor(ref, Category.review);
+    final style = body(context, size: 12.8);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -129,8 +139,8 @@ class _ReviewChipState extends State<ReviewChip> {
           expanded: _open,
           radius: tokens.r2,
           builder: (_, active) => Framed(
-            color: active ? tokens.fill2 : null,
-            borderColor: tokens.accent,
+            color: color.withValues(alpha: active ? 0.28 : 0.1),
+            borderColor: color,
             borderWidth: max(1, tokens.borderWidth),
             dashed: true,
             radius: tokens.r2,
@@ -142,7 +152,7 @@ class _ReviewChipState extends State<ReviewChip> {
                 Icon(
                   _open ? Icons.expand_less : Icons.expand_more,
                   size: 16,
-                  color: tokens.accent,
+                  color: tokens.ink,
                   applyTextScaling: true,
                 ),
               ],
@@ -230,7 +240,7 @@ class _ReviewDetailsState extends ConsumerState<_ReviewDetails> {
               'Recall about ${(recall * 100).round()}% by then',
               style: quiet,
             ),
-          DashedLine(color: tokens.accent),
+          DashedLine(color: watchCategoryColor(ref, Category.review)),
         ],
       ),
     );

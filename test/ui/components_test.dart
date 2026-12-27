@@ -108,9 +108,9 @@ void main() {
         onChanged: (_) {},
       ),
       'EventChip': (s) => page([
-        EventChip(text: s),
-        EventChip(text: s, review: true),
-        EventChip(text: s, onTap: () {}),
+        EventChip(color: Color(0xff2f7de1), text: s),
+        EventChip(color: Color(0xff2f7de1), text: s),
+        EventChip(color: Color(0xff2f7de1), text: s, onTap: () {}),
       ]),
       'Empty': Empty.new,
       'MoreLine': (_) => const MoreLine(1234567890123456),
@@ -369,7 +369,11 @@ void main() {
           ),
           ListRow(text: 'Deck', onTap: () => used.add('list')),
           TagPill('Exam', onTap: () => used.add('tag')),
-          EventChip(text: 'Lecture', onTap: () => used.add('event')),
+          EventChip(
+            color: Color(0xff2f7de1),
+            text: 'Lecture',
+            onTap: () => used.add('event'),
+          ),
           const BigNumber(value: '12.8k', exact: '12,840', label: 'due'),
         ]),
       );
@@ -405,7 +409,7 @@ void main() {
             CheckBox(value: false, label: 'Read', onChanged: (_) {}),
             Seg<int>(options: const [(0, 'D')], value: 0, onChanged: (_) {}),
             TagPill('T', onTap: () {}),
-            EventChip(text: 'E', onTap: () {}),
+            EventChip(color: Color(0xff2f7de1), text: 'E', onTap: () {}),
           ],
         ),
         ListRow(text: 'Row', onTap: () {}),
@@ -435,7 +439,9 @@ void main() {
         child: SizedBox(
           width: 100,
           height: 60,
-          child: Center(child: EventChip(text: long)),
+          child: Center(
+            child: EventChip(color: Color(0xff2f7de1), text: long),
+          ),
         ),
       ),
     );

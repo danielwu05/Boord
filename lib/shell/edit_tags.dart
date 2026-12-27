@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/models.dart';
 import '../data/providers.dart';
 import '../data/repo.dart';
+import '../data/settings.dart';
 import '../theme/borrd_theme.dart';
 import '../ui/ui.dart';
+import 'colour_button.dart';
 import 'confirm.dart';
 import 'new_tag.dart';
 import 'problem.dart';
@@ -16,19 +16,30 @@ import 'tags.dart';
 import 'try_write.dart';
 import 'unsaved.dart';
 
-/// Opens [editTags]. Nothing while there are no tags.
+/// Opens [editTags]. Nothing while there is nothing to edit.
 class EditTagsPill extends ConsumerWidget {
-  const EditTagsPill({super.key});
+  const EditTagsPill({super.key, this.categories = const {}});
+
+  /// The calendar's categories, whose colours can be changed too, with names.
+  final Map<Category, String> categories;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
-      ref.watch(tagsProvider.select((tags) => tags.isEmpty))
+      categories.isEmpty &&
+          ref.watch(tagsProvider.select((tags) => tags.isEmpty))
       ? const SizedBox.shrink()
-      : TagPill('Edit tags', dashed: true, onTap: () => editTags(context));
+      : TagPill(
+          'Edit tags',
+          dashed: true,
+          onTap: () => editTags(context, categories),
+        );
 }
 
 /// Renames, colours and deletes tags. New names are stored when the dialog closes.
-Future<void> editTags(BuildContext context) async {
+Future<void> editTags(
+  BuildContext context, [
+  Map<Category, String> categories = const {},
+]) async {
   final container = ProviderScope.containerOf(context, listen: false);
   final names = <String, String>{};
   // What can be stored of them.
@@ -46,7 +57,7 @@ Future<void> editTags(BuildContext context) async {
   await showBorrdDialog<void>(
     context,
     title: 'Edit tags',
-    builder: (_) => _EditTags(names),
+    builder: (_) => _EditTags(names, categories),
   );
   done();
   final changed = renamed();
@@ -85,10 +96,11 @@ String? _problem(List<Tag> tags, Map<String, String> names, Tag tag) {
 }
 
 class _EditTags extends ConsumerStatefulWidget {
-  const _EditTags(this.names);
+  const _EditTags(this.names, this.categories);
 
   /// What is typed, by the id of the tag.
   final Map<String, String> names;
+  final Map<Category, String> categories;
 
   @override
   ConsumerState<_EditTags> createState() => _EditTagsState();
@@ -127,39 +139,54 @@ class _EditTagsState extends ConsumerState<_EditTags> {
     );
   }
 
-  Future<void> _colour(Tag tag) async {
-    final picked = await showBorrdDialog<int>(
-      context,
-      title: 'Colour of "${tag.name}"',
-      builder: (_) => _Colours(tag),
-    );
-    if (picked == null || picked == tag.colorIndex || !mounted) return;
-    tryWrite(
-      context,
-      () => ref
-          .read(tagRepoProvider)
-          .save(
-            tag.copyWith(colorIndex: picked),
-            base: tag,
-            message:
-                'Changed the colour of the tag "${tag.name}" to '
-                '${tagColorName(picked).toLowerCase()}',
-          ),
-    );
-  }
+  void _colour(Tag tag, int color) => tryWrite(
+    context,
+    () => ref
+        .read(tagRepoProvider)
+        .save(
+          tag.copyWith(colorIndex: color),
+          base: tag,
+          message:
+              'Changed the colour of the tag "${tag.name}" to '
+              '${tagColorName(color).toLowerCase()}',
+        ),
+  );
+
+  void _colourCategory(Category category, String name, int color) =>
+      tryWrite(context, () {
+        final repo = ref.read(settingsRepoProvider);
+        final now = repo.get(Settings.recordId) ?? const Settings();
+        repo.save(
+          now.withColor(category, color),
+          base: now,
+          message:
+              'Changed the colour of $name to '
+              '${tagColorName(color).toLowerCase()}',
+        );
+      });
 
   @override
   Widget build(BuildContext context) {
     final tags = ref.watch(tagsProvider);
+    final settings = ref.watch(settingsProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
-        Text(
-          'Events and flashcards share these tags. Tap a colour to change it.',
-          style: body(context, size: 14.4, color: BorrdTheme.of(context).mute),
-        ),
-        if (tags.isEmpty) const Empty('No tags.'),
+        for (final MapEntry(key: category, value: name)
+            in widget.categories.entries)
+          Row(
+            spacing: 10,
+            children: [
+              ColourButton(
+                index: settings.colorOf(category),
+                what: name,
+                onPicked: (color) => _colourCategory(category, name, color),
+              ),
+              Expanded(child: Text(name, style: body(context))),
+            ],
+          ),
+        if (tags.isEmpty && widget.categories.isEmpty) const Empty('No tags.'),
         for (final tag in tags)
           Column(
             key: ValueKey(tag.id),
@@ -169,19 +196,10 @@ class _EditTagsState extends ConsumerState<_EditTags> {
               Row(
                 spacing: 10,
                 children: [
-                  Pressable(
-                    onTap: () => _colour(tag),
-                    label:
-                        'Colour of the tag ${tag.name}: '
-                        '${tagColorName(tag.colorIndex)}',
-                    minSize: 44,
-                    radius: BorrdTheme.of(context).r2,
-                    builder: (context, active) => _Swatch(
-                      tagColor(tag),
-                      border: active
-                          ? BorrdTheme.of(context).ink
-                          : BorrdTheme.of(context).line,
-                    ),
+                  ColourButton(
+                    index: tag.colorIndex,
+                    what: 'the tag ${tag.name}',
+                    onPicked: (color) => _colour(tag, color),
                   ),
                   Expanded(
                     child: Semantics(
@@ -215,67 +233,4 @@ class _EditTagsState extends ConsumerState<_EditTags> {
       ],
     );
   }
-}
-
-/// The colours to choose from. Closes with the position of the one picked.
-class _Colours extends StatelessWidget {
-  const _Colours(this.tag);
-
-  final Tag tag;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = BorrdTheme.of(context);
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final (index, (color, name)) in tagColors.indexed)
-          if (index == tag.colorIndex % tagColors.length case final on)
-            Pressable(
-              onTap: () => Navigator.pop(context, index),
-              selected: on,
-              autofocus: on,
-              minSize: 44,
-              radius: tokens.r2,
-              builder: (context, active) => Framed(
-                color: active ? tokens.fill2 : null,
-                borderColor: on ? tokens.ink : tokens.line,
-                borderWidth: 2,
-                radius: tokens.r2,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 8,
-                  children: [
-                    Dot(color: color, size: 22),
-                    Flexible(child: Text(name, style: body(context))),
-                  ],
-                ),
-              ),
-            ),
-      ],
-    );
-  }
-}
-
-class _Swatch extends StatelessWidget {
-  const _Swatch(this.color, {required this.border});
-
-  final Color color, border;
-
-  @override
-  Widget build(BuildContext context) => Framed(
-    borderColor: border,
-    borderWidth: max(1, BorrdTheme.of(context).borderWidth),
-    radius: BorrdTheme.of(context).r2,
-    child: Center(
-      widthFactor: 1,
-      heightFactor: 1,
-      child: Dot(color: color, size: 22),
-    ),
-  );
 }

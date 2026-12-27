@@ -224,7 +224,9 @@ class _EditorState extends State<_Editor> {
                   ),
                 NewTag(
                   text: draft.newTag,
+                  color: draft.newTagColor,
                   onTyped: (text) => setState(() => draft.newTag = text),
+                  onColor: (color) => draft.newTagColor = color,
                   onAdded: (tag) => setState(() {
                     if (!draft.tags.contains(tag.id)) draft.tags.add(tag.id);
                   }),

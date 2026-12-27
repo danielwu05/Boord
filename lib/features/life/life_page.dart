@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/day.dart';
 import '../../data/providers.dart';
@@ -120,17 +119,12 @@ class _LifePageState extends ConsumerState<LifePage> {
   Widget _stats(BuildContext context, LifeWeeks life) {
     final order = ref.watch(settingsProvider.select((s) => s.dateFormat));
     final years = life.rows.length;
-    final weekday = DateFormat('EEEE').format(life.birth.at(12));
     final next = life.nextWeek!;
     return Block(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 10,
         children: [
-          Text(
-            'Every week starts on a $weekday, the day you were born',
-            style: display(context, size: 16.8, weight: FontWeight.w700),
-          ),
           Wrap(
             spacing: 32,
             runSpacing: 10,

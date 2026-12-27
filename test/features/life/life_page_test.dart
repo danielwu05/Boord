@@ -61,10 +61,6 @@ void main() {
     await enter(tester, '14', '3', '2000');
     expect(settings().birthDate, birth);
     expect(find.byType(LifeGrid), findsOneWidget);
-    expect(
-      find.text('Every week starts on a Tuesday, the day you were born'),
-      findsOneWidget,
-    );
   });
 
   testWidgets('refuses a future or impossible date with a reason', (

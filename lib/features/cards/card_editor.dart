@@ -175,6 +175,7 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
       return false;
     }
     _draft.newTag = '';
+    _draft.newTagColor = null;
     return true;
   }
 
@@ -187,7 +188,13 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
     final all = ref.read(tagsProvider);
     final tag =
         tagNamed(all, name) ??
-        batch.save(Tag(id: '', name: name, colorIndex: nextTagColor(all)));
+        batch.save(
+          Tag(
+            id: '',
+            name: name,
+            colorIndex: _draft.newTagColor ?? nextTagColor(all),
+          ),
+        );
     return {..._draft.tags, tag.id}.toList();
   }
 
@@ -356,7 +363,9 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
               NewTag(
                 key: ValueKey(_round),
                 text: _draft.newTag,
+                color: _draft.newTagColor,
                 onTyped: (text) => _change(() => _draft.newTag = text),
+                onColor: (color) => _change(() => _draft.newTagColor = color),
                 onAdded: (tag) => _change(() {
                   if (!_draft.tags.contains(tag.id)) _toggle(tag.id);
                 }),

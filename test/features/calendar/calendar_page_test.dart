@@ -12,6 +12,7 @@ import 'package:borrd/features/calendar/calendar_size.dart';
 import 'package:borrd/features/calendar/plan_chips.dart';
 import 'package:borrd/features/calendar/week_view.dart';
 import 'package:borrd/shell/registry.dart';
+import 'package:borrd/shell/tags.dart';
 import 'package:borrd/ui/ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -51,7 +52,6 @@ void main() {
       matching: find.byType(EditableText),
     );
     await show(tester);
-    expect(find.text('Edit tags'), findsNothing);
     await press(tester, find.text('+ Tag'));
     await tester.enterText(typed, 'Exam');
     await tester.pump();
@@ -102,6 +102,56 @@ void main() {
     await press(tester, find.text('Done'));
     expect(tags().map((t) => t.name), ['Test']);
     expect(find.textContaining('Finals'), findsOneWidget);
+  });
+
+  testWidgets('the categories have colours to change, also without tags', (
+    tester,
+  ) async {
+    final data = TestData();
+    data.event('Lecture', testDay.at(12), testDay.at(13));
+    await show(tester);
+    Color color() => tester.widget<EventChip>(find.byType(EventChip)).color;
+    expect(color(), colorAt(const Settings().personalColor));
+    await press(tester, find.text('Edit tags'));
+    await press(tester, find.bySemanticsLabel('Colour of Personal: Green'));
+    await press(tester, find.text('Orange'));
+    await press(tester, find.text('Done'));
+    expect(color(), colorAt(1));
+    final pill = tester.widget<TagPill>(
+      find.widgetWithText(TagPill, 'Personal'),
+    );
+    expect(pill.dotColor, colorAt(1));
+  });
+
+  testWidgets('a tag gets its colour while it is made', (tester) async {
+    final data = TestData();
+    List<Tag> tags() => data.repos.of(RecordTypes.tag).all();
+    await show(tester);
+    await press(tester, find.text('+ Tag'));
+    await press(tester, find.bySemanticsLabel(RegExp('Colour of the new tag')));
+    await press(tester, find.text('Red'));
+    await tester.enterText(find.byType(EditableText), 'Exam');
+    await tester.pump();
+    await press(tester, find.text('Add'));
+    expect(tags().single.colorIndex, 6);
+
+    // Also when the event is saved without pressing Add.
+    await press(tester, find.text('Event'));
+    final dialog = find.byType(NewTag).last;
+    await press(
+      tester,
+      find.descendant(of: dialog, matching: find.text('+ Tag')),
+    );
+    await press(tester, find.bySemanticsLabel(RegExp('Colour of the new tag')));
+    await press(tester, find.text('Gold'));
+    await tester.enterText(
+      find.descendant(of: dialog, matching: find.byType(EditableText)),
+      'Lab',
+    );
+    await tester.enterText(find.byType(EditableText).first, 'Finals');
+    await tester.pump();
+    await press(tester, find.text('Add event'));
+    expect(tags().last.colorIndex, 7);
   });
 
   testWidgets('tags fit everywhere', (tester) async {
@@ -476,18 +526,6 @@ void main() {
     await show(tester);
     await press(tester, find.text('Month'));
     expect(find.bySemanticsLabel(RegExp(r'\b1 review$')), findsOneWidget);
-  });
-
-  testWidgets('the legend explains what is there', (tester) async {
-    TestData();
-    await show(tester, size: phone);
-    expect(find.text('dashed'), findsOneWidget);
-    await press(tester, find.text('Month'));
-    expect(find.text('dashed'), findsNothing);
-    expect(find.text('reviews placed by the scheduler'), findsOneWidget);
-    await show(tester);
-    await press(tester, find.text('Month'));
-    expect(find.text('dashed'), findsOneWidget);
   });
 
   testWidgets('the details say what the daily limit leaves', (tester) async {

@@ -68,11 +68,6 @@ class _VolumeBlockState extends ConsumerState<VolumeBlock> {
                     ),
                   ),
                 ),
-                Text(
-                  'Total weight lifted in your last sessions, from the oldest '
-                  'on the left to the latest on the right.',
-                  style: body(context, size: 13.6, color: tokens.mute),
-                ),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

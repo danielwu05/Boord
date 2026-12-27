@@ -3,8 +3,10 @@ import 'dart:math';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
+import '../../shell/tags.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'schedule_edits.dart';
@@ -320,7 +322,7 @@ class _DragAtOnce extends PanGestureRecognizer {
   ) => globalDistanceMoved.abs() > _slop;
 }
 
-class _BlockBox extends StatelessWidget {
+class _BlockBox extends ConsumerWidget {
   const _BlockBox({
     required this.block,
     required this.time24,
@@ -333,18 +335,16 @@ class _BlockBox extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = BorrdTheme.of(context);
     final review = block.category == Category.review;
-    final study = block.category == Category.study;
     final time = blockTime(block, time24: time24);
     final radius = min(tokens.r2, 8.0);
-    final color = review ? tokens.accent : tokens.ink;
+    final color = watchCategoryColor(ref, block.category);
     final name = body(
       context,
       size: 11.5,
       weight: FontWeight.w700,
-      color: color,
     ).copyWith(height: 1.2);
     return Pressable(
       onTap: onTap,
@@ -355,12 +355,13 @@ class _BlockBox extends StatelessWidget {
       builder: (context, active) => Opacity(
         opacity: held ? 0.75 : 1,
         child: Framed(
-          color: active || study ? tokens.fill2 : tokens.card,
-          borderColor: held || review
-              ? tokens.accent
-              : (study ? tokens.line : tokens.ink),
+          color: Color.alphaBlend(
+            color.withValues(alpha: active ? 0.3 : 0.16),
+            tokens.card,
+          ),
+          borderColor: held ? tokens.accent : color,
           borderWidth: held ? 2 : max(1, tokens.borderWidth),
-          dashed: held || review || block.category == Category.personal,
+          dashed: held || review,
           radius: radius,
           padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
           child: LayoutBuilder(
@@ -385,10 +386,7 @@ class _BlockBox extends StatelessWidget {
                         time,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: name.copyWith(
-                          fontWeight: FontWeight.w400,
-                          color: review ? null : tokens.mute,
-                        ),
+                        style: name.copyWith(fontWeight: FontWeight.w400),
                       ),
                   ],
                 ),

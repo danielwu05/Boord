@@ -34,6 +34,9 @@ class EventDraft {
 
   /// The name of a tag that was typed but not added yet. Saving adds it.
   String newTag = '';
+
+  /// The colour picked for it, or null for the next one.
+  int? newTagColor;
   Day startDay, endDay;
 
   /// As typed.

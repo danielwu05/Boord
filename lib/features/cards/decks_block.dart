@@ -130,15 +130,6 @@ class _DecksBlockState extends ConsumerState<DecksBlock> {
             ],
           ),
           const SizedBox(height: 6),
-          if (withCards.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text(
-                'Tick the decks you want in this review. Tap a name to see '
-                'its cards.',
-                style: quiet,
-              ),
-            ),
           if (decks.isEmpty)
             Empty(
               tag == null

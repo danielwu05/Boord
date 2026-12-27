@@ -134,7 +134,6 @@ class _SettingsPageState extends State<SettingsPage> {
     children: [
       PageTop(
         title: 'Settings',
-        sub: 'General settings for the whole app',
         actions: [
           Btn(
             'History',

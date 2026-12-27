@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers.dart';
-import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'save_settings.dart';
 import 'setting_seg.dart';
@@ -52,14 +51,6 @@ class StudySection extends ConsumerWidget {
             onChanged: (value) => ref.changeSettings(
               'Changed the new cards a day to $value',
               (s) => s.copyWith(newPerDay: value),
-            ),
-          ),
-          Text(
-            'Higher target recall means shorter gaps and more reviews.',
-            style: body(
-              context,
-              size: 13.6,
-              color: BorrdTheme.of(context).mute,
             ),
           ),
         ],

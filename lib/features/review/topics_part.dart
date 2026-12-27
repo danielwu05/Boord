@@ -106,15 +106,6 @@ class TopicsPart extends ConsumerWidget {
               'starts to drop.',
             )
           else ...[
-            if (left.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  'From your study log, fading now. Recall what you can, '
-                  'compare with your notes, then grade it like a card.',
-                  style: quiet,
-                ),
-              ),
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

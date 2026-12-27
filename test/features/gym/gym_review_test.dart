@@ -429,13 +429,6 @@ void main() {
     expect(find.text('70'), findsOneWidget);
   });
 
-  testWidgets('the volume text does not name a colour', (tester) async {
-    saveSession(today);
-    await pump(tester);
-    expect(find.textContaining('the latest on the right'), findsOneWidget);
-    expect(find.textContaining('dark'), findsNothing);
-  });
-
   group('a failed write is said', () {
     late FailingStore failing;
     setUp(() => failing = FailingStore(store));

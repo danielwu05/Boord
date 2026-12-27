@@ -261,12 +261,6 @@ class _CardRunState extends ConsumerState<CardRun> with StepGuard {
           onGrade: (grade) => _tap(() => _grade(grade))(),
         ),
         if (_problem case final problem?) Problem(problem),
-        const SizedBox(height: 12),
-        Text(
-          'Times under each grade are the next review the model would '
-          'schedule.',
-          style: note,
-        ),
         const KeyHint('Keys: 1 to 4 for the grades.'),
       ] else ...[
         WideBtn('Show answer', onPressed: _tap(_reveal)),

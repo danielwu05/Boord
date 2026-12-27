@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/models.dart';
 import '../data/providers.dart';
 import '../ui/ui.dart';
+import 'colour_button.dart';
 import 'problem.dart';
 import 'tags.dart';
 
@@ -21,10 +22,23 @@ Tag? tagNamed(List<Tag> tags, String name) {
 
 /// "Tag" with a plus, which turns into a text box for the name of a new tag.
 class NewTag extends ConsumerStatefulWidget {
-  const NewTag({super.key, this.text = '', this.onTyped, this.onAdded});
+  const NewTag({
+    super.key,
+    this.text = '',
+    this.color,
+    this.onTyped,
+    this.onColor,
+    this.onAdded,
+  });
 
   /// A name that was typed before. The text box is open when there is one.
   final String text;
+
+  /// The colour that was picked before, if any.
+  final int? color;
+
+  /// Called with the colour picked for the tag, and null once it is added.
+  final ValueChanged<int?>? onColor;
 
   /// Called with each change of the name that is not added yet.
   final ValueChanged<String>? onTyped;
@@ -39,6 +53,7 @@ class NewTag extends ConsumerStatefulWidget {
 class _NewTagState extends ConsumerState<NewTag> {
   late bool _open = widget.text.isNotEmpty;
   late final _name = TextEditingController(text: widget.text);
+  late int? _color = widget.color;
   String? _problem;
 
   @override
@@ -51,9 +66,11 @@ class _NewTagState extends ConsumerState<NewTag> {
     setState(() {
       _open = false;
       _problem = null;
+      _color = null;
       _name.clear();
     });
     widget.onTyped?.call('');
+    widget.onColor?.call(null);
   }
 
   void _add() {
@@ -67,7 +84,11 @@ class _NewTagState extends ConsumerState<NewTag> {
           ref
               .read(tagRepoProvider)
               .save(
-                Tag(id: '', name: name, colorIndex: nextTagColor(tags)),
+                Tag(
+                  id: '',
+                  name: name,
+                  colorIndex: _color ?? nextTagColor(tags),
+                ),
                 message: 'Added the tag "$name"',
               );
     } catch (e) {
@@ -100,6 +121,14 @@ class _NewTagState extends ConsumerState<NewTag> {
               child: Row(
                 spacing: 8,
                 children: [
+                  ColourButton(
+                    index: _color ?? nextTagColor(ref.watch(tagsProvider)),
+                    what: 'the new tag',
+                    onPicked: (color) {
+                      setState(() => _color = color);
+                      widget.onColor?.call(color);
+                    },
+                  ),
                   Expanded(
                     child: Semantics(
                       label: 'New tag name',

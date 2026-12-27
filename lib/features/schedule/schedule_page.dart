@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/page_top.dart';
+import '../../shell/tags.dart';
 import '../../shell/typing.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
@@ -219,12 +220,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const PageTop(
-          title: 'Schedule',
-          sub:
-              'Your weekly chronogram. Calendar and the review scheduler plan '
-              'around it.',
-        ),
+        const PageTop(title: 'Schedule'),
         Block(
           title: 'Week',
           trailing: Btn(
@@ -264,15 +260,6 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
                   onAdd: _editing && !_removing ? _add : null,
                   onDrop: _editing && !_removing ? _drop : null,
                 ),
-              Text(
-                'Every block repeats weekly. Reviews go in review windows'
-                '${phone ? '' : ', the dashed blocks in the accent colour'}.',
-                style: body(
-                  context,
-                  size: 13.6,
-                  color: BorrdTheme.of(context).mute,
-                ),
-              ),
             ],
           ),
         ),
@@ -365,7 +352,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
             text: blockName(block),
             trailing: ChipLabel(
               typeNames[block.category]!,
-              accent: block.category == Category.review,
+              dotColor: watchCategoryColor(ref, block.category),
             ),
             onTap: () => _tap(block),
           ),

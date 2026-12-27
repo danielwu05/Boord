@@ -7,6 +7,7 @@ import '../../core/day.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/format.dart';
+import '../../shell/tags.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'calendar_size.dart';
@@ -126,29 +127,28 @@ class _DayCell extends ConsumerWidget {
     final size = ref.watch(calendarSizeProvider) / 100;
     final named = max(2, (2 * size).ceil());
 
-    Widget line(String text, {bool review = false, bool weekly = false}) =>
-        Framed(
-          color: weekly ? tokens.fill2 : null,
-          borderColor: review
-              ? tokens.accent
-              : (weekly ? tokens.line : tokens.ink),
-          borderWidth: 1,
-          dashed: review,
-          radius: min(tokens.r2, 8),
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-          child: OpensInFull(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: body(
-                context,
-                size: 11.5,
-                color: review ? tokens.accent : tokens.ink,
-              ),
-            ),
-          ),
-        );
+    final reviewColor = watchCategoryColor(ref, Category.review);
+    Widget line(
+      String text,
+      Color color, {
+      bool review = false,
+      bool weekly = false,
+    }) => Framed(
+      color: color.withValues(alpha: weekly ? 0.2 : 0.14),
+      borderColor: weekly ? tokens.line : color,
+      borderWidth: 1,
+      dashed: review,
+      radius: min(tokens.r2, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+      child: OpensInFull(
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: body(context, size: 11.5),
+        ),
+      ),
+    );
 
     final number = Text(
       '${day.date}',
@@ -187,7 +187,7 @@ class _DayCell extends ConsumerWidget {
                             style: body(context, size: 12, color: tokens.mute),
                           ),
                         ),
-                      if (hasReviews) Dot(color: tokens.accent, size: 8),
+                      if (hasReviews) Dot(color: reviewColor, size: 8),
                     ],
                   )
                 : Column(
@@ -195,9 +195,14 @@ class _DayCell extends ConsumerWidget {
                     spacing: 4,
                     children: [
                       number,
-                      if (hasReviews) line('Reviews', review: true),
+                      if (hasReviews)
+                        line('Reviews', reviewColor, review: true),
                       for (final item in items.take(named))
-                        line(itemName(item), weekly: item is PlannedBlock),
+                        line(
+                          itemName(item),
+                          watchCategoryColor(ref, item.category),
+                          weekly: item is PlannedBlock,
+                        ),
                       if (items.length > named)
                         Text(
                           '+ ${full(items.length - named)}',

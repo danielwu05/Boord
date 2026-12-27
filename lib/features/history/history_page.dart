@@ -60,10 +60,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     final top = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const PageTop(
-          title: 'History',
-          sub: 'Every change, and a way back to earlier versions',
-        ),
+        const PageTop(title: 'History'),
         Semantics(
           label: 'Show',
           container: true,

@@ -71,33 +71,31 @@ class Dot extends StatelessWidget {
   );
 }
 
-/// An event in a calendar. [review] marks a review borrd planned by itself.
+/// An event in a calendar, in the [color] of its category.
 class EventChip extends StatelessWidget {
   const EventChip({
     super.key,
     required this.text,
+    required this.color,
     this.tags,
-    this.review = false,
     this.onTap,
   });
 
   final String text;
+  final Color color;
 
   /// Shown after the text of one that can be tapped.
   final Widget? tags;
-  final bool review;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final tokens = BorrdTheme.of(context);
-    final color = review ? tokens.accent : tokens.ink;
-    final style = body(context, size: 12.8, color: color);
+    final style = body(context, size: 12.8);
     Widget frame(Widget text, {bool active = false}) => Framed(
-      color: active ? tokens.fill2 : null,
+      color: color.withValues(alpha: active ? 0.28 : 0.14),
       borderColor: color,
       borderWidth: max(1, tokens.borderWidth),
-      dashed: review,
       radius: tokens.r2,
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       child: text,

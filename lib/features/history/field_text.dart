@@ -47,6 +47,10 @@ const _fieldNames = {
   'lifeYears': 'Years in weeks of life',
   'accent': 'Accent colour',
   'colorIndex': 'Colour',
+  'classesColor': 'Colour of classes',
+  'studyColor': 'Colour of study',
+  'personalColor': 'Colour of personal',
+  'reviewColor': 'Colour of reviews',
   'weekStart': 'Week starts on',
   'startPage': 'Open the app on',
   'useWindows': 'Reviews in review windows',
@@ -219,7 +223,16 @@ class FieldText {
     }
     if (value is bool) return value ? 'Yes' : 'No';
     return switch ((type, field)) {
-      (Tag.typeName, 'colorIndex') when value is int => tagColorName(value),
+      (
+        _,
+        'colorIndex' ||
+            'classesColor' ||
+            'studyColor' ||
+            'personalColor' ||
+            'reviewColor',
+      )
+          when value is int =>
+        tagColorName(value),
       (_, 'due') ||
       (DiaryEntry.typeName, 'day') ||
       (_, 'birthDate') => switch (_day(value)) {

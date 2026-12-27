@@ -56,10 +56,23 @@ jobs:
             Copy-Item "$crt\$name" build\windows\x64\runner\Release -ErrorAction Stop
           }
 
-      - name: Start the finished app and take a picture
+      - name: Make the installer
         shell: pwsh
         run: |
-          $app = Start-Process build\windows\x64\runner\Release\borrd.exe -PassThru
+          $version = (Select-String '^version: *([^+\s]+)' pubspec.yaml).Matches[0].Groups[1].Value
+          "NAME=borrd-$version-windows-x64" >> $env:GITHUB_ENV
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DVersion=$version" windows\package\borrd.iss
+          if ($LASTEXITCODE) { throw 'The installer was not made.' }
+
+      - name: Install it, start it, take a picture and remove it
+        shell: pwsh
+        run: |
+          $setup = Start-Process "out\$env:NAME-setup.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($setup.ExitCode) { throw "The installer ended with code $($setup.ExitCode)." }
+          $folder = "$env:LOCALAPPDATA\Programs\borrd"
+          $app = Start-Process "$folder\borrd.exe" -PassThru
           Start-Sleep 15
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -67,15 +80,19 @@ jobs:
           [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
           $picture.Save("$pwd\screen.png")
           if ($app.HasExited) { throw "borrd ended by itself with code $($app.ExitCode)." }
-          Get-ChildItem $env:APPDATA -Recurse -Filter borrd.db -ErrorAction Stop | Tee-Object -Variable data
-          if (-not $data) { throw 'borrd made no database.' }
           Stop-Process $app
+          $app.WaitForExit()
+          $data = Get-ChildItem $env:APPDATA -Recurse -Filter borrd.db
+          if (-not $data) { throw 'borrd made no database.' }
 
-      - name: Name it after the version
-        run: |
-          version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
-          echo "NAME=borrd-$version-windows-x64" >> "$GITHUB_ENV"
-          mkdir -p out && cp -r build/windows/x64/runner/Release "out/borrd"
+          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          Set-ItemProperty $run borrd "`"$folder\borrd.exe`""
+          Start-Process "$folder\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          Start-Sleep 5
+          if (Test-Path "$folder\borrd.exe") { throw 'borrd was not removed.' }
+          if ((Get-ItemProperty $run).borrd) { throw 'borrd still starts with Windows.' }
+          if (-not (Test-Path $data[0].FullName)) { throw 'The data was removed too.' }
+
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.NAME }}

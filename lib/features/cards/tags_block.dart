@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers.dart';
-import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import '../../shell/edit_tags.dart';
 import '../../shell/tags.dart';
@@ -45,15 +44,6 @@ class TagsBlock extends ConsumerWidget {
               const NewTag(),
               const EditTagsPill(),
             ],
-          ),
-          Text(
-            'Tap a tag to show and review only its cards. Add tags to a card '
-            'in its editor.',
-            style: body(
-              context,
-              size: 13.6,
-              color: BorrdTheme.of(context).mute,
-            ),
           ),
         ],
       ),

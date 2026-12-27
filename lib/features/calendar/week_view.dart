@@ -206,7 +206,19 @@ class _AgendaDay extends ConsumerWidget {
             else
               ListRow(
                 key: itemKey(item),
-                leading: Text(itemTime(item, day, time24: settings.time24)),
+                leading: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    Dot(
+                      color: watchCategoryColor(ref, item.category),
+                      size: 10,
+                    ),
+                    Flexible(
+                      child: Text(itemTime(item, day, time24: settings.time24)),
+                    ),
+                  ],
+                ),
                 text: itemName(item),
                 trailing: item is PlannedBlock
                     ? const ChipLabel('weekly')

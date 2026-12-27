@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/models/model.dart' show readIntOrNull;
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/unsaved.dart';
@@ -39,6 +40,7 @@ class CardDraft {
     if (entry.containsKey('topicId')) this.topicId = text('topicId');
     newTopic = text('newTopic') ?? '';
     newTag = text('newTag') ?? '';
+    newTagColor = readIntOrNull(entry['newTagColor']);
     if (entry['tags'] case final List<Object?> ids) {
       tags = ids.whereType<String>().toList();
     }
@@ -58,6 +60,9 @@ class CardDraft {
 
   late String front, back, newTopic, newTag;
   late String? topicId;
+
+  /// The colour picked for [newTag], or null for the next one.
+  int? newTagColor;
   late List<String> tags;
 
   /// What the changed fields of the card held when they were changed.
@@ -84,6 +89,7 @@ class CardDraft {
     topicId = base?.topicId ?? _openedFor;
     tags = [...?base?.tags];
     newTopic = newTag = '';
+    newTagColor = null;
   }
 
   bool get isClean {
@@ -150,6 +156,7 @@ class CardDraft {
       if (_was.isNotEmpty) 'was': {..._was},
       'newTopic': newTopic,
       'newTag': newTag,
+      'newTagColor': ?newTagColor,
     };
     _kept.saveSoon();
   }

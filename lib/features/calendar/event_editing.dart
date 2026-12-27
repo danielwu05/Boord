@@ -113,7 +113,13 @@ class EventEditing {
     final all = _repos.of(RecordTypes.tag).all();
     final tag =
         tagNamed(all, name) ??
-        batch.save(Tag(id: '', name: name, colorIndex: nextTagColor(all)));
+        batch.save(
+          Tag(
+            id: '',
+            name: name,
+            colorIndex: draft.newTagColor ?? nextTagColor(all),
+          ),
+        );
     return event.copyWith(tags: {...event.tags, tag.id}.toList());
   }
 

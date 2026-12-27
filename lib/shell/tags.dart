@@ -1,8 +1,10 @@
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/models.dart';
+import '../data/providers.dart';
 import '../data/repo.dart';
 import '../ui/ui.dart';
 
@@ -21,7 +23,13 @@ const tagColors = [
   (Color(0xff7a7d85), 'Grey'),
 ];
 
-Color tagColor(Tag tag) => tagColors[tag.colorIndex % tagColors.length].$1;
+Color colorAt(int index) => tagColors[index % tagColors.length].$1;
+
+Color tagColor(Tag tag) => colorAt(tag.colorIndex);
+
+/// The colour the user gave to a category of the calendar.
+Color watchCategoryColor(WidgetRef ref, Category category) =>
+    colorAt(ref.watch(settingsProvider.select((s) => s.colorOf(category))));
 
 String tagColorName(int index) => tagColors[index % tagColors.length].$2;
 

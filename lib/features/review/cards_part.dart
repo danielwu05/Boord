@@ -77,11 +77,6 @@ class CardsPart extends ConsumerWidget {
                   .where((item) => item.kind == ItemKind.card)
                   .length,
             ),
-            const SizedBox(height: 10),
-            Text(
-              'The quick part: see the question, show the answer, grade it.',
-              style: quiet,
-            ),
           ] else if (!hasCards)
             const Empty('No cards yet. Add your first one on Flashcards.')
           else ...[
