@@ -127,6 +127,29 @@ void main() {
     expect(find.text('Count 1'), findsOneWidget);
   });
 
+  testWidgets('Edit layout is on the right at every width', (tester) async {
+    for (final size in [phone, tablet, desktop]) {
+      await show(tester, size: size);
+      double right(String text) =>
+          tester.getTopRight(find.widgetWithText(Btn, text)).dx;
+      final page = tester.getTopRight(find.byType(PageHeader)).dx;
+      expect(right('Edit layout'), closeTo(page, 1), reason: '$size');
+      await edit(tester);
+      expect(right('Done'), closeTo(page, 1), reason: '$size');
+    }
+  });
+
+  testWidgets('a layout that cannot be saved says so', (tester) async {
+    await show(tester);
+    await edit(tester);
+    store.close();
+    await tester.tap(find.text('Hide').first);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('layout could not be saved'), findsOneWidget);
+    expect(order(tester), ['diary', 'a', 'b', 'c']);
+  });
+
   testWidgets('dragging the dots moves a block, in one commit', (tester) async {
     await show(tester);
     await edit(tester);

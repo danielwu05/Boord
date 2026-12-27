@@ -12,6 +12,7 @@ import 'module.dart';
 import 'nav.dart';
 import 'page_blocks.dart';
 import 'page_top.dart';
+import 'problem.dart';
 import 'registry.dart';
 
 /// A page of blocks, which the user can move, resize, hide and add. Every
@@ -27,6 +28,7 @@ class BlockPage extends ConsumerStatefulWidget {
 
 class _BlockPageState extends ConsumerState<BlockPage> {
   bool _editing = false;
+  String? _problem;
 
   /// The block being dragged, and the layout until it is dropped.
   String? _dragged;
@@ -67,13 +69,19 @@ class _BlockPageState extends ConsumerState<BlockPage> {
     for (final other in ref.read(pageLayoutsProvider)) {
       if (other.page == _id) stored = other;
     }
-    ref
-        .read(pageLayoutRepoProvider)
-        .save(
-          layout,
-          base: stored ?? PageLayout(page: _id),
-          message: 'Changed the layout of ${widget.page.title}',
-        );
+    String? problem;
+    try {
+      ref
+          .read(pageLayoutRepoProvider)
+          .save(
+            layout,
+            base: stored ?? PageLayout(page: _id),
+            message: 'Changed the layout of ${widget.page.title}',
+          );
+    } catch (e) {
+      problem = 'The layout could not be saved, so it is as it was. $e';
+    }
+    if (problem != _problem) setState(() => _problem = problem);
   }
 
   void _startDrag(String key, Offset pointer) {
@@ -141,7 +149,10 @@ class _BlockPageState extends ConsumerState<BlockPage> {
 
   void _stopEditing() {
     _endDrag();
-    setState(() => _editing = false);
+    setState(() {
+      _editing = false;
+      _problem = null;
+    });
   }
 
   Future<void> _add() async {
@@ -203,6 +214,7 @@ class _BlockPageState extends ConsumerState<BlockPage> {
                 ? PageTop(title: widget.page.title)
                 : Builder(builder: header),
           ),
+          if (_problem case final problem?) Problem(problem),
           if (view.shown.isEmpty && !editing)
             Empty(
               canEdit

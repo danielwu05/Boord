@@ -13,11 +13,15 @@ class PageHeader extends StatelessWidget {
     required this.title,
     this.sub,
     this.actions = const [],
+    this.actionsAtEnd = false,
   });
 
   final String title;
   final String? sub;
   final List<Widget> actions;
+
+  /// Whether the actions are at the right when they are below the title too.
+  final bool actionsAtEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +47,7 @@ class PageHeader extends StatelessWidget {
             runGap: 10,
             minMain: 260,
             strict: true,
+            runAtEnd: actionsAtEnd,
             main: Semantics(
               header: true,
               child: Text(
@@ -60,6 +65,9 @@ class PageHeader extends StatelessWidget {
                     child: Wrap(
                       spacing: 8,
                       runSpacing: 8,
+                      alignment: actionsAtEnd
+                          ? WrapAlignment.end
+                          : WrapAlignment.start,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: actions,
                     ),

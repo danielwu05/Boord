@@ -172,6 +172,24 @@ void main() {
       expect(tabs(), ['today', 'cards', 'habits', 'log']);
     });
 
+    testWidgets('a failed change of the bar says so', (tester) async {
+      await show(tester, size: phone);
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit bar'));
+      await tester.pumpAndSettle();
+      store.close();
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('dialog')),
+          matching: find.text('Calendar'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('could not be saved'), findsOneWidget);
+    });
+
     testWidgets('pinned pages that do not exist are left out and kept', (
       tester,
     ) async {

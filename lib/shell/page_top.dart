@@ -23,15 +23,22 @@ class PageTop extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    // On narrow windows the brand bar leaves room for them.
-    padding: EdgeInsets.only(right: ScreenSize.of(context).isNarrow ? 0 : 104),
-    child: PageHeader(
-      title: title,
-      sub: sub,
-      actions: [...actions, ...PageTopActions._of(context)],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final added = PageTopActions._of(context);
+    return Padding(
+      // On narrow windows the brand bar leaves room for them.
+      padding: EdgeInsets.only(
+        right: ScreenSize.of(context).isNarrow ? 0 : 104,
+      ),
+      child: PageHeader(
+        title: title,
+        sub: sub,
+        actions: [...actions, ...added],
+        // The button for the layout is at the right on every page.
+        actionsAtEnd: added.isNotEmpty,
+      ),
+    );
+  }
 }
 
 /// Actions that the shell adds to the [PageTop] below it.

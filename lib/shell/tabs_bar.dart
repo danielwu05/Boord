@@ -11,6 +11,7 @@ import '../ui/ui.dart';
 import 'module.dart';
 import 'nav.dart';
 import 'nav_sections.dart';
+import 'problem.dart';
 import 'registry.dart';
 
 /// The navigation of narrow windows: the pages the user picked, and More.
@@ -156,6 +157,7 @@ class _More extends ConsumerStatefulWidget {
 
 class _MoreState extends ConsumerState<_More> {
   bool _editing = false;
+  String? _problem;
 
   void _pin(PageDef page, bool on) {
     final settings = ref.read(settingsProvider);
@@ -166,13 +168,19 @@ class _MoreState extends ConsumerState<_More> {
       if (on) page.id,
       ...settings.tabs.where((id) => id != page.id && !pinned.contains(id)),
     ];
-    ref
-        .read(settingsRepoProvider)
-        .save(
-          settings.copyWith(tabs: tabs),
-          base: settings,
-          message: 'Changed the tab bar',
-        );
+    String? problem;
+    try {
+      ref
+          .read(settingsRepoProvider)
+          .save(
+            settings.copyWith(tabs: tabs),
+            base: settings,
+            message: 'Changed the tab bar',
+          );
+    } catch (e) {
+      problem = 'The bar could not be saved, so it is as it was. $e';
+    }
+    setState(() => _problem = problem);
   }
 
   @override
@@ -210,10 +218,18 @@ class _MoreState extends ConsumerState<_More> {
               _editing ? 'Done' : 'Edit bar',
               small: true,
               primary: _editing,
-              onPressed: () => setState(() => _editing = !_editing),
+              onPressed: () => setState(() {
+                _editing = !_editing;
+                _problem = null;
+              }),
             ),
           ],
         ),
+        if (_problem case final problem?)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Problem(problem),
+          ),
         for (final section in ref.watch(navSectionsProvider)) ...[
           if (section.group case final group?)
             Padding(

@@ -63,15 +63,19 @@ class PageBlocks {
   PageLayout resize(String key, BlockSize size) =>
       _layout.copyWith(sizes: {..._layout.sizes, key: size.code});
 
-  PageLayout hide(String key) => _layout.copyWith(
-    order: _order,
-    hidden: {..._layout.hidden, key}.toList(),
-  );
+  /// Leaves the order alone, so that it does not overwrite one that another
+  /// device changes at the same time.
+  PageLayout hide(String key) =>
+      _layout.copyWith(hidden: {..._layout.hidden, key}.toList());
 
   /// Puts a hidden block back in its old place, at the end if it never had one,
   /// or [first].
   PageLayout show(String key, {bool first = false}) => _layout.copyWith(
-    order: first ? {key, ..._order}.toList() : {..._order, key}.toList(),
+    order: first
+        ? {key, ..._order}.toList()
+        : _order.contains(key)
+        ? _layout.order
+        : [..._order, key],
     hidden: [
       for (final other in _layout.hidden)
         if (other != key) other,

@@ -62,6 +62,14 @@ void main() {
     expect(keys(view(layout).shown), ['d', 'a', 'b', 'c']);
   });
 
+  test('hiding and showing in the old place leave the order alone', () {
+    expect(view().hide('b').order, isEmpty);
+    expect(view(view().hide('b')).show('b').order, isEmpty);
+    const stored = PageLayout(page: 'p', order: ['c', 'a']);
+    expect(view(stored).hide('c').order, ['c', 'a']);
+    expect(view(stored).hide('b').order, ['c', 'a']);
+  });
+
   test('moving something does not show a block that starts hidden', () {
     expect(keys(view(view().moveTo('a', 'b')).hidden), ['d']);
   });
