@@ -284,6 +284,25 @@ void main() {
     });
   });
 
+  testWidgets('nothing scrolls behind the clock of a phone', (tester) async {
+    await pumpAt(
+      tester,
+      const Shell(),
+      overrides: [modulesProvider.overrideWithValue(testModules)],
+    );
+    final strip = find.byKey(const Key('behind status bar'));
+    expect(strip, findsNothing);
+    tester.view.padding = const FakeViewPadding(top: 40);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(strip), const Rect.fromLTWH(0, 0, 390, 40));
+    // It is in front of the page.
+    final all = tester.allWidgets.toList();
+    expect(
+      all.indexOf(tester.widget(strip)),
+      greaterThan(all.indexWhere((w) => w is SingleChildScrollView)),
+    );
+  });
+
   testWidgets('back closes dialogs, returns to the start page, then leaves', (
     tester,
   ) async {

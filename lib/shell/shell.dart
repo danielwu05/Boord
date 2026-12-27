@@ -248,6 +248,19 @@ class PageHost extends ConsumerWidget {
       fit: StackFit.expand,
       children: [
         _TabPart(2, child: layout),
+        // The page scrolls below the system's clock and icons, which have no
+        // background of their own.
+        if (insets.top > 0)
+          Align(
+            alignment: Alignment.topCenter,
+            child: IgnorePointer(
+              child: ColoredBox(
+                key: const Key('behind status bar'),
+                color: BorrdTheme.of(context).background,
+                child: SizedBox(width: double.infinity, height: insets.top),
+              ),
+            ),
+          ),
         const _TabPart(3, child: UndoHost()),
       ],
     );
