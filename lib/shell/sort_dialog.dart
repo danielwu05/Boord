@@ -11,6 +11,7 @@ import 'capture_parser.dart';
 import 'confirm.dart';
 import 'day_input.dart';
 import 'format.dart';
+import 'problem.dart';
 import 'quick_capture.dart';
 import 'registry.dart';
 
@@ -34,7 +35,8 @@ DateTime? capturedAt(InboxItem item) {
       : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
 }
 
-enum _Part { title, back, day, time, minutes }
+/// What an item can hold besides its title, in the order it is added to that.
+enum _Part { back, day, time, minutes }
 
 class _Sort extends ConsumerStatefulWidget {
   const _Sort({required this.item});
@@ -59,18 +61,30 @@ class _SortState extends ConsumerState<_Sort> {
   final _time = TextEditingController();
   final _minutes = TextEditingController();
   final _topicName = TextEditingController();
+  late final _controllers = {
+    _Part.back: _back,
+    _Part.time: _time,
+    _Part.minutes: _minutes,
+  };
   Day? _day;
   String? _topicId;
 
-  /// What the user changed, which another kind does not overwrite.
-  final _edited = <_Part>{};
+  /// Whether the user corrected anything. From then on another kind starts from
+  /// what the fields say, and before that from the captured text.
+  bool _edited = false;
+
+  /// The fields whose value was captured or typed, and is not just a default.
+  final _known = <_Part>{};
+
+  /// What the title ends with because the kind has no field for it.
+  final _added = <({_Part part, Object value, String text})>[];
   String? _problem;
   bool _done = false;
 
   @override
   void initState() {
     super.initState();
-    _fill();
+    _choose(_kind);
   }
 
   @override
@@ -81,48 +95,120 @@ class _SortState extends ConsumerState<_Sort> {
     super.dispose();
   }
 
-  void _fill() {
-    final text = widget.item.text;
-    final time24 = ref.read(settingsProvider).time24;
+  /// The parts that have a field of their own. The title takes the others.
+  static Set<_Part> _fieldsOf(CaptureKind kind) => switch (kind) {
+    CaptureKind.task => const {_Part.day, _Part.minutes},
+    CaptureKind.event => const {_Part.day, _Part.time, _Part.minutes},
+    CaptureKind.card => const {_Part.back},
+    CaptureKind.session => const {_Part.minutes, _Part.day},
+    CaptureKind.note => const {},
+    CaptureKind.diary => const {_Part.day},
+  };
+
+  /// What [text] says when it is captured as [kind].
+  ({String title, Map<_Part, Object> parts}) _read(
+    String text,
+    CaptureKind kind,
+  ) {
     final guess = parseCapture(
       text,
-      chosen: CaptureType.values.byName(_kind.name),
+      chosen: CaptureType.values.byName(kind.name),
       now: _captured,
     );
-    // The parser always makes a card of `a :: b`, and an event or a session of
-    // a note with a date. Here the user decides, so then all words are kept.
-    final fits = guess.type.name == _kind.name;
-    final start = fits ? guess.start : null;
-    var title = fits ? guess.title : text;
-    // A task has a day but no time, which must not vanish.
-    if (_kind == CaptureKind.task && start != null) {
-      title = '$title, ${formatTime(start, time24: time24)}';
-    }
-
-    void set(_Part part, TextEditingController controller, String value) {
-      if (!_edited.contains(part)) controller.text = value;
-    }
-
-    set(_Part.title, _title, title);
-    set(_Part.back, _back, (fits ? guess.back : null) ?? '');
-    set(
-      _Part.time,
-      _time,
-      start == null ? '' : formatTime(start, time24: time24),
+    // The parser may prefer another kind, such as a card for `a :: b`. Here the
+    // user decides, so then all words are kept.
+    if (guess.type.name != kind.name) return (title: text, parts: {});
+    return (
+      title: guess.title,
+      parts: {
+        _Part.back: ?guess.back,
+        _Part.day: ?guess.due,
+        if (guess.start case final start?)
+          _Part.time: formatTime(
+            start,
+            time24: ref.read(settingsProvider).time24,
+          ),
+        if (guess.minutes case final minutes?) _Part.minutes: '$minutes',
+      },
     );
-    final minutes =
-        (fits ? guess.minutes : null) ??
-        switch (_kind) {
-          CaptureKind.task => 15,
-          CaptureKind.event => 60,
-          _ => null,
-        };
-    set(_Part.minutes, _minutes, minutes == null ? '' : '$minutes');
-    if (!_edited.contains(_Part.day)) {
-      _day =
-          (fits ? guess.due : null) ??
-          (_kind == CaptureKind.task ? null : Day.of(_captured));
+  }
+
+  void _choose(CaptureKind kind) {
+    if (!_edited) {
+      final (:title, :parts) = _read(widget.item.text, kind);
+      return _show(kind, title, parts);
     }
+
+    var title = _title.text.trim();
+    final fields = _fieldsOf(_kind);
+    final parts = <_Part, Object>{
+      for (final part in fields)
+        if (_known.contains(part)) part: ?_valueOf(part),
+    };
+    // One that was changed inside the title is part of the title from now on.
+    for (final added in _added.reversed) {
+      if (!title.endsWith(added.text)) break;
+      title = title.substring(0, title.length - added.text.length);
+      parts[added.part] = added.value;
+    }
+    // The title may also hold parts that the last kind had no field for. They
+    // stay there when that would leave two values for one part.
+    if (!parts.containsKey(_Part.back)) {
+      final read = _read(title, kind);
+      final isNew = read.parts.keys.every(
+        (part) => !parts.containsKey(part) && !fields.contains(part),
+      );
+      if (isNew) {
+        title = read.title;
+        parts.addAll(read.parts);
+      }
+    }
+    _show(kind, title, parts);
+  }
+
+  Object? _valueOf(_Part part) {
+    if (part == _Part.day) return _day;
+    final text = _controllers[part]!.text.trim();
+    return text.isEmpty ? null : text;
+  }
+
+  /// Fills in the fields of [kind]. Parts without a field go to the end of the
+  /// title, so that nothing that was captured or typed vanishes.
+  void _show(CaptureKind kind, String title, Map<_Part, Object> parts) {
+    final fields = _fieldsOf(kind);
+    _kind = kind;
+    _known
+      ..clear()
+      ..addAll(fields.where(parts.containsKey));
+    _added.clear();
+    for (final part in _Part.values) {
+      final value = parts[part];
+      if (value == null || fields.contains(part)) continue;
+      final words = switch (value) {
+        final Day day => formatDate(day, ref.read(settingsProvider).dateFormat),
+        _ when part == _Part.minutes => '$value min',
+        _ => '$value',
+      };
+      final text = title.isEmpty
+          ? words
+          : '${part == _Part.back ? ' :: ' : ', '}$words';
+      title += text;
+      _added.add((part: part, value: value, text: text));
+    }
+    _title.text = title;
+    for (final MapEntry(key: part, value: controller) in _controllers.entries) {
+      controller.text = fields.contains(part) ? '${parts[part] ?? ''}' : '';
+    }
+    if (_minutes.text.isEmpty) {
+      _minutes.text = switch (kind) {
+        CaptureKind.task => '15',
+        CaptureKind.event => '60',
+        _ => '',
+      };
+    }
+    _day =
+        parts[_Part.day] as Day? ??
+        (kind == CaptureKind.task ? null : Day.of(_captured));
   }
 
   void _create() {
@@ -275,9 +361,15 @@ class _SortState extends ConsumerState<_Sort> {
       action: 'Delete',
     );
     if (!sure || !mounted || _done) return;
-    ref
-        .read(inboxItemRepoProvider)
-        .delete(widget.item.id, message: 'Deleted an inbox item');
+    try {
+      ref
+          .read(inboxItemRepoProvider)
+          .delete(widget.item.id, message: 'Deleted an inbox item');
+    } catch (e) {
+      return setState(
+        () => _problem = 'This could not be deleted, so it is still here. $e',
+      );
+    }
     _done = true;
     Navigator.pop(context);
   }
@@ -292,8 +384,8 @@ class _SortState extends ConsumerState<_Sort> {
 
     Widget text(
       String label,
-      _Part part,
       TextEditingController controller, {
+      _Part? part,
       int lines = 1,
       String? hint,
       TextInputType? keyboard,
@@ -305,7 +397,8 @@ class _SortState extends ConsumerState<_Sort> {
         hint: hint,
         keyboardType: keyboard,
         onChanged: (_) {
-          _edited.add(part);
+          _edited = true;
+          if (part != null) _known.add(part);
           if (_problem != null) setState(() => _problem = null);
         },
       ),
@@ -318,15 +411,16 @@ class _SortState extends ConsumerState<_Sort> {
         canClear: canClear,
         onChanged: (day) => setState(() {
           _day = day;
-          _edited.add(_Part.day);
+          _edited = true;
+          _known.add(_Part.day);
         }),
       ),
     );
 
     final minutes = text(
       'Minutes',
-      _Part.minutes,
       _minutes,
+      part: _Part.minutes,
       keyboard: TextInputType.number,
     );
     return Column(
@@ -339,38 +433,34 @@ class _SortState extends ConsumerState<_Sort> {
           ],
           value: _kind,
           onChanged: (kind) => setState(() {
-            _kind = kind;
             _problem = null;
-            _fill();
+            _choose(kind);
           }),
         ),
         const SizedBox(height: 14),
         ...switch (_kind) {
           CaptureKind.task => [
-            text('Task', _Part.title, _title),
+            text('Task', _title),
             day(label: 'Due', canClear: true),
             minutes,
           ],
           CaptureKind.event => [
-            text('Event', _Part.title, _title),
+            text('Event', _title),
             day(),
-            text('Start', _Part.time, _time, hint: '15:00'),
+            text('Start', _time, part: _Part.time, hint: '15:00'),
             minutes,
           ],
           CaptureKind.card => [
-            text('Front', _Part.title, _title, lines: 2),
-            text('Back', _Part.back, _back, lines: 2),
+            text('Front', _title, lines: 2),
+            text('Back', _back, part: _Part.back, lines: 2),
           ],
           CaptureKind.session => [
             minutes,
             day(),
-            text('Notes', _Part.title, _title, lines: 2),
+            text('Notes', _title, lines: 2),
           ],
-          CaptureKind.note => [text('Note', _Part.title, _title, lines: 3)],
-          CaptureKind.diary => [
-            text('Text', _Part.title, _title, lines: 3),
-            day(),
-          ],
+          CaptureKind.note => [text('Note', _title, lines: 3)],
+          CaptureKind.diary => [text('Text', _title, lines: 3), day()],
         },
         if (_hasTopic) ...[
           if (topics.isNotEmpty)
@@ -409,17 +499,7 @@ class _SortState extends ConsumerState<_Sort> {
               ),
             ),
           ),
-        if (_problem != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                _problem!,
-                style: body(context, weight: FontWeight.w700),
-              ),
-            ),
-          ),
+        if (_problem != null) Problem(_problem!),
         Wrap(
           spacing: 8,
           runSpacing: 8,
