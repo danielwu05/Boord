@@ -7,6 +7,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/nav.dart';
 import '../../shell/page_top.dart';
+import '../../shell/tick_guard.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'goal_dialog.dart';

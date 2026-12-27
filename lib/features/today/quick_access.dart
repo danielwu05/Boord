@@ -7,9 +7,9 @@ import '../../data/providers.dart';
 import '../../shell/module.dart';
 import '../../shell/nav.dart';
 import '../../shell/registry.dart';
+import '../../shell/try_write.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
-import 'try_write.dart';
 
 /// Shortcuts to the pages the user opens most.
 class QuickAccess extends ConsumerStatefulWidget {

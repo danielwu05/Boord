@@ -24,6 +24,9 @@ class AppMessage extends Notifier<String?> {
     state = text;
   }
 
+  /// Whether the user has not closed what [owner] said.
+  bool isShowing(Object owner) => _texts.containsKey(owner);
+
   /// Ends what [owner] said. What others said stays.
   void clear(Object owner) {
     if (_texts.remove(owner) != null) state = _texts.values.lastOrNull;

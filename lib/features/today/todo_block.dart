@@ -7,11 +7,12 @@ import '../../data/providers.dart';
 import '../../data/settings.dart';
 import '../../shell/format.dart';
 import '../../shell/nav.dart';
+import '../../shell/tick_guard.dart';
+import '../../shell/try_write.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import '../calendar/day_plan.dart';
 import 'todo_list.dart';
-import 'try_write.dart';
 
 /// `45 min`, `1 h 20 min`
 String formatMinutes(int minutes) => [
@@ -264,6 +265,13 @@ class _RowIcon extends StatelessWidget {
   );
 }
 
+/// One for the whole list, since the rows change places.
+final _putOffGuard = Provider<TickGuard>((ref) {
+  final guard = TickGuard();
+  ref.onDispose(guard.dispose);
+  return guard;
+});
+
 /// The kind of an item, and the button that puts it off.
 class _Side extends ConsumerWidget {
   const _Side(this.kind, {required this.title, required this.id});
@@ -276,10 +284,11 @@ class _Side extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final id = this.id;
-    void putOff() => tryWrite(
-      context,
-      () => ref.read(notTodayProvider.notifier).putOff(id!),
-    );
+    void putOff() {
+      if (!ref.read(_putOffGuard).take()) return;
+      tryWrite(context, () => ref.read(notTodayProvider.notifier).putOff(id!));
+    }
+
     return Wrap(
       spacing: 8,
       runSpacing: 4,

@@ -56,9 +56,10 @@ class Unsaved {
     // All of them, since each may save something.
     final unsaved = [for (final check in _checks.values) check()];
     if (!unsaved.contains(true)) return true;
-    if (_refused && _ref.read(appMessageProvider) != null) return true;
+    final messages = _ref.read(appMessageProvider.notifier);
+    if (_refused && messages.isShowing(this)) return true;
     _refused = true;
-    _ref.read(appMessageProvider.notifier).show(this, message);
+    messages.show(this, message);
     return false;
   }
 

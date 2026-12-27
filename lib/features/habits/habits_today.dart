@@ -5,6 +5,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/format.dart';
 import '../../shell/nav.dart';
+import '../../shell/try_write.dart';
 import '../../ui/ui.dart';
 import 'habit_data.dart';
 import 'streak.dart';
@@ -69,13 +70,16 @@ class _HabitRow extends ConsumerWidget {
         '${fmt(streak)} d',
         semanticsLabel: '${days(streak)} streak',
       ),
-      onChanged: (value) => tickHabit(
-        ref.read(reposProvider),
-        habit,
-        today,
-        done: value,
-        today: today,
-        dayText: formatShortDay(today, order),
+      onChanged: (value) => tryWrite(
+        context,
+        () => tickHabit(
+          ref.read(reposProvider),
+          habit,
+          today,
+          done: value,
+          today: today,
+          dayText: formatShortDay(today, order),
+        ),
       ),
     );
   }

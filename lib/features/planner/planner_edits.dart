@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -82,21 +80,4 @@ void _delete<T extends Model>(
     if (repo.get(id) != null) throw ChangedSince(name);
     repo.save(last, message: 'Restored the $what "$name"');
   });
-}
-
-/// Turns away the second tap of a double tap. A ticked task moves to the end of
-/// its list, so that tap would tick the one that takes its place.
-class TickGuard {
-  static const _wait = Duration(milliseconds: 300);
-
-  Timer? _timer;
-
-  /// Whether a tick counts now.
-  bool take() {
-    if (_timer?.isActive ?? false) return false;
-    _timer = Timer(_wait, () {});
-    return true;
-  }
-
-  void dispose() => _timer?.cancel();
 }

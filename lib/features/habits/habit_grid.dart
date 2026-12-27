@@ -8,6 +8,7 @@ import '../../core/day.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/format.dart';
+import '../../shell/try_write.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'habit_data.dart';
@@ -288,13 +289,16 @@ class _Ticks extends ConsumerWidget {
               checked: done.contains(day),
               radius: tokens.r2,
               ringInside: true,
-              onTap: () => tickHabit(
-                ref.read(reposProvider),
-                habit,
-                day,
-                done: !done.contains(day),
-                today: ref.read(todayProvider),
-                dayText: formatShortDay(day, order),
+              onTap: () => tryWrite(
+                context,
+                () => tickHabit(
+                  ref.read(reposProvider),
+                  habit,
+                  day,
+                  done: !done.contains(day),
+                  today: ref.read(todayProvider),
+                  dayText: formatShortDay(day, order),
+                ),
               ),
               builder: (_, active) => Center(
                 heightFactor: 1,

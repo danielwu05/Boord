@@ -6,6 +6,7 @@ import '../../data/providers.dart';
 import '../../shell/confirm.dart';
 import '../../shell/undo.dart';
 import '../../shell/unsaved.dart';
+import '../../shell/try_write.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'habit_data.dart';
@@ -96,7 +97,12 @@ class _HabitFormState extends ConsumerState<HabitForm> {
     final newest = ref.read(habitRepoProvider).get(habit.id);
     if (newest != null) {
       final repos = ref.read(reposProvider);
-      final checks = deleteHabit(repos, newest);
+      final List<HabitCheck> checks;
+      try {
+        checks = deleteHabit(repos, newest);
+      } catch (e) {
+        return setState(() => _problem = 'This could not be deleted. $e');
+      }
       showUndo(
         context,
         'Deleted "${newest.name}"',
@@ -188,8 +194,10 @@ class ReorderHabits extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final habits = ref.watch(habitsProvider);
     final tokens = BorrdTheme.of(context);
-    void move(int from, int to) =>
-        moveHabit(ref.read(reposProvider), habits[from].id, to);
+    void move(int from, int to) => tryWrite(
+      context,
+      () => moveHabit(ref.read(reposProvider), habits[from].id, to),
+    );
     return ReorderableList(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),

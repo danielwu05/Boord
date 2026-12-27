@@ -5,6 +5,8 @@ import 'package:flutter/services.dart' show KeyUpEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/models.dart';
+import '../data/providers.dart';
 import '../theme/borrd_theme.dart';
 import '../ui/ui.dart';
 import 'lock_controller.dart';
@@ -39,6 +41,9 @@ final searchGroupsProvider = Provider.autoDispose
       final pages = query.isEmpty
           ? ref.watch(pinnedPagesProvider)
           : ref.watch(pagesProvider);
+      final previews = ref.watch(
+        settingsProvider.select((s) => s.diaryPreviews),
+      );
       final hits = [
         for (final page in pages)
           if (textMatches(page.title, query))
@@ -65,7 +70,9 @@ final searchGroupsProvider = Provider.autoDispose
             if (textMatches(item.text, query))
               SearchHit.run(
                 kind: 'Inbox',
-                title: item.text,
+                title: item.kind == CaptureKind.diary && !previews
+                    ? 'Diary note in the inbox'
+                    : item.text,
                 onOpen: (context) => openSortDialog(context, item),
               ),
       ];

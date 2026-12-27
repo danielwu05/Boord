@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +9,7 @@ import '../../data/repo.dart';
 import '../../data/settings.dart';
 import '../../shell/page_blocks.dart';
 import '../../shell/registry.dart';
+import '../../shell/unsaved.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 
@@ -112,16 +112,16 @@ void choosePlanningStyle(WidgetRef ref, PlanningStyle style) {
 class SaveSoon {
   /// [onProblem] gets the reason when saving fails, and null when it works
   /// again. What was not saved is tried again at the next occasion.
-  SaveSoon({required this.onProblem}) {
+  SaveSoon({required Unsaved unsaved, required this.onProblem}) {
+    _unwatch = unsaved.watch(() {
+      flush();
+      return isWaiting;
+    });
     _lifecycle = AppLifecycleListener(
       onInactive: flush,
       onHide: flush,
       onPause: flush,
       onDetach: flush,
-      onExitRequested: () async {
-        flush();
-        return AppExitResponse.exit;
-      },
     );
   }
 
@@ -129,6 +129,7 @@ class SaveSoon {
 
   final ValueChanged<Object?> onProblem;
   late final AppLifecycleListener _lifecycle;
+  late final VoidCallback _unwatch;
   Timer? _timer;
   VoidCallback? _save;
 
@@ -157,6 +158,7 @@ class SaveSoon {
 
   /// For `State.dispose`.
   void dispose() {
+    _unwatch();
     _timer?.cancel();
     _lifecycle.dispose();
     try {

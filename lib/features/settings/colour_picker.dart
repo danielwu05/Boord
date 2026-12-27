@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/providers.dart';
 import '../../data/repo.dart';
 import '../../data/settings.dart';
+import '../../shell/unsaved.dart';
 import '../../theme/borrd_theme.dart';
 import '../../theme/styles.dart';
 import '../../ui/ui.dart';
@@ -33,11 +34,7 @@ class ColourPicker extends ConsumerStatefulWidget {
 }
 
 class _ColourPickerState extends ConsumerState<ColourPicker> {
-  late final _saveSoon = SaveSoon(
-    onProblem: (problem) {
-      if (mounted && problem != _problem) setState(() => _problem = problem);
-    },
-  );
+  late final SaveSoon _saveSoon;
   Object? _problem;
   late final Repo<Settings> _repo;
   late final TextEditingController _code;
@@ -50,6 +47,17 @@ class _ColourPickerState extends ConsumerState<ColourPicker> {
   /// The mode on screen, whose accents are offered.
   late Brightness _brightness;
   bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _saveSoon = SaveSoon(
+      unsaved: ref.read(unsavedProvider),
+      onProblem: (problem) {
+        if (mounted && problem != _problem) setState(() => _problem = problem);
+      },
+    );
+  }
 
   @override
   void didChangeDependencies() {

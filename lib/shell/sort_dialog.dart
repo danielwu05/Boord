@@ -158,7 +158,9 @@ class _SortState extends ConsumerState<_Sort> {
       parts[added.part] = added.value;
     }
     // The parser does not know dates, and would take today for a lone time.
-    if (!parts.containsKey(_Part.day) && !fields.contains(_Part.day)) {
+    if (!parts.containsKey(_Part.day) &&
+        !fields.contains(_Part.day) &&
+        _fieldsOf(kind).contains(_Part.day)) {
       if (_dateIn(title) case final date?) {
         title = title.replaceRange(date.start, date.end, '');
         parts[_Part.day] = date.day;
@@ -196,13 +198,13 @@ class _SortState extends ConsumerState<_Sort> {
   }
 
   /// The only date in [title], written in the order that the user chose, with
-  /// the comma before it.
+  /// the space and comma before it.
   ({Day day, int start, int end})? _dateIn(String title) {
     final order = ref.read(settingsProvider).dateFormat;
     final found = RegExp(
       order == DateOrder.ymd
-          ? r'(?:, )?(?<!\d|[-/])(\d{4})-(\d{2})-(\d{2})(?!\d|[-/])'
-          : r'(?:, )?(?<!\d|[-/])(\d{1,2})/(\d{1,2})/(\d{4})(?!\d|[-/])',
+          ? r'(?:,? )?(?<!\d|[-/])(\d{4})-(\d{2})-(\d{2})(?!\d|[-/])'
+          : r'(?:,? )?(?<!\d|[-/])(\d{1,2})/(\d{1,2})/(\d{4})(?!\d|[-/])',
     ).allMatches(title);
     if (found.length != 1) return null;
     final match = found.single;

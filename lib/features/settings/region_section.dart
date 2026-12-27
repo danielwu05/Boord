@@ -5,6 +5,7 @@ import '../../core/day.dart';
 import '../../data/providers.dart';
 import '../../data/settings.dart';
 import '../../shell/format.dart';
+import '../../shell/unsaved.dart';
 import '../../ui/ui.dart';
 import 'save_settings.dart';
 import 'setting_seg.dart';
@@ -78,16 +79,18 @@ class _NameInputState extends ConsumerState<_NameInput> {
     text: ref.read(settingsProvider).userName,
   );
   final _focus = FocusNode();
-  late final _saveSoon = SaveSoon(
-    onProblem: (problem) {
-      if (mounted && problem != _problem) setState(() => _problem = problem);
-    },
-  );
+  late final SaveSoon _saveSoon;
   Object? _problem;
 
   @override
   void initState() {
     super.initState();
+    _saveSoon = SaveSoon(
+      unsaved: ref.read(unsavedProvider),
+      onProblem: (problem) {
+        if (mounted && problem != _problem) setState(() => _problem = problem);
+      },
+    );
     _focus.addListener(() {
       if (!_focus.hasFocus) _saveSoon.flush();
     });

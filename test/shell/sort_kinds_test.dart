@@ -232,6 +232,18 @@ void main() {
     expect(event.start.toLocal(), DateTime(2026, 12, 29, 15));
   });
 
+  testWidgets('a date in a sentence only leaves it for a day field', (
+    tester,
+  ) async {
+    await sort(tester, 'The Bastille', CaptureKind.note);
+    const text = 'The Bastille 14/07/1789 and its causes';
+    await write(tester, 'Note', text);
+    await press(tester, 'Flashcard');
+    expect(written(tester, 'Front'), text);
+    await press(tester, 'Event');
+    expect(written(tester, 'Event'), 'The Bastille and its causes');
+  });
+
   testWidgets('a time that became a range is not cut in half', (tester) async {
     await sort(tester, 'Lab tomorrow 15:00', CaptureKind.event);
     await write(tester, 'Event', 'Lab 3');

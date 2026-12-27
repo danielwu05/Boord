@@ -399,10 +399,24 @@ void main() {
       await show(tester, const TodoBlock());
       for (var i = 0; i < 3; i++) {
         await tap(tester, find.text('Not today').first);
+        await tester.pump(const Duration(milliseconds: 300));
       }
       expect(find.text('Not today'), findsNothing);
       await tap(tester, find.text('Bring back 3 moved to tomorrow'));
       expect(find.text('Not today'), findsNWidgets(3));
+    });
+
+    testWidgets('a double tap puts off one item', (tester) async {
+      for (final title in ['A', 'B', 'C']) {
+        addTask(title, due: today);
+      }
+      await show(tester, const TodoBlock());
+      final place = tester.getCenter(find.text('Not today').first);
+      await tester.tapAt(place);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tapAt(place);
+      await tester.pumpAndSettle();
+      expect(find.text('Bring back 1 moved to tomorrow'), findsOneWidget);
     });
 
     testWidgets('survives a damaged stored value', (tester) async {

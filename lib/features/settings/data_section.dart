@@ -212,7 +212,9 @@ Future<String> _restore(_App app) async {
         'Nothing here is deleted, and newer changes are kept.',
     action: 'Restore',
   );
-  if (!sure || !app.navigator.mounted) return '';
+  if (!sure || !context.mounted) return '';
+  // It may have locked while the file was being chosen.
+  if (!await askToUnlock(context) || !app.navigator.mounted) return '';
   final result = await _showWork(
     app.navigator,
     'Restoring the backup',

@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:borrd/core/clock.dart';
+import 'package:borrd/data/models.dart';
+import 'package:borrd/data/providers.dart';
+import 'package:borrd/data/settings.dart';
 import 'package:borrd/data/store.dart';
 import 'package:borrd/features/calendar/event_editor.dart';
 import 'package:borrd/shell/module.dart';
@@ -83,6 +86,36 @@ void main() {
     await tester.tap(find.text('Keep editing'));
     await tester.pumpAndSettle();
     expect(find.text('Half an event'), findsOneWidget);
+  });
+
+  testWidgets('a diary note in the inbox follows the setting for previews', (
+    tester,
+  ) async {
+    await show(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(Shell)),
+    );
+    container
+        .read(inboxItemRepoProvider)
+        .save(
+          const InboxItem(
+            id: '',
+            text: 'Precious thoughts',
+            kind: CaptureKind.diary,
+          ),
+          message: 'Test',
+        );
+    await shortcut(tester);
+    await tester.enterText(field.first, 'Precious');
+    await tester.pumpAndSettle();
+    expect(find.text('Diary note in the inbox'), findsOneWidget);
+    expect(find.textContaining('thoughts', findRichText: true), findsNothing);
+    container
+        .read(settingsRepoProvider)
+        .save(const Settings().copyWith(diaryPreviews: true), message: 'Test');
+    await tester.pumpAndSettle();
+    expect(find.text('Diary note in the inbox'), findsNothing);
+    expect(find.textContaining('thoughts', findRichText: true), findsOneWidget);
   });
 
   testWidgets('Enter without results keeps the focus in the field', (

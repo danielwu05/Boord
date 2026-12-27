@@ -11,10 +11,12 @@ import 'package:borrd/features/gym/session_dialog.dart' as gym;
 import 'package:borrd/features/habits/habit_dialog.dart';
 import 'package:borrd/features/planner/task_dialog.dart';
 import 'package:borrd/features/topics/topic_dialogs.dart';
+import 'package:borrd/shell/app_message.dart';
 import 'package:borrd/shell/nav.dart';
 import 'package:borrd/shell/shell.dart';
 import 'package:borrd/shell/sort_dialog.dart';
 import 'package:borrd/shell/unsaved.dart';
+import 'package:borrd/ui/ui.dart' show TextInput;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -127,6 +129,38 @@ void main() {
       expect(message, findsNothing);
       expect(await exit(tester), AppExitResponse.exit);
     }
+  });
+
+  testWidgets('another message does not count as its answer', (tester) async {
+    final context = await open(tester);
+    editTask(context, const Task(id: '', title: ''));
+    await tester.pumpAndSettle();
+    await tester.enterText(inDialog.first, 'Precious');
+    expect(await exit(tester), AppExitResponse.cancel);
+    final messages = ProviderScope.containerOf(
+      context,
+    ).read(appMessageProvider.notifier)..close();
+    messages.show('other', 'Something else');
+    await tester.pumpAndSettle();
+    expect(await exit(tester), AppExitResponse.cancel);
+    expect(message, findsOneWidget);
+  });
+
+  testWidgets('the name in the settings is saved, or refuses', (tester) async {
+    final context = await open(tester);
+    final container = ProviderScope.containerOf(context);
+    goTo(context, 'settings');
+    await tester.pumpAndSettle();
+    final name = find.byWidgetPredicate(
+      (w) => w is TextInput && w.hint == 'For the greeting on Today',
+    );
+    await tester.ensureVisible(name);
+    store.failing = true;
+    await tester.enterText(name, 'Ana');
+    expect(await exit(tester), AppExitResponse.cancel);
+    store.failing = false;
+    expect(await exit(tester), AppExitResponse.exit);
+    expect(container.read(settingsProvider).userName, 'Ana');
   });
 
   testWidgets('a new study session that is typed counts too', (tester) async {

@@ -109,6 +109,35 @@ void main() {
     await waitFor(tester, 'already here');
   });
 
+  testWidgets('a restore asks for the PIN when it locked meanwhile', (
+    tester,
+  ) async {
+    addTask(store, 'Read');
+    final bytes = await backupOf(tester, store);
+    store = Store.memory(clock: clock);
+    addTearDown(store.close);
+    await system.setPin('1234', scope: LockScope.diary);
+    system.files.nextPick = PickedFile('b', bytes);
+    final container = await show(tester);
+    await tap(tester, 'Restore a backup');
+    await tester.pumpAndSettle();
+    for (final digit in ['1', '2', '3', '4']) {
+      if (find.text('Enter your PIN').evaluate().isEmpty) break;
+      await tap(tester, digit);
+    }
+    await tester.pumpAndSettle();
+    container.read(lockProvider).lockNow();
+    await tester.pumpAndSettle();
+    await tap(tester, 'Restore');
+    await tester.pumpAndSettle();
+    expect(find.text('Enter your PIN'), findsOneWidget);
+    expect(store.history(), isEmpty);
+    for (final digit in ['1', '2', '3', '4']) {
+      await tap(tester, digit);
+    }
+    await waitFor(tester, 'Backup restored: 1 change added.');
+  });
+
   testWidgets('a bad file is refused with the reason', (tester) async {
     addTask(store, 'Read');
     final bytes = await backupOf(tester, store);

@@ -5,6 +5,7 @@ import 'package:borrd/data/repo.dart';
 import 'package:borrd/data/store.dart';
 import 'package:borrd/features/habits/habit_data.dart';
 import 'package:borrd/features/habits/habit_dialog.dart';
+import 'package:borrd/features/habits/habits_page.dart';
 import 'package:borrd/features/habits/habits_today.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../data/store_helpers.dart' show sync;
 import '../../helpers/pump.dart';
 import '../../helpers/shell.dart';
+import '../diary/helpers.dart' show FailingStore;
 
 const _long =
     'Practise the violin sonata in G minor slowly with a metronome before '
@@ -61,6 +63,37 @@ void main() {
   Future<void> show(WidgetTester tester, [Size size = phone]) =>
       pumpAt(tester, page(), size: size);
   Finder labelled(String text) => find.bySemanticsLabel(text);
+
+  testWidgets('a failed save is said everywhere', (tester) async {
+    add('Run');
+    add('Read');
+    final broken = FailingStore(store);
+    Future<void> fails(Widget page, Finder what) async {
+      broken.failing = false;
+      await pumpAt(tester, page, store: broken, clock: clock);
+      await tester.pumpAndSettle();
+      broken.failing = true;
+      await tester.ensureVisible(what);
+      await tester.tap(what);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('disk full'), findsOneWidget);
+    }
+
+    await fails(const HabitsToday(), find.text('Run'));
+    await fails(
+      const SingleChildScrollView(child: HabitsPage()),
+      find.bySemanticsLabel(RegExp('^Run, .*26 Dec')).first,
+    );
+    await fails(const ReorderHabits(), find.bySemanticsLabel('Move Run down'));
+    final name = TextEditingController(text: 'Run');
+    addTearDown(name.dispose);
+    await fails(
+      HabitForm(habit: habits().first, name: name),
+      find.text('Delete habit'),
+    );
+    expect(names(), ['Run', 'Read']);
+  });
 
   testWidgets('adds the first habit', (tester) async {
     await show(tester);
