@@ -60,9 +60,13 @@ class FakeSystem {
 class CountedBiometrics extends FakeBiometrics {
   int prompts = 0;
 
+  /// Keeps the prompt open until this completes.
+  Future<void>? open;
+
   @override
-  Future<BiometricResult> authenticate(String reason) {
+  Future<BiometricResult> authenticate(String reason) async {
     prompts++;
+    await open;
     return super.authenticate(reason);
   }
 }

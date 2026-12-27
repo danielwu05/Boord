@@ -700,6 +700,25 @@ void main() {
       expect(content, findsOneWidget);
     });
 
+    testWidgets('are not offered again when the prompt hid the app', (
+      tester,
+    ) async {
+      final closed = Completer<void>();
+      system.biometrics
+        ..result = BiometricResult.cancelled
+        ..open = closed.future;
+      await system.setPin('1234');
+      await open(tester);
+      expect(system.biometrics.prompts, 1);
+      await hide(tester);
+      closed.complete();
+      await tester.pump();
+      await show(tester);
+      await resume(tester);
+      expect(system.biometrics.prompts, 1);
+      expect(title, findsOneWidget);
+    });
+
     testWidgets('are not mentioned where there are none', (tester) async {
       await system.setPin('1234');
       await open(tester);
