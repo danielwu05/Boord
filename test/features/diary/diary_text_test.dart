@@ -22,6 +22,16 @@ void main() {
     expect(joinTexts(['a\na', 'a\na\na']), 'a\na\na');
   });
 
+  test('joining leaves out a text only when the other one has its lines', () {
+    expect(joinTexts(['A party', 'art']), 'A party\n\nart');
+    expect(joinTexts(['art', 'A party']), 'art\n\nA party');
+    expect(joinTexts(['one\ntwo\nthree', 'two']), 'one\ntwo\nthree');
+    expect(joinTexts(['two', 'one\ntwo\nthree']), 'one\ntwo\nthree');
+    // One was only written further.
+    expect(joinTexts(['He went', 'He went home']), 'He went home');
+    expect(joinTexts(['He went home', 'He went']), 'He went home');
+  });
+
   test('previews are one line and do not split characters', () {
     expect(previewOf(' a\n\n b '), 'a b');
     expect(previewOf('😀' * 5, length: 3), '😀😀😀…');

@@ -241,6 +241,22 @@ void main() {
       expect(await exit(), AppExitResponse.exit);
     });
 
+    testWidgets('stops the window again after a save worked in between', (
+      tester,
+    ) async {
+      await show(tester, using: failing);
+      Future<AppExitResponse> exit() => tester.binding.handleRequestAppExit();
+      failing.failing = true;
+      await tester.enterText(entryField, 'Precious');
+      expect(await exit(), AppExitResponse.cancel);
+      failing.failing = false;
+      await tester.pump(DiaryDrafts.retryAfter);
+      expect(committed(store), 'Precious');
+      failing.failing = true;
+      await tester.enterText(entryField, 'Precious too');
+      expect(await exit(), AppExitResponse.cancel);
+    });
+
     testWidgets('of the mood says so', (tester) async {
       await show(tester, using: failing);
       failing.failing = true;

@@ -1,3 +1,5 @@
+import 'dart:ui' show AppExitResponse;
+
 import 'package:borrd/core/clock.dart';
 import 'package:borrd/core/day.dart';
 import 'package:borrd/data/record.dart';
@@ -125,6 +127,26 @@ void main() {
       await tester.pump();
       expect(committed(store), 'Late');
       expect(committed(store, Day(2026, 12, 27)), isNull);
+    });
+
+    testWidgets('stops the window from closing, once after each failure', (
+      tester,
+    ) async {
+      final failing = FailingStore(store);
+      await show(tester, const NoteBlock(), using: failing);
+      Future<AppExitResponse> exit() => tester.binding.handleRequestAppExit();
+      failing.failing = true;
+      await tester.enterText(noteField, 'Precious');
+      expect(await exit(), AppExitResponse.cancel);
+      await tester.pump();
+      expect(find.textContaining('Could not save this note'), findsOneWidget);
+      expect(await exit(), AppExitResponse.exit);
+      failing.failing = false;
+      await tester.enterText(noteField, 'Precious 2');
+      await tester.pump(const Duration(seconds: 1));
+      failing.failing = true;
+      await tester.enterText(noteField, 'Precious 3');
+      expect(await exit(), AppExitResponse.cancel);
     });
 
     testWidgets('stays, once, when it cannot be saved', (tester) async {

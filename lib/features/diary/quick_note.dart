@@ -129,6 +129,12 @@ class QuickNote extends Notifier<NoteView> {
   }
 
   bool _writeJournal() {
+    final written = _tryJournal();
+    if (written) _refusedExit = false;
+    return written;
+  }
+
+  bool _tryJournal() {
     final json = _text.trim().isEmpty || _day == null
         ? null
         : jsonEncode({'day': _day!.key, 'text': _text});

@@ -11,12 +11,13 @@ String appendText(String text, String more) =>
     text.isEmpty || text.endsWith('\n') ? '$text$more' : '$text\n$more';
 
 /// All of [texts], oldest first, as one. Lines that two of them share at the
-/// beginning or the end come only once, and nothing else is left out.
+/// beginning or the end come only once, and so does a text that another one
+/// continues or has all lines of. Nothing else is left out.
 String joinTexts(Iterable<String> texts) => texts.fold('', _join);
 
 String _join(String a, String b) {
-  if (b.trim().isEmpty || a.contains(b)) return a;
-  if (a.trim().isEmpty || b.contains(a)) return b;
+  if (b.trim().isEmpty || _covers(a, b)) return a;
+  if (a.trim().isEmpty || _covers(b, a)) return b;
   final x = a.split('\n'), y = b.split('\n');
   final shorter = x.length < y.length ? x.length : y.length;
   var start = 0;
@@ -34,6 +35,10 @@ String _join(String a, String b) {
     ...y.sublist(start),
   ].join('\n');
 }
+
+/// Whether every word of [b] is in [a] at its place: not just "art" in "party".
+bool _covers(String a, String b) =>
+    a.startsWith(b) || '\n$a\n'.contains('\n$b\n');
 
 final _space = RegExp(r'\s+');
 

@@ -7,6 +7,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/nav.dart';
 import '../../shell/page_top.dart';
+import '../../shell/undo.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'edit_dialog.dart';
@@ -25,8 +26,8 @@ class PlannerPage extends ConsumerStatefulWidget {
 }
 
 class _PlannerPageState extends ConsumerState<PlannerPage> {
-  /// What just happened, with a way back.
-  ({String text, VoidCallback? undo})? _notice;
+  /// What went wrong. What went well is in the bar of [showUndo].
+  String? _problem;
   bool _started = false;
 
   @override
@@ -42,13 +43,13 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     });
   }
 
-  void _say(String text, [VoidCallback? undo]) =>
-      setState(() => _notice = (text: text, undo: undo));
+  void _say(String? problem) => setState(() => _problem = problem);
 
   /// Runs [write] and says so if it could not be saved.
   bool _try(VoidCallback write) {
     try {
       write();
+      _say(null);
       return true;
     } catch (_) {
       _say('This could not be saved. Please try again.');
@@ -65,7 +66,8 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     final last = repo.get(newest.id) ?? newest;
     final name = taskName(last);
     if (_try(() => repo.delete(last.id, message: 'Deleted the task "$name"'))) {
-      _say(
+      showUndo(
+        context,
         'Deleted "$name".',
         () => repo.save(last, message: 'Restored the task "$name"'),
       );
@@ -82,7 +84,8 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     final name = goalName(last);
     // The tasks keep the goal's id, so undoing brings the links back.
     if (_try(() => repo.delete(last.id, message: 'Deleted the goal "$name"'))) {
-      _say(
+      showUndo(
+        context,
         'Deleted "$name". Its tasks are still here.',
         () => repo.save(last, message: 'Restored the goal "$name"'),
       );
@@ -90,17 +93,17 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
   }
 
   void _setDone(Task task, bool done) {
-    if (!_try(() => setDone(ref, task, done))) return;
-    if (done) {
-      _say('Finished "${taskName(task)}".', () => setDone(ref, task, false));
-    } else {
-      setState(() => _notice = null);
-    }
+    if (!_try(() => setDone(ref, task, done)) || !done) return;
+    showUndo(
+      context,
+      'Finished "${taskName(task)}".',
+      () => setDone(ref, task, false),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final notice = _notice;
+    final problem = _problem;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -115,17 +118,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
             ),
           ],
         ),
-        if (notice != null)
-          _Notice(
-            text: notice.text,
-            onUndo: switch (notice.undo) {
-              final undo? => () {
-                if (_try(undo)) setState(() => _notice = null);
-              },
-              null => null,
-            },
-            onClose: () => setState(() => _notice = null),
-          ),
+        if (problem != null) _Notice(text: problem, onClose: () => _say(null)),
         TwoCol(
           first: _Goals(onOpen: _openGoal),
           second: _Tasks(onOpen: _openTask, onDone: _setDone),
@@ -252,10 +245,9 @@ class _TasksState extends ConsumerState<_Tasks> {
 }
 
 class _Notice extends StatelessWidget {
-  const _Notice({required this.text, this.onUndo, required this.onClose});
+  const _Notice({required this.text, required this.onClose});
 
   final String text;
-  final VoidCallback? onUndo;
   final VoidCallback onClose;
 
   @override
@@ -277,7 +269,6 @@ class _Notice extends StatelessWidget {
                 child: Text(text, style: body(context, size: 14.4)),
               ),
             ),
-            if (onUndo != null) Btn('Undo', small: true, onPressed: onUndo),
             IconBtn(
               Icons.close,
               label: 'Close the message',

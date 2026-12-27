@@ -358,7 +358,7 @@ class DiaryDrafts extends Notifier<Map<Day, DraftView>> {
   }
 
   /// Closing the window is refused once when text would be lost, so that the
-  /// message about it can be read.
+  /// message about it can be read. A save that works allows another refusal.
   bool _mayExit() {
     commitAll();
     if (_writeJournal() || _refusedExit) return true;
@@ -411,6 +411,12 @@ class DiaryDrafts extends Notifier<Map<Day, DraftView>> {
 
   /// False when it could not be written.
   bool _writeJournal() {
+    final written = _tryJournal();
+    if (written) _refusedExit = false;
+    return written;
+  }
+
+  bool _tryJournal() {
     final texts = {
       for (final MapEntry(key: day, value: draft) in _drafts.entries)
         if (draft.dirty) day.key: {'base': draft.base, 'text': draft.text},

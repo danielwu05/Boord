@@ -4,10 +4,8 @@ import 'package:borrd/data/models.dart';
 import 'package:borrd/data/repo.dart';
 import 'package:borrd/data/store.dart';
 import 'package:borrd/features/planner/goal_dialog.dart';
-import 'package:borrd/features/planner/planner_page.dart';
 import 'package:borrd/features/planner/planner_today.dart';
 import 'package:borrd/features/planner/task_dialog.dart';
-import 'package:borrd/shell/nav.dart';
 import 'package:borrd/shell/registry.dart';
 import 'package:borrd/ui/ui.dart';
 import 'package:flutter/material.dart';
@@ -16,16 +14,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/pump.dart';
+import '../../helpers/shell.dart';
+import '../diary/helpers.dart' show FailingStore;
 
 final today = Day(2026, 12, 26);
 
 Widget _scroll(Widget child) =>
     SingleChildScrollView(padding: const EdgeInsets.all(14), child: child);
 
-Widget page([Object? args]) => VisitScope(
-  visit: Visit('planner', args),
-  child: _scroll(const PlannerPage()),
-);
+Widget page([Object? args]) => appPage('planner', args: args);
 
 void main() {
   late FakeClock clock;
@@ -85,6 +82,11 @@ void main() {
     await tester.tap(target);
     await tester.pumpAndSettle();
   }
+
+  Finder undoBar(String text) => find.descendant(
+    of: find.byKey(const Key('undo')),
+    matching: find.text(text),
+  );
 
   Finder input(String label) => find.descendant(
     of: find.widgetWithText(Field, label),
@@ -147,9 +149,63 @@ void main() {
     expect(find.text('1/2 done'), findsOneWidget);
     expect(find.text('Done · Today'), findsOneWidget);
     expect(find.textContaining('Overdue'), findsNothing);
+    expect(undoBar('Finished "Late".'), findsOneWidget);
     await press(tester, find.text('Undo'));
     expect(tasks().every((task) => task.doneAt == null), isTrue);
     expect(find.text('Undo'), findsNothing);
+  });
+
+  testWidgets('says when a tick could not be saved, until one is', (
+    tester,
+  ) async {
+    addTask('Read');
+    final failing = FailingStore(store);
+    await pumpAt(tester, page(), store: failing, clock: clock);
+    failing.failing = true;
+    await press(tester, find.byType(CheckBox));
+    expect(find.textContaining('could not be saved'), findsOneWidget);
+    expect(find.text('Undo'), findsNothing);
+    expect(tasks().single.doneAt, isNull);
+    failing.failing = false;
+    await press(tester, find.byType(CheckBox));
+    expect(find.textContaining('could not be saved'), findsNothing);
+    expect(tasks().single.doneAt, isNotNull);
+  });
+
+  testWidgets('a deletion that fails keeps the item and says so', (
+    tester,
+  ) async {
+    addTask('Read');
+    addGoal('Pass');
+    final failing = FailingStore(store);
+    await pumpAt(tester, page(), store: failing, clock: clock);
+    failing.failing = true;
+    for (final name in ['Read', 'Pass']) {
+      await press(tester, find.text(name));
+      await press(tester, find.text('Delete'));
+      expect(find.textContaining('could not be saved'), findsOneWidget);
+      expect(find.text('Undo'), findsNothing);
+      await press(tester, find.bySemanticsLabel('Close the message'));
+      expect(find.textContaining('could not be saved'), findsNothing);
+    }
+    expect((tasks().length, goals().length), (1, 1));
+  });
+
+  testWidgets('a dialog that cannot save stays open with its text', (
+    tester,
+  ) async {
+    final failing = FailingStore(store);
+    await pumpAt(tester, page(), store: failing, clock: clock);
+    failing.failing = true;
+    for (final (open, save) in [('Task', 'Add task'), ('Goal', 'Add goal')]) {
+      await press(tester, find.widgetWithText(Btn, open));
+      await tester.enterText(input(open), 'Precious');
+      await press(tester, find.text(save));
+      expect(find.textContaining('Your changes are still'), findsOneWidget);
+      expect(find.text('Precious'), findsOneWidget);
+      await press(tester, find.text('Close'));
+      await press(tester, find.text('Discard'));
+    }
   });
 
   testWidgets('edits only what was changed', (tester) async {
@@ -169,6 +225,7 @@ void main() {
     await press(tester, find.text('Read'));
     await press(tester, find.text('Delete'));
     expect(tasks(), isEmpty);
+    expect(undoBar('Deleted "Read".'), findsOneWidget);
     await press(tester, find.text('Undo'));
     expect(tasks().single, task);
   });
@@ -219,6 +276,10 @@ void main() {
     expect(goals(), isEmpty);
     expect(tasks().single.title, 'Read');
     expect(find.text('15 min'), findsOneWidget);
+    expect(
+      undoBar('Deleted "Pass". Its tasks are still here.'),
+      findsOneWidget,
+    );
     // A task of a deleted goal can still be opened.
     await press(tester, find.text('Read'));
     await press(tester, find.text('Close'));

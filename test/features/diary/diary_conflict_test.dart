@@ -1,6 +1,7 @@
 import 'package:borrd/core/clock.dart';
 import 'package:borrd/data/store.dart';
 import 'package:borrd/features/diary/diary_drafts.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/pump.dart';
@@ -149,6 +150,73 @@ void main() {
     expect(shownText(tester), 'Start and more');
     expect(store.conflicts(), isEmpty);
     await typeOn(tester);
+  });
+
+  testWidgets('a sync while the app is locked is followed afterwards', (
+    tester,
+  ) async {
+    writeEntry(store, 'Start');
+    other = otherDevice(store, clock);
+    final locked = ValueNotifier(false);
+    addTearDown(locked.dispose);
+    await pumpAt(
+      tester,
+      ValueListenableBuilder(
+        valueListenable: locked,
+        // As the lock does it.
+        builder: (_, locked, child) => Offstage(
+          offstage: locked,
+          child: TickerMode(enabled: !locked, child: child!),
+        ),
+        child: diaryPage(),
+      ),
+      store: store,
+      clock: clock,
+    );
+    locked.value = true;
+    await tester.pump();
+    writeEntry(other, 'Start\ntheirs');
+    sync(other, store);
+    await tester.pump();
+    await tester.pump();
+    locked.value = false;
+    await tester.pump();
+    await tester.pump();
+    expect(shownText(tester), 'Start\ntheirs');
+    await typeOn(tester);
+  });
+
+  testWidgets('a sync while the app is locked keeps unsaved text', (
+    tester,
+  ) async {
+    writeEntry(store, 'Start');
+    other = otherDevice(store, clock);
+    final locked = ValueNotifier(false);
+    addTearDown(locked.dispose);
+    await pumpAt(
+      tester,
+      ValueListenableBuilder(
+        valueListenable: locked,
+        builder: (_, locked, child) => Offstage(
+          offstage: locked,
+          child: TickerMode(enabled: !locked, child: child!),
+        ),
+        child: diaryPage(),
+      ),
+      store: store,
+      clock: clock,
+    );
+    await tester.enterText(entryField, 'Start\nmine');
+    locked.value = true;
+    await tester.pump();
+    writeEntry(other, 'Start\ntheirs');
+    sync(other, store);
+    await tester.pump(DiaryDrafts.commitAfter);
+    locked.value = false;
+    await tester.pump();
+    await tester.pump();
+    expect(shownText(tester), 'Start\nmine');
+    expect(versions(), unorderedEquals(['Start\nmine', 'Start\ntheirs']));
   });
 
   testWidgets('a crash before a sync still ends in a conflict', (tester) async {

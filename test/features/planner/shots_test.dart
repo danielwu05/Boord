@@ -5,16 +5,16 @@ import 'package:borrd/core/clock.dart';
 import 'package:borrd/core/day.dart';
 import 'package:borrd/data/record.dart';
 import 'package:borrd/data/store.dart';
-import 'package:borrd/features/diary/diary_page.dart';
 import 'package:borrd/features/diary/diary_today.dart';
-import 'package:borrd/features/planner/planner_page.dart';
 import 'package:borrd/features/planner/planner_today.dart';
 import 'package:borrd/theme/borrd_theme.dart';
+import 'package:borrd/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/pump.dart';
+import '../../helpers/shell.dart';
 
 final _today = Day(2026, 12, 26);
 
@@ -84,13 +84,16 @@ void _fill(Store store, Clock clock) {
 void main() {
   final skip = Platform.environment['SHOTS'] == null;
   for (final (name, child) in <(String, Widget)>[
-    ('planner', const PlannerPage()),
-    ('diary', const DiaryPage()),
+    ('planner', appPage('planner')),
+    ('diary', appPage('diary')),
     (
       'today',
-      const Column(
-        spacing: 14,
-        children: [PlanBlock(), DiaryBlock(), NoteBlock()],
+      const SingleChildScrollView(
+        padding: EdgeInsets.all(18),
+        child: Column(
+          spacing: 14,
+          children: [PlanBlock(), DiaryBlock(), NoteBlock()],
+        ),
       ),
     ),
   ]) {
@@ -110,10 +113,7 @@ void main() {
               child: Builder(
                 builder: (context) => ColoredBox(
                   color: BorrdTheme.of(context).background,
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(18),
-                    child: child,
-                  ),
+                  child: child,
                 ),
               ),
             ),
@@ -123,6 +123,11 @@ void main() {
             clock: clock,
           );
           await tester.pumpAndSettle();
+          if (name == 'planner') {
+            // Shows the Undo bar.
+            await tester.tap(find.byType(CheckBox).at(1));
+            await tester.pumpAndSettle();
+          }
           final box = tester.renderObject<RenderRepaintBoundary>(
             find.byKey(const Key('shot')),
           );
