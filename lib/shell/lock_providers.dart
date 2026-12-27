@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -38,6 +40,8 @@ Future<bool> askToUnlock(BuildContext context) async {
     listen: false,
   ).read(lockProvider);
   await lock.load();
+  // The lock screen asks already. A dialog of its own would wait below it.
+  if (lock.locksApp) await _opened(lock);
   if (!lock.isLocked) return true;
   if (!context.mounted) return false;
   await showBorrdDialog<void>(
@@ -47,4 +51,16 @@ Future<bool> askToUnlock(BuildContext context) async {
         LockPanel(onUnlocked: () => Navigator.of(context).pop()),
   );
   return !lock.isLocked;
+}
+
+Future<void> _opened(LockController lock) {
+  final opened = Completer<void>();
+  void check() {
+    if (lock.locksApp || opened.isCompleted) return;
+    lock.removeListener(check);
+    opened.complete();
+  }
+
+  lock.addListener(check);
+  return opened.future;
 }

@@ -158,6 +158,11 @@ Future<String> _backUp(_App app) async {
     'Making the backup',
     (report) => exportBackup(store, onProgress: report),
   );
+  // It may have locked meanwhile, and whoever is here now gets the file.
+  final context = app.context;
+  if (!context.mounted || !await askToUnlock(context)) {
+    return 'No backup was saved.';
+  }
   final saved = await app
       .read(filesProvider)
       .save('borrd backup ${app.today}.$backupExtension', bytes);
@@ -180,6 +185,10 @@ Future<String> _exportMarkdown(_App app) async {
     return files.isEmpty ? null : await compute(_zip, (files, now));
   });
   if (bytes == null) return 'There is nothing to export yet.';
+  final context = app.context;
+  if (!context.mounted || !await askToUnlock(context)) {
+    return 'No export was saved.';
+  }
   final saved = await app
       .read(filesProvider)
       .save('borrd Markdown ${app.today}.zip', bytes);

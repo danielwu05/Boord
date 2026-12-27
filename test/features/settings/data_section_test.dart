@@ -12,6 +12,7 @@ import 'package:borrd/data/store.dart';
 import 'package:borrd/features/settings/data_section.dart';
 import 'package:borrd/platform/files.dart';
 import 'package:borrd/shell/lock_controller.dart';
+import 'package:borrd/shell/lock_providers.dart';
 import 'package:borrd/shell/nav.dart';
 import 'package:borrd/shell/shell.dart';
 import 'package:borrd/ui/ui.dart';
@@ -241,6 +242,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final lock = ProviderScope.containerOf(
+        tester.element(find.byType(BorrdApp)),
+      ).read(lockProvider);
+      if (lock.hasPin) await lock.unlockWithPin('1234');
+      await tester.pumpAndSettle();
       goTo(tester.element(find.byType(PageHost)), 'settings', args: 'data');
       await tester.pumpAndSettle();
       return ProviderScope.containerOf(tester.element(find.byType(PageHost)));
@@ -281,6 +287,36 @@ void main() {
         );
       }
     }
+
+    testWidgets('a lock that closed meanwhile has to be opened first', (
+      tester,
+    ) async {
+      addTask(store, 'Read');
+      for (final scope in LockScope.values) {
+        system = FakeSystem(clock);
+        await system.setPin('1234', scope: scope);
+        final container = await openApp(tester);
+        await tap(tester, 'Back up everything');
+        container.read(lockProvider).lockNow();
+        await waitFor(tester, 'Enter your PIN');
+        for (var i = 0; i < 30; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(system.files.asked, isFalse, reason: scope.name);
+        await tester.pumpAndSettle();
+        for (final digit in ['1', '2', '3', '4']) {
+          await tap(tester, digit);
+        }
+        await tester.pumpAndSettle();
+        expect(system.files.asked, isTrue, reason: scope.name);
+        dialog.complete();
+        await waitFor(tester, 'Backup saved');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
 
     testWidgets('a failure is told as well', (tester) async {
       addTask(store, 'Read');
