@@ -276,10 +276,12 @@ class DiaryDrafts extends Notifier<Map<Day, DraftView>> {
     return true;
   }
 
-  /// The versions of the text of [day], when there are several.
+  /// The versions of the text of [day], when there are several. From the store,
+  /// since [conflictsProvider] may still have the old ones while a change is
+  /// being announced.
   FieldConflict? conflictOf(Day day) {
     final id = DiaryEntry.idFor(day);
-    for (final conflict in ref.read(conflictsProvider)) {
+    for (final conflict in _store.conflicts()) {
       if (conflict.type == DiaryEntry.typeName && conflict.id == id) {
         return conflict;
       }

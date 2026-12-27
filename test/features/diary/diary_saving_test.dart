@@ -257,6 +257,35 @@ void main() {
       expect(await exit(), AppExitResponse.cancel);
     });
 
+    testWidgets('to the history leaves the text on the device', (tester) async {
+      await show(tester, using: failing);
+      failing.failingCommits = true;
+      await tester.enterText(entryField, 'Precious');
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pump();
+      expect(store.deviceValue(DiaryDrafts.journalKey), contains('Precious'));
+      expect(commits(), 0);
+      failing.failingCommits = false;
+      await tester.pump(DiaryDrafts.retryAfter);
+      expect(committed(store), 'Precious');
+    });
+
+    testWidgets('and a note that fails too do not drop the text', (
+      tester,
+    ) async {
+      await show(tester, using: failing);
+      failing.failing = true;
+      await tester.enterText(entryField, 'Precious');
+      await tester.tap(find.bySemanticsLabel('Day before'));
+      await tester.pump();
+      final drafts = containerOf(tester).read(diaryDraftsProvider.notifier);
+      expect(drafts.append(today, 'A note'), isFalse);
+      expect(drafts.textOf(today), 'Precious');
+      failing.failing = false;
+      await tester.pump(DiaryDrafts.retryAfter);
+      expect(committed(store), 'Precious');
+    });
+
     testWidgets('of the mood says so', (tester) async {
       await show(tester, using: failing);
       failing.failing = true;

@@ -219,6 +219,47 @@ void main() {
     expect(versions(), unorderedEquals(['Start\nmine', 'Start\ntheirs']));
   });
 
+  testWidgets('a newer text does not replace a committed one on screen', (
+    tester,
+  ) async {
+    writeEntry(store, 'Start');
+    other = otherDevice(store, clock);
+    await show(tester);
+    await tester.enterText(entryField, 'Start\nmine');
+    await tester.pump(DiaryDrafts.commitAfter);
+    clock.advance(const Duration(minutes: 1));
+    writeEntry(other, 'Start\ntheirs');
+    sync(other, store);
+    await tester.pump();
+    await tester.pump();
+    expect(shownText(tester), 'Start\nmine');
+    expect(find.text('Start\ntheirs'), findsOneWidget);
+    await tester.enterText(entryField, 'Start\nmine 2');
+    await tester.pump(DiaryDrafts.commitAfter);
+    expect(versions(), unorderedEquals(['Start\nmine 2', 'Start\ntheirs']));
+  });
+
+  testWidgets('a choice keeps a text that arrived after it was shown', (
+    tester,
+  ) async {
+    writeEntry(store, 'Start');
+    other = otherDevice(store, clock);
+    final third = Store.memory(clock: clock, device: 'third-device')
+      ..applyRemote(store.commitsSince({}));
+    addTearDown(third.close);
+    writeEntry(store, 'mine');
+    writeEntry(other, 'theirs');
+    sync(other, store);
+    await show(tester);
+    final drafts = containerOf(tester).read(diaryDraftsProvider.notifier);
+    final seen = drafts.conflictOf(today)!;
+    writeEntry(third, 'unseen');
+    sync(third, store);
+    expect(drafts.settle(today, seen, 'mine', message: 'Kept'), isTrue);
+    await tester.pump();
+    expect(versions(), unorderedEquals(['mine', 'unseen']));
+  });
+
   testWidgets('a crash before a sync still ends in a conflict', (tester) async {
     writeEntry(store, 'Start');
     other = otherDevice(store, clock);

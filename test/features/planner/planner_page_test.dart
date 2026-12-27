@@ -287,6 +287,22 @@ void main() {
     expect(find.text('0 of 1 task done'), findsOneWidget);
   });
 
+  testWidgets('a task of a deleted goal shows no goal, and keeps the link', (
+    tester,
+  ) async {
+    final goal = addGoal('Pass');
+    addGoal('Other');
+    final task = addTask('Read', goalId: goal.id);
+    write((batch) => batch.delete(goal));
+    await show(tester);
+    await press(tester, find.text('Read'));
+    expect(find.text('No goal'), findsOneWidget);
+    await tester.enterText(input('Task'), 'Read more');
+    await press(tester, find.text('Save'));
+    expect(tasks().single.title, 'Read more');
+    expect(tasks().single.goalId, task.goalId);
+  });
+
   testWidgets('opens the item it is given', (tester) async {
     final task = addTask('Read');
     final goal = addGoal('Pass');

@@ -45,7 +45,8 @@ void main() {
       writeEntry(store, 'Morning', mood: 3);
       await show(tester, const NoteBlock());
       await tester.enterText(noteField, 'Bought milk');
-      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(store.deviceValue(QuickNote.journalKey), contains('milk'));
       await tester.tap(find.text('Add'));
       await tester.pump();
       expect(committed(store), 'Morning\nBought milk');
@@ -100,6 +101,18 @@ void main() {
       expect(committed(other), isNull);
     });
 
+    testWidgets('is kept when the app is no longer in front', (tester) async {
+      addTearDown(
+        () => tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        ),
+      );
+      await show(tester, const NoteBlock());
+      await tester.enterText(noteField, 'Unfinished');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      expect(store.deviceValue(QuickNote.journalKey), contains('Unfinished'));
+    });
+
     testWidgets('left by a crash is in the entry when the diary opens', (
       tester,
     ) async {
@@ -123,9 +136,11 @@ void main() {
         find.text('Goes to the diary entry of Sat 26 Dec'),
         findsOneWidget,
       );
+      await tester.enterText(noteField, 'Late, and later');
+      await tester.pump();
       await tester.tap(find.text('Add'));
       await tester.pump();
-      expect(committed(store), 'Late');
+      expect(committed(store), 'Late, and later');
       expect(committed(store, Day(2026, 12, 27)), isNull);
     });
 

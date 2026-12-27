@@ -57,6 +57,9 @@ class FailingStore implements Store {
   final Store inner;
   bool failing = false;
 
+  /// Only commits fail, not the values of this device.
+  bool failingCommits = false;
+
   void _check() {
     if (failing) throw StateError('disk full');
   }
@@ -64,6 +67,7 @@ class FailingStore implements Store {
   @override
   Commit? commit(String message, List<Change> changes) {
     _check();
+    if (failingCommits) throw StateError('disk full');
     return inner.commit(message, changes);
   }
 
