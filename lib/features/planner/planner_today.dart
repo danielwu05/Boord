@@ -9,6 +9,7 @@ import '../../shell/nav.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'planner_data.dart';
+import 'planner_edits.dart';
 import 'task_row.dart';
 
 /// The tasks for today, on the Today page.
@@ -22,12 +23,20 @@ class PlanBlock extends ConsumerStatefulWidget {
 class _PlanBlockState extends ConsumerState<PlanBlock> {
   static const _limit = 5;
 
+  final _guard = TickGuard();
   bool _failed = false;
 
+  @override
+  void dispose() {
+    _guard.dispose();
+    super.dispose();
+  }
+
   void _setDone(Task task, bool done) {
+    if (!_guard.take()) return;
     var failed = false;
     try {
-      setDone(ref, task, done);
+      setDone(context, task, done);
     } catch (_) {
       failed = true;
     }

@@ -94,17 +94,3 @@ class _When extends ConsumerWidget {
     );
   }
 }
-
-/// Ticks [task] off or opens it again. Throws if that cannot be saved.
-void setDone(WidgetRef ref, Task task, bool done) {
-  final repo = ref.read(taskRepoProvider);
-  final newest = repo.get(task.id);
-  if (newest == null) return;
-  repo.save(
-    newest.copyWith(doneAt: done ? ref.read(clockProvider).now() : null),
-    base: newest,
-    message: done
-        ? 'Finished the task "${taskName(newest)}"'
-        : 'Reopened the task "${taskName(newest)}"',
-  );
-}

@@ -7,12 +7,11 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/nav.dart';
 import '../../shell/page_top.dart';
-import '../../shell/undo.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
-import 'edit_dialog.dart';
 import 'goal_dialog.dart';
 import 'planner_data.dart';
+import 'planner_edits.dart';
 import 'task_dialog.dart';
 import 'task_row.dart';
 
@@ -26,9 +25,10 @@ class PlannerPage extends ConsumerStatefulWidget {
 }
 
 class _PlannerPageState extends ConsumerState<PlannerPage> {
-  /// What went wrong. What went well is in the bar of [showUndo].
+  /// What went wrong. What went well is in the Undo bar.
   String? _problem;
-  bool _started = false;
+  bool _started = false, _isEditing = false;
+  final _guard = TickGuard();
 
   @override
   void didChangeDependencies() {
@@ -43,62 +43,50 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     });
   }
 
-  void _say(String? problem) => setState(() => _problem = problem);
-
-  /// Runs [write] and says so if it could not be saved.
-  bool _try(VoidCallback write) {
-    try {
-      write();
-      _say(null);
-      return true;
-    } catch (_) {
-      _say('This could not be saved. Please try again.');
-      return false;
-    }
+  @override
+  void dispose() {
+    _guard.dispose();
+    super.dispose();
   }
 
+  void _say(String? problem) => setState(() => _problem = problem);
+
   Future<void> _openTask(Task task) async {
-    final repo = ref.read(taskRepoProvider);
-    final newest = task.id.isEmpty ? task : repo.get(task.id);
+    final newest = task.id.isEmpty
+        ? task
+        : ref.read(taskRepoProvider).get(task.id);
     if (newest == null) return _say('That task was deleted.');
-    final end = await editTask(context, newest);
-    if (!mounted || end != EditEnd.deleted) return;
-    final last = repo.get(newest.id) ?? newest;
-    final name = taskName(last);
-    if (_try(() => repo.delete(last.id, message: 'Deleted the task "$name"'))) {
-      showUndo(
-        context,
-        'Deleted "$name".',
-        () => repo.save(last, message: 'Restored the task "$name"'),
-      );
-    }
+    await _openOnce(() => editTask(context, newest));
   }
 
   Future<void> _openGoal(Goal goal) async {
-    final repo = ref.read(goalRepoProvider);
-    final newest = goal.id.isEmpty ? goal : repo.get(goal.id);
+    final newest = goal.id.isEmpty
+        ? goal
+        : ref.read(goalRepoProvider).get(goal.id);
     if (newest == null) return _say('That goal was deleted.');
-    final end = await editGoal(context, newest);
-    if (!mounted || end != EditEnd.deleted) return;
-    final last = repo.get(newest.id) ?? newest;
-    final name = goalName(last);
-    // The tasks keep the goal's id, so undoing brings the links back.
-    if (_try(() => repo.delete(last.id, message: 'Deleted the goal "$name"'))) {
-      showUndo(
-        context,
-        'Deleted "$name". Its tasks are still here.',
-        () => repo.save(last, message: 'Restored the goal "$name"'),
-      );
+    await _openOnce(() => editGoal(context, newest));
+  }
+
+  /// Several key presses can come before the dialog is there.
+  Future<void> _openOnce(Future<void> Function() open) async {
+    if (_isEditing) return;
+    _isEditing = true;
+    try {
+      await open();
+    } finally {
+      _isEditing = false;
     }
   }
 
   void _setDone(Task task, bool done) {
-    if (!_try(() => setDone(ref, task, done)) || !done) return;
-    showUndo(
-      context,
-      'Finished "${taskName(task)}".',
-      () => setDone(ref, task, false),
-    );
+    if (!_guard.take()) return;
+    String? problem;
+    try {
+      setDone(context, task, done);
+    } catch (_) {
+      problem = 'This could not be saved. Please try again.';
+    }
+    if (problem != _problem) _say(problem);
   }
 
   @override

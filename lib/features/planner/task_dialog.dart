@@ -8,10 +8,11 @@ import '../../data/repo.dart';
 import '../../shell/day_input.dart';
 import '../../ui/ui.dart';
 import 'edit_dialog.dart';
+import 'planner_edits.dart';
 import 'planner_data.dart';
 
 /// Edits [task], or a new one when its id is empty.
-Future<EditEnd> editTask(BuildContext context, Task task) {
+Future<void> editTask(BuildContext context, Task task) {
   final edit = _TaskEdit(task);
   return showEditDialog(
     context,
@@ -75,6 +76,9 @@ class _TaskFormState extends ConsumerState<_TaskForm> {
         (minutes < 1 || minutes > 24 * 60) && minutes != base.minutes) {
       return setState(() => _problem = 'Write the minutes, from 1 to 1440.');
     }
+    if (base.id.isNotEmpty && ref.read(taskRepoProvider).get(base.id) == null) {
+      return setState(() => _problem = deletedMeanwhile('task'));
+    }
     try {
       ref
           .read(taskRepoProvider)
@@ -93,8 +97,22 @@ class _TaskFormState extends ConsumerState<_TaskForm> {
     } catch (_) {
       return setState(() => _problem = notSaved);
     }
+    _finish();
+  }
+
+  void _finish() {
     _done = true;
-    Navigator.pop(context, EditEnd.saved);
+    Navigator.pop(context, true);
+  }
+
+  void _delete() {
+    if (_done) return;
+    try {
+      deleteTask(context, _edit.base.id);
+    } catch (_) {
+      return setState(() => _problem = 'This could not be deleted.');
+    }
+    _finish();
   }
 
   @override
@@ -148,7 +166,7 @@ class _TaskFormState extends ConsumerState<_TaskForm> {
           problem: _problem,
           saveLabel: isNew ? 'Add task' : 'Save',
           onSave: _save,
-          canDelete: !isNew,
+          onDelete: isNew ? null : _delete,
         ),
       ],
     );

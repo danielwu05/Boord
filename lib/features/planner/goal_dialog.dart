@@ -5,9 +5,10 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../ui/ui.dart';
 import 'edit_dialog.dart';
+import 'planner_edits.dart';
 
 /// Edits [goal], or a new one when its id is empty.
-Future<EditEnd> editGoal(BuildContext context, Goal goal) {
+Future<void> editGoal(BuildContext context, Goal goal) {
   final edit = _GoalEdit(goal);
   return showEditDialog(
     context,
@@ -81,6 +82,9 @@ class _GoalFormState extends ConsumerState<_GoalForm> {
     if (percent == null) {
       return setState(() => _problem = 'Write the progress, from 0 to 100.');
     }
+    if (base.id.isNotEmpty && ref.read(goalRepoProvider).get(base.id) == null) {
+      return setState(() => _problem = deletedMeanwhile('goal'));
+    }
     try {
       ref
           .read(goalRepoProvider)
@@ -96,8 +100,22 @@ class _GoalFormState extends ConsumerState<_GoalForm> {
     } catch (_) {
       return setState(() => _problem = notSaved);
     }
+    _finish();
+  }
+
+  void _finish() {
     _done = true;
-    Navigator.pop(context, EditEnd.saved);
+    Navigator.pop(context, true);
+  }
+
+  void _delete() {
+    if (_done) return;
+    try {
+      deleteGoal(context, _edit.base.id);
+    } catch (_) {
+      return setState(() => _problem = 'This could not be deleted.');
+    }
+    _finish();
   }
 
   @override
@@ -149,7 +167,7 @@ class _GoalFormState extends ConsumerState<_GoalForm> {
           problem: _problem,
           saveLabel: isNew ? 'Add goal' : 'Save',
           onSave: _save,
-          canDelete: !isNew,
+          onDelete: isNew ? null : _delete,
         ),
       ],
     );

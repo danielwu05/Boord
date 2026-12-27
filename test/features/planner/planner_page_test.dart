@@ -6,7 +6,9 @@ import 'package:borrd/data/store.dart';
 import 'package:borrd/features/planner/goal_dialog.dart';
 import 'package:borrd/features/planner/planner_today.dart';
 import 'package:borrd/features/planner/task_dialog.dart';
+import 'package:borrd/shell/nav.dart';
 import 'package:borrd/shell/registry.dart';
+import 'package:borrd/shell/shell.dart';
 import 'package:borrd/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -167,6 +169,7 @@ void main() {
     expect(find.text('Undo'), findsNothing);
     expect(tasks().single.doneAt, isNull);
     failing.failing = false;
+    await tester.pump(const Duration(milliseconds: 300));
     await press(tester, find.byType(CheckBox));
     expect(find.textContaining('could not be saved'), findsNothing);
     expect(tasks().single.doneAt, isNotNull);
@@ -183,10 +186,9 @@ void main() {
     for (final name in ['Read', 'Pass']) {
       await press(tester, find.text(name));
       await press(tester, find.text('Delete'));
-      expect(find.textContaining('could not be saved'), findsOneWidget);
+      expect(find.text('This could not be deleted.'), findsOneWidget);
       expect(find.text('Undo'), findsNothing);
-      await press(tester, find.bySemanticsLabel('Close the message'));
-      expect(find.textContaining('could not be saved'), findsNothing);
+      await press(tester, find.text('Close'));
     }
     expect((tasks().length, goals().length), (1, 1));
   });
@@ -205,6 +207,177 @@ void main() {
       expect(find.text('Precious'), findsOneWidget);
       await press(tester, find.text('Close'));
       await press(tester, find.text('Discard'));
+    }
+  });
+
+  /// Two taps at one place, [apart] from each other.
+  Future<void> tapTwice(
+    WidgetTester tester,
+    Finder target, {
+    int apart = 120,
+  }) async {
+    final at = tester.getCenter(target);
+    await tester.tapAt(at);
+    await tester.pump(Duration(milliseconds: apart));
+    await tester.tapAt(at);
+    await tester.pumpAndSettle();
+  }
+
+  for (final (name, child) in [
+    ('the page', null),
+    ('the Today block', _scroll(const PlanBlock())),
+  ]) {
+    testWidgets('a double tap on $name ticks one task, two taps tick two', (
+      tester,
+    ) async {
+      for (final title in ['A', 'B', 'C']) {
+        addTask(title, due: today);
+      }
+      int done() => tasks().where((task) => task.doneAt != null).length;
+      await show(tester, child);
+      await tapTwice(tester, find.byType(CheckBox).first);
+      expect(done(), 1);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tapTwice(tester, find.byType(CheckBox).first, apart: 350);
+      expect(done(), 3);
+    });
+  }
+
+  testWidgets('a tick on Today can be undone', (tester) async {
+    addTask('Now', due: today);
+    await show(tester, appPage('today'));
+    await tester.pumpAndSettle();
+    await press(tester, find.byType(CheckBox));
+    expect(tasks().single.doneAt, isNotNull);
+    expect(undoBar('Finished "Now".'), findsOneWidget);
+    await press(tester, find.text('Undo'));
+    expect(tasks().single.doneAt, isNull);
+  });
+
+  testWidgets('Undo of a tick leaves a later one alone', (tester) async {
+    addTask('Now');
+    await show(tester);
+    await press(tester, find.byType(CheckBox));
+    // Another device opens it and finishes it again.
+    final later = testTime.add(const Duration(minutes: 5));
+    write((batch) => batch.save(tasks().single.copyWith(doneAt: later)));
+    await tester.pumpAndSettle();
+    await press(tester, find.text('Undo'));
+    expect(tasks().single.doneAt!.isAtSameMomentAs(later), isTrue);
+    expect(find.textContaining('was changed since'), findsOneWidget);
+  });
+
+  testWidgets('Undo of a deletion leaves an item that is back alone', (
+    tester,
+  ) async {
+    final task = addTask('Read');
+    final goal = addGoal('Pass');
+    await show(tester);
+    for (final (old, name, newer) in <(Model, String, Model)>[
+      (task, 'Read', task.copyWith(title: 'Newer')),
+      (goal, 'Pass', goal.copyWith(title: 'Newer')),
+    ]) {
+      await press(tester, find.text(name));
+      await press(tester, find.text('Delete'));
+      expect(store.get(old.type, old.id)!.deleted, isTrue);
+      write((batch) => batch.save(newer));
+      await tester.pumpAndSettle();
+      await press(tester, find.text('Undo'));
+      expect(find.textContaining('was changed since'), findsOneWidget);
+      expect(store.get(old.type, old.id)!.fields['title'], 'Newer');
+      await press(tester, find.bySemanticsLabel('Close the message'));
+    }
+  });
+
+  testWidgets('an item that was deleted elsewhere is not saved over', (
+    tester,
+  ) async {
+    final task = addTask('Read');
+    final goal = addGoal('Pass');
+    await show(tester);
+    for (final (item, name, field) in <(Model, String, String)>[
+      (task, 'Read', 'Task'),
+      (goal, 'Pass', 'Goal'),
+    ]) {
+      await press(tester, find.text(name));
+      await tester.enterText(input(field), 'Typed');
+      write((batch) => batch.delete(item));
+      await press(tester, find.text('Save'));
+      expect(find.textContaining('was deleted, so it was'), findsOneWidget);
+      expect(find.text('Typed'), findsOneWidget);
+      expect(store.get(item.type, item.id)!.deleted, isTrue);
+      await press(tester, find.text('Close'));
+      await press(tester, find.text('Discard'));
+    }
+  });
+
+  testWidgets('an open editor outlasts a change of the page', (tester) async {
+    final task = addTask('Read');
+    await show(tester, const Shell());
+    await tester.pumpAndSettle();
+    void leave(String page) =>
+        goTo(tester.element(find.byType(PageHost)), page);
+    leave('planner');
+    await tester.pumpAndSettle();
+    await press(tester, find.widgetWithText(Btn, 'Task'));
+    await tester.enterText(input('Task'), 'Half a thought');
+    leave('habits');
+    await tester.pumpAndSettle();
+    expect(find.text('Discard your changes?'), findsOneWidget);
+    // Also when the question itself is closed that way.
+    leave('life');
+    await tester.pumpAndSettle();
+    expect(find.text('Half a thought'), findsOneWidget);
+    await press(tester, find.text('Add task'));
+    expect(tasks().map((task) => task.title), contains('Half a thought'));
+
+    // Deleting and Undo do not need the page either.
+    leave('planner');
+    await tester.pumpAndSettle();
+    await press(tester, find.text('Read'));
+    await tester.enterText(input('Task'), 'Read on');
+    leave('habits');
+    await tester.pumpAndSettle();
+    await press(tester, find.text('Keep editing'));
+    await press(tester, find.text('Delete'));
+    expect(tasks().byId(task.id), isNull);
+    await press(tester, find.text('Undo'));
+    expect(tasks().byId(task.id), task);
+  });
+
+  testWidgets('several presses in one frame open one dialog', (tester) async {
+    addTask('Read');
+    addGoal('Pass');
+    await show(tester);
+    for (final target in [
+      find.descendant(
+        of: find.widgetWithText(Btn, 'Task'),
+        matching: find.text('Task'),
+      ),
+      find.descendant(
+        of: find.widgetWithText(Btn, 'Goal'),
+        matching: find.text('Goal'),
+      ),
+      find.text('Read'),
+      find.text('Pass'),
+    ]) {
+      Focus.of(
+        tester.element(
+          find
+              .descendant(
+                of: find.ancestor(of: target, matching: find.byType(Pressable)),
+                matching: find.byType(Text),
+              )
+              .first,
+        ),
+      ).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('dialog')), findsOneWidget);
+      await press(tester, find.text('Close'));
+      expect(find.byKey(const Key('dialog')), findsNothing);
     }
   });
 

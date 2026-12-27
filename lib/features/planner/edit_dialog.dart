@@ -3,31 +3,35 @@ import 'package:flutter/widgets.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 
-/// How an edit ended.
-enum EditEnd { saved, deleted, closed }
-
 const notSaved = 'This could not be saved. Your changes are still here.';
 
-/// Shows a form in a dialog. When it is closed while [isChanged], it asks
-/// before anything typed is thrown away. The form reads its values from an
-/// object that outlives the dialog, so "Keep editing" shows them again.
-Future<EditEnd> showEditDialog(
+/// For a [what] that another device deleted while it was being edited.
+String deletedMeanwhile(String what) =>
+    'This $what was deleted, so it was not saved. What you typed is still here.';
+
+/// Shows a form in a dialog. The form closes it with true when it is finished.
+/// When it is closed otherwise while [isChanged], this asks before anything
+/// typed is thrown away. The form reads its values from an object that outlives
+/// the dialog, so "Keep editing" shows them again.
+///
+/// Opening another page closes all dialogs. The question then comes over that
+/// page, so nothing here may depend on the first one.
+Future<void> showEditDialog(
   BuildContext context, {
   required String title,
   required bool Function() isChanged,
   required WidgetBuilder builder,
 }) async {
+  final root = Navigator.of(context, rootNavigator: true);
   while (true) {
-    if (!context.mounted) break;
-    final end = await showBorrdDialog<EditEnd>(
-      context,
+    final finished = await showBorrdDialog<bool>(
+      root.context,
       title: title,
       builder: builder,
     );
-    if (end != null) return end;
-    if (!isChanged() || !context.mounted) break;
+    if ((finished ?? false) || !isChanged() || !root.mounted) return;
     final discard = await showBorrdDialog<bool>(
-      context,
+      root.context,
       title: 'Discard your changes?',
       builder: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -49,9 +53,8 @@ Future<EditEnd> showEditDialog(
         ],
       ),
     );
-    if (discard ?? false) break;
+    if ((discard ?? false) || !root.mounted) return;
   }
-  return EditEnd.closed;
 }
 
 /// The end of a form: what is wrong, and its buttons.
@@ -61,13 +64,15 @@ class FormEnd extends StatelessWidget {
     this.problem,
     required this.saveLabel,
     required this.onSave,
-    this.canDelete = false,
+    this.onDelete,
   });
 
   final String? problem;
   final String saveLabel;
   final VoidCallback onSave;
-  final bool canDelete;
+
+  /// Null for a new item.
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -84,11 +89,7 @@ class FormEnd extends StatelessWidget {
         runSpacing: 8,
         children: [
           Btn(saveLabel, primary: true, onPressed: onSave),
-          if (canDelete)
-            Btn(
-              'Delete',
-              onPressed: () => Navigator.pop(context, EditEnd.deleted),
-            ),
+          if (onDelete != null) Btn('Delete', onPressed: onDelete),
         ],
       ),
     ],
