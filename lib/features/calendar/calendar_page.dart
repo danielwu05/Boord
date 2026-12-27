@@ -43,7 +43,7 @@ class CalendarLook extends Notifier<CalendarLookState> {
         : {...state.off, category},
   );
 
-  /// Turns [category] back on, for something new in it.
+  /// Turns [category] back on, for something that was just put in it.
   void reveal(Category category) {
     if (state.off.contains(category)) toggle(category);
   }
@@ -95,7 +95,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       case null:
         break;
       case EventSaved(event: final saved):
-        if (event.id.isEmpty) {
+        if (event.id.isEmpty || saved.category != event.category) {
           ref.read(calendarLookProvider.notifier).reveal(saved.category);
         }
         final (first, last) = _range(ref.read(calendarLookProvider).view);
@@ -103,15 +103,12 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
           setState(() => _chosen = Day.of(saved.start));
         }
       case EventDeleted(event: final deleted):
-        showUndo(
-          context,
-          'Deleted "${deleted.title}"',
+        showUndo(context, 'Deleted "${deleted.title}"', () {
+          // Another device may have brought it back with other changes.
+          if (repo.get(deleted.id) != null) throw _Changed(deleted.title);
           // Without a base, so that it returns whole.
-          () => repo.save(
-            deleted,
-            message: 'Restored the event "${deleted.title}"',
-          ),
-        );
+          repo.save(deleted, message: 'Restored the event "${deleted.title}"');
+        });
     }
   }
 
@@ -231,6 +228,16 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       CalendarView.month => DateFormat('MMMM y').format(first.at(12)),
     };
   }
+}
+
+/// Why Undo leaves an event as it is. The Undo bar shows it.
+class _Changed implements Exception {
+  const _Changed(this.title);
+
+  final String title;
+
+  @override
+  String toString() => '"$title" was changed since.';
 }
 
 class _Filters extends StatelessWidget {

@@ -1,3 +1,4 @@
+import 'package:borrd/core/clock.dart';
 import 'package:borrd/core/day.dart';
 import 'package:borrd/data/models.dart';
 import 'package:borrd/data/providers.dart';
@@ -438,6 +439,59 @@ void main() {
     expect(find.text('At 13'), findsOneWidget);
   });
 
+  testWidgets('undo leaves an event alone that came back meanwhile', (
+    tester,
+  ) async {
+    final data = TestData();
+    final event = data.event('Exam', testDay.at(12), testDay.at(13));
+    await show(tester);
+    await press(tester, find.text('12:00 Exam'));
+    await press(tester, find.text('Delete'));
+    final back = data.save(event.copyWith(title: 'Oral exam', notes: 'Room 2'));
+    await press(tester, find.text('Undo'));
+    expect(data.events, [back]);
+    expect(
+      find.text('This could not be undone. "Exam" was changed since.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('an event moved to a category that is off turns it on', (
+    tester,
+  ) async {
+    final data = TestData();
+    data.event('Exam', testDay.at(12), testDay.at(13));
+    await show(tester);
+    await press(tester, find.text('Study'));
+    await press(tester, find.text('12:00 Exam'));
+    await press(tester, find.text('Study').last);
+    await press(tester, find.text('Save'));
+    expect(data.events.single.category, Category.study);
+    expect(find.text('12:00 Exam'), findsOneWidget);
+  });
+
+  testWidgets('the Today block moves on when an item ends while it is built', (
+    tester,
+  ) async {
+    final data = TestData();
+    for (var hour = 8; hour < 15; hour++) {
+      data.event('At $hour', testDay.at(hour), testDay.at(hour + 1));
+    }
+    final end = testDay.at(9);
+    final clock = _SteppingClock(testDay.at(8, 30));
+    await pumpAt(tester, inShell(const AgendaBlock()), clock: clock);
+    clock
+      ..current = end.subtract(const Duration(microseconds: 1))
+      ..next = end;
+    tester.element(find.byType(AgendaBlock)).markNeedsBuild();
+    await tester.pump();
+    expect(find.text('At 8'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 2));
+    await tester.pump();
+    expect(find.text('At 8'), findsNothing);
+    expect(find.text('At 13'), findsOneWidget);
+  });
+
   testWidgets('filters, with Show all dimmed until something is filtered', (
     tester,
   ) async {
@@ -781,6 +835,20 @@ void main() {
         });
       }
     }
+  }
+}
+
+/// Goes on to [next] once it has been read.
+class _SteppingClock extends FakeClock {
+  _SteppingClock(super.current);
+
+  DateTime? next;
+
+  @override
+  DateTime now() {
+    final time = current;
+    current = next ?? current;
+    return time;
   }
 }
 

@@ -31,15 +31,18 @@ class _AgendaBlockState extends ConsumerState<AgendaBlock> {
     super.dispose();
   }
 
-  /// Builds again once [end] has passed. Looks at the clock at least once a
-  /// minute, since timers stand still while the device sleeps.
-  void _wait(DateTime end) {
-    final time = end.difference(ref.read(clockProvider).now());
-    if (time <= Duration.zero) return setState(() {});
+  /// Builds again once [end] has passed, which is after [now]. Looks at the
+  /// clock at least once a minute, since timers stand still while the device
+  /// sleeps.
+  void _wait(DateTime end, DateTime now) {
+    final time = end.difference(now);
     const most = Duration(minutes: 1);
     _timer = Timer(
       time < most ? time + const Duration(milliseconds: 1) : most,
-      () => _wait(end),
+      () {
+        final now = ref.read(clockProvider).now();
+        end.isAfter(now) ? _wait(end, now) : setState(() {});
+      },
     );
   }
 
@@ -65,7 +68,7 @@ class _AgendaBlockState extends ConsumerState<AgendaBlock> {
     ];
     // Only then something else takes the place of what is over.
     if (all.length > shown.length && ends.isNotEmpty) {
-      _wait(ends.reduce((a, b) => a.isBefore(b) ? a : b));
+      _wait(ends.reduce((a, b) => a.isBefore(b) ? a : b), now);
     }
     final note = _note(plan);
     return Block(
