@@ -7,7 +7,9 @@ import '../../data/repo.dart';
 import '../../shell/module.dart' show textMatches;
 import '../../shell/nav.dart';
 import '../../shell/page_top.dart';
+import '../../shell/undo.dart';
 import '../../ui/ui.dart';
+import 'held_notes.dart';
 import 'mastery.dart';
 import 'topic_detail.dart';
 import 'topic_dialogs.dart';
@@ -25,9 +27,6 @@ class _TopicsPageState extends ConsumerState<TopicsPage> {
   final _open = <String>[];
   bool _started = false;
 
-  /// The topic to bring back with Undo.
-  Topic? _deleted;
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -38,11 +37,23 @@ class _TopicsPageState extends ConsumerState<TopicsPage> {
 
   void _back() => setState(_open.removeLast);
 
-  void _undo(Topic topic) {
-    ref
-        .read(topicRepoProvider)
-        .save(topic, message: 'Restored the topic "${topic.name}"');
-    setState(() => _deleted = null);
+  void _deleted(DeletedTopic deleted) {
+    if (!mounted) return;
+    setState(_open.clear);
+    final repos = ref.read(reposProvider);
+    final (:topic, cards: list) = deleted;
+    showUndo(
+      context,
+      list.isEmpty
+          ? 'Deleted "${topic.name}"'
+          : 'Deleted "${topic.name}" and its ${cards(list.length)}',
+      () => repos.commit('Restored the topic "${topic.name}"', (batch) {
+        batch.save(topic);
+        for (final card in list) {
+          batch.save(card);
+        }
+      }),
+    );
   }
 
   @override
@@ -55,37 +66,22 @@ class _TopicsPageState extends ConsumerState<TopicsPage> {
     return OnBack(
       onBack: topic == null ? null : _back,
       child: topic == null
-          ? _TopicList(
-              deleted: _deleted,
-              onUndo: _undo,
-              onOpen: (topic) => setState(() => _open.add(topic.id)),
-            )
+          ? _TopicList(onOpen: (topic) => setState(() => _open.add(topic.id)))
           : TopicDetail(
               key: ValueKey(topic.id),
               topic: topic,
               onBack: _back,
               onOpen: (other) => setState(() => _open.add(other.id)),
-              onDeleted: (topic, {required canUndo}) {
-                if (!mounted) return;
-                setState(() {
-                  _open.clear();
-                  _deleted = canUndo ? topic : null;
-                });
-              },
+              onDeleted: _deleted,
             ),
     );
   }
 }
 
 class _TopicList extends ConsumerStatefulWidget {
-  const _TopicList({
-    required this.deleted,
-    required this.onUndo,
-    required this.onOpen,
-  });
+  const _TopicList({required this.onOpen});
 
-  final Topic? deleted;
-  final ValueChanged<Topic> onUndo, onOpen;
+  final ValueChanged<Topic> onOpen;
 
   @override
   ConsumerState<_TopicList> createState() => _TopicListState();
@@ -124,6 +120,7 @@ class _TopicListState extends ConsumerState<_TopicList> {
             ),
           ],
         ),
+        const HeldTopics(),
         Block(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -136,15 +133,6 @@ class _TopicListState extends ConsumerState<_TopicList> {
                       _query = text.trim();
                       _shown = _step;
                     }),
-                  ),
-                ),
-              if (widget.deleted case final deleted?)
-                ListRow(
-                  text: 'Deleted "${deleted.name}"',
-                  trailing: Btn(
-                    'Undo',
-                    small: true,
-                    onPressed: () => widget.onUndo(deleted),
                   ),
                 ),
               if (topics.isEmpty)

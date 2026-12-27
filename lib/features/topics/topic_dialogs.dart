@@ -71,6 +71,13 @@ class _TopicNameFormState extends ConsumerState<TopicNameForm> {
     }
     final Topic saved;
     try {
+      if (topic != null && ref.read(topicRepoProvider).get(topic.id) == null) {
+        return setState(
+          () => _problem =
+              'This topic was deleted, so it was not saved. What you typed is '
+              'still here.',
+        );
+      }
       saved = ref
           .read(topicRepoProvider)
           .save(
@@ -123,18 +130,23 @@ class _TopicNameFormState extends ConsumerState<TopicNameForm> {
 
 String cards(int count) => count == 1 ? '1 card' : '${full(count)} cards';
 
-/// Deletes [topic] with its cards, after asking when it has any. Returns
-/// whether it was deleted, and whether that can be undone by saving it again.
-Future<({bool deleted, bool canUndo})> deleteTopic(
+/// A topic and its cards as they were just before they were deleted.
+typedef DeletedTopic = ({Topic topic, List<Flashcard> cards});
+
+/// Deletes [topic] with its cards, after asking when it has any. Returns what
+/// was deleted, or null. [takeTyped] gives the notes that are not saved yet, so
+/// that they are part of it.
+Future<DeletedTopic?> deleteTopic(
   BuildContext context,
-  Topic topic,
-) async {
+  Topic topic, {
+  String? Function()? takeTyped,
+}) async {
   final container = ProviderScope.containerOf(context, listen: false);
-  int count() => container
-      .read(flashcardsProvider)
-      .where((card) => card.topicId == topic.id)
-      .length;
-  final asked = count();
+  List<Flashcard> own() => [
+    for (final card in container.read(flashcardsProvider))
+      if (card.topicId == topic.id) card,
+  ];
+  final asked = own().length;
   if (asked > 0) {
     final sure = await confirm(
       context,
@@ -144,16 +156,23 @@ Future<({bool deleted, bool canUndo})> deleteTopic(
           'Its study sessions and past reviews stay.',
       action: 'Delete',
     );
-    if (!sure) return (deleted: false, canUndo: false);
+    if (!sure) return null;
   }
-  final now = count();
+  final newest = container.read(topicRepoProvider).get(topic.id);
+  if (newest == null) return null;
+  final deleted = own();
   container
       .read(reposProvider)
       .deleteTopicWithCards(
         topic.id,
-        message: now == 0
-            ? 'Deleted the topic "${topic.name}"'
-            : 'Deleted the topic "${topic.name}" and its ${cards(now)}',
+        message: deleted.isEmpty
+            ? 'Deleted the topic "${newest.name}"'
+            : 'Deleted the topic "${newest.name}" and its '
+                  '${cards(deleted.length)}',
       );
-  return (deleted: true, canUndo: now == 0);
+  final typed = takeTyped?.call();
+  return (
+    topic: typed == null ? newest : newest.copyWith(notes: typed),
+    cards: deleted,
+  );
 }

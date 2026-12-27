@@ -3,15 +3,17 @@ import 'package:borrd/data/models.dart';
 import 'package:borrd/data/record.dart';
 import 'package:borrd/data/repo.dart';
 import 'package:borrd/data/store.dart';
+import 'package:borrd/features/topics/held_notes.dart';
 import 'package:borrd/features/topics/prerequisites.dart';
 import 'package:borrd/features/topics/topic_dialogs.dart';
 import 'package:borrd/features/topics/topics_page.dart';
-import 'package:borrd/shell/nav.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../data/store_helpers.dart' show sync;
 import '../../helpers/pump.dart';
+import '../../helpers/shell.dart';
 
 const _long =
     'The thermodynamics of irreversible processes in open systems far away '
@@ -62,10 +64,7 @@ void main() {
         message: 'seed',
       );
 
-  Widget page([Topic? args]) => VisitScope(
-    visit: Visit('topics', args),
-    child: const SingleChildScrollView(child: TopicsPage()),
-  );
+  Widget page([Topic? args]) => appPage('topics', args: args);
   final input = find.byType(EditableText);
   Future<void> press(WidgetTester tester, String text) async {
     final button = find.text(text).last;
@@ -192,6 +191,27 @@ void main() {
     // The deleted prerequisite is not shown, and nothing breaks.
     await press(tester, 'Waves');
     expect(find.textContaining('Nothing yet.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('undo restores a topic and its cards in one commit', (
+    tester,
+  ) async {
+    final a = topic('Optics', notes: 'n');
+    card(a);
+    card(a);
+    await pumpAt(tester, page(a));
+    await press(tester, 'Delete');
+    repos
+        .of(RecordTypes.topic)
+        .save(a.copyWith(name: 'Light'), message: 'elsewhere');
+    await press(tester, 'Delete');
+    expect(topics(), isEmpty);
+    final before = store.history().length;
+    await press(tester, 'Undo');
+    expect((topics().single.name, topics().single.notes), ('Light', 'n'));
+    expect(repos.of(RecordTypes.flashcard).all(), hasLength(2));
+    expect(store.history(), hasLength(before + 1));
   });
 
   testWidgets('a topic without cards comes back with undo and its last notes', (
@@ -319,6 +339,138 @@ void main() {
       expect(get(a).notes, 'done');
       expect(store.conflicts(), isEmpty);
     });
+  });
+
+  testWidgets('saving a topic deleted elsewhere does not bring it back', (
+    tester,
+  ) async {
+    final a = topic('Optics');
+    await pumpAt(tester, page(a));
+    await press(tester, 'Rename');
+    await tester.enterText(input.last, 'Light');
+    repos.of(RecordTypes.topic).delete(a.id, message: 'elsewhere');
+    await tester.pump();
+    await press(tester, 'Save');
+    expect(topics(), isEmpty);
+    expect(find.textContaining('This topic was deleted'), findsOneWidget);
+    expect(find.text('Light'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  group('notes of a topic deleted elsewhere', () {
+    const kept = 'was deleted on another device. Your notes are kept.';
+
+    void deleteElsewhere(Topic topic) {
+      final other = Store.memory(clock: clock, device: 'b');
+      sync(store, other);
+      other.commit('there', [Change.delete('topic', topic.id)]);
+      sync(store, other);
+      other.close();
+    }
+
+    /// Types into [topic] and deletes it before the notes are saved.
+    Future<void> lose(WidgetTester tester, Topic topic, String text) async {
+      await press(tester, topic.name);
+      await tester.enterText(input, text);
+      deleteElsewhere(topic);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('are offered back, each of them', (tester) async {
+      final a = topic('Optics', notes: 'old'), b = topic('Waves');
+      await pumpAt(tester, page());
+      await lose(tester, a, 'Lenses');
+      await lose(tester, b, 'Ripples');
+      expect(find.text('"Optics" $kept'), findsOneWidget);
+      expect(find.text('"Waves" $kept'), findsOneWidget);
+      expect(topics(), isEmpty);
+      // It stays.
+      await tester.pump(const Duration(minutes: 2));
+      expect(find.text('"Optics" $kept'), findsOneWidget);
+
+      await tester.tap(find.text('Bring back the topic').first);
+      await tester.pumpAndSettle();
+      expect(topics().single.notes, 'Lenses');
+      expect(find.text('"Optics" $kept'), findsNothing);
+      expect(store.conflicts(), isEmpty);
+
+      await press(tester, 'Discard');
+      expect(find.text('"Waves" $kept'), findsNothing);
+      expect(topics(), hasLength(1));
+      await press(tester, 'Undo');
+      expect(find.text('"Waves" $kept'), findsOneWidget);
+    });
+
+    testWidgets('are saved back when the app closes', (tester) async {
+      final a = topic('Optics');
+      await pumpAt(tester, page());
+      await lose(tester, a, 'Lenses');
+      expect(topics(), isEmpty);
+      await tester.binding.handleRequestAppExit();
+      await tester.pumpAndSettle();
+      expect(topics().single.notes, 'Lenses');
+      expect(find.text('"Optics" $kept'), findsNothing);
+    });
+
+    testWidgets('are kept when the pause ran out first', (tester) async {
+      final a = topic('Optics');
+      await pumpAt(tester, page(a));
+      await tester.enterText(input, 'Lenses');
+      deleteElsewhere(a);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pumpAndSettle();
+      expect(find.text('"Optics" $kept'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+
+    testWidgets('join the topic when it returns by itself', (tester) async {
+      final a = topic('Optics', notes: 'old');
+      await pumpAt(tester, page());
+      await lose(tester, a, 'Lenses');
+      repos.of(RecordTypes.topic).save(a, message: 'elsewhere');
+      await tester.pumpAndSettle();
+      expect(topics().single.notes, 'Lenses');
+      expect(find.text('"Optics" $kept'), findsNothing);
+    });
+
+    testWidgets('are not offered for a topic deleted here', (tester) async {
+      final a = topic('Optics');
+      await pumpAt(tester, page(a));
+      await tester.enterText(input, 'Lenses');
+      await press(tester, 'Delete');
+      expect(find.textContaining(kept), findsNothing);
+    });
+
+    testWidgets('fit', (tester) async {
+      final a = topic(_long);
+      await pumpAt(tester, page());
+      await lose(tester, a, 'Lenses');
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(TopicsPage)),
+      );
+      final held = container.read(heldNotesProvider);
+      await expectNoOverflowEverywhere(
+        tester,
+        (_) => ProviderScope(
+          overrides: [heldNotesProvider.overrideWithBuild((_, _) => held)],
+          child: const SingleChildScrollView(child: HeldTopics()),
+        ),
+      );
+    });
+  });
+
+  testWidgets('shows newer text when what was typed is erased', (tester) async {
+    final a = topic('Optics', notes: 'old');
+    await pumpAt(tester, page(a));
+    await tester.enterText(input, 'old and');
+    editElsewhere(a, 'newer');
+    await tester.pump();
+    await tester.enterText(input, 'old');
+    await tester.pump();
+    expect(tester.widget<EditableText>(input).controller.text, 'newer');
+    await tester.pump(const Duration(seconds: 2));
+    expect(get(a).notes, 'newer');
+    expect(store.conflicts(), isEmpty);
   });
 
   group('prerequisites', () {

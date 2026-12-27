@@ -9,6 +9,7 @@ import '../../shell/format.dart';
 import '../../shell/nav.dart';
 import '../../shell/page_top.dart';
 import '../../ui/ui.dart';
+import 'held_notes.dart';
 import 'mastery.dart';
 import 'prerequisites.dart';
 import 'topic_dialogs.dart';
@@ -29,7 +30,7 @@ class TopicDetail extends StatefulWidget {
 
   /// Opens another topic.
   final ValueChanged<Topic> onOpen;
-  final void Function(Topic topic, {required bool canUndo}) onDeleted;
+  final ValueChanged<DeletedTopic> onDeleted;
 
   @override
   State<TopicDetail> createState() => _TopicDetailState();
@@ -40,13 +41,13 @@ class _TopicDetailState extends State<TopicDetail> {
 
   Future<void> _delete() async {
     _notes.currentState?.save();
-    final container = ProviderScope.containerOf(context, listen: false);
-    // With the notes just saved, for Undo.
-    final topic = container.read(topicRepoProvider).get(widget.topic.id);
-    if (topic == null) return;
     final onDeleted = widget.onDeleted;
-    final result = await deleteTopic(context, topic);
-    if (result.deleted) onDeleted(topic, canUndo: result.canUndo);
+    final deleted = await deleteTopic(
+      context,
+      widget.topic,
+      takeTyped: () => _notes.currentState?.takeTyped(),
+    );
+    if (deleted != null) onDeleted(deleted);
   }
 
   @override
@@ -68,6 +69,7 @@ class _TopicDetailState extends State<TopicDetail> {
             ),
           ],
         ),
+        const HeldTopics(),
         TwoCol(
           first: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

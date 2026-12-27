@@ -10,6 +10,7 @@ import '../../data/repo.dart';
 import '../../data/store.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
+import 'held_notes.dart';
 import 'note_versions.dart';
 
 /// The notes of a topic. They are saved shortly after the last key and every
@@ -26,6 +27,7 @@ class TopicNotes extends ConsumerStatefulWidget {
 
 class TopicNotesState extends ConsumerState<TopicNotes> {
   late final Repo<Topic> _repo;
+  late final HeldNotes _held;
   late final AppLifecycleListener _lifecycle;
   late final TextEditingController _text;
   final _focus = FocusNode();
@@ -47,6 +49,9 @@ class TopicNotesState extends ConsumerState<TopicNotes> {
   void initState() {
     super.initState();
     _repo = ref.read(topicRepoProvider);
+    // Before the listener below, so that this one hears of closing first and
+    // saves back what it then holds.
+    _held = ref.read(heldNotesProvider.notifier);
     _base = widget.topic;
     _text = TextEditingController(text: _base.notes);
     _focus.addListener(() {
@@ -56,9 +61,9 @@ class TopicNotesState extends ConsumerState<TopicNotes> {
       onInactive: save,
       onHide: save,
       onPause: save,
-      onDetach: save,
+      onDetach: _close,
       onExitRequested: () async {
-        save();
+        _close();
         return AppExitResponse.exit;
       },
     );
@@ -79,7 +84,15 @@ class TopicNotesState extends ConsumerState<TopicNotes> {
     _stopTimers();
     _lifecycle.dispose();
     try {
-      if (_isTyped && _repo.get(_base.id) != null) _write();
+      if (_isTyped) {
+        if (_repo.get(_base.id) != null) {
+          _write();
+        } else {
+          // Providers cannot change while widgets are removed.
+          final held = _held, base = _base, notes = _text.text;
+          scheduleMicrotask(() => held.hold(base, notes));
+        }
+      }
     } catch (error, stack) {
       // Too late to show it, and throwing would leave the page half removed.
       FlutterError.reportError(
@@ -103,20 +116,44 @@ class TopicNotesState extends ConsumerState<TopicNotes> {
     message: 'Edited the notes of "${_base.name}"',
   );
 
+  void _close() {
+    save();
+    _held.saveBack();
+  }
+
+  /// The notes that are not saved yet, or null. They count as saved from now,
+  /// because the caller keeps them.
+  String? takeTyped() {
+    if (!_isTyped) return null;
+    _stopTimers();
+    _base = _base.copyWith(notes: _text.text);
+    return _base.notes;
+  }
+
   void _onTyped(String _) {
+    if (!_isTyped) {
+      // Nothing is typed any more, so a text that arrived meanwhile shows.
+      _stopTimers();
+      final newest = _repo.get(_base.id);
+      if (newest != null && newest.notes != _base.notes) {
+        _base = newest;
+        _text.text = newest.notes;
+      }
+      return;
+    }
     _pause?.cancel();
     _pause = Timer(const Duration(seconds: 1), save);
     _limit ??= Timer(const Duration(seconds: 10), save);
   }
 
-  /// Saves what is typed now. Does nothing for a deleted topic, which saving
-  /// would bring back.
+  /// Saves what is typed now. For a deleted topic, which saving would bring
+  /// back, it is held instead.
   void save() {
     _stopTimers();
     if (!mounted || !_isTyped) return;
     String? problem;
     try {
-      if (_repo.get(_base.id) == null) return;
+      if (_repo.get(_base.id) == null) return _held.hold(_base, _text.text);
       _write();
     } catch (e) {
       problem =
