@@ -27,7 +27,8 @@ class CardsDone extends ConsumerWidget {
   /// Cards that come back later today.
   final List<QueueItem> waiting;
 
-  /// Cards due today in decks that are not part of this review.
+  /// Cards due today that are not part of this review, because of their deck or
+  /// tags.
   final int dueElsewhere;
   final int postponed;
   final bool Function(Flashcard card)? inScope;
@@ -67,7 +68,7 @@ class CardsDone extends ConsumerWidget {
             '${dayText(next.day, today, order)}.',
       if (dueElsewhere > 0)
         '${count(dueElsewhere, 'card')} '
-            '${dueElsewhere == 1 ? 'is' : 'are'} still due in other decks.',
+            '${dueElsewhere == 1 ? 'is' : 'are'} still due outside this review.',
     ];
     return Block(
       title: waiting.isNotEmpty

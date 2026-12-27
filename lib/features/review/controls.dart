@@ -135,6 +135,23 @@ class ConfidenceBar extends StatelessWidget {
   );
 }
 
+/// Says that something could not be saved, and why.
+class Problem extends StatelessWidget {
+  const Problem(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    child: Semantics(
+      container: true,
+      liveRegion: true,
+      child: Text(text, style: body(context, weight: FontWeight.w700)),
+    ),
+  );
+}
+
 /// Names the keys of a step. Phones have no room to spare, and rarely keys.
 class KeyHint extends StatelessWidget {
   const KeyHint(this.text, {super.key});
@@ -155,13 +172,14 @@ class KeyHint extends StatelessWidget {
 }
 
 /// Ignores taps just after a step. The buttons of the next step are in the
-/// same place, so the second tap of a double tap would press one of them.
+/// same place, so the second tap of a double tap would press one of them. The
+/// same goes for a grade key that is pressed twice.
 mixin StepGuard<T extends StatefulWidget> on State<T> {
   Timer? _timer;
 
   bool get settling => _timer?.isActive ?? false;
 
-  /// Call after each step.
+  /// Call when the review opens and after each step.
   void settle() {
     _timer?.cancel();
     _timer = Timer(const Duration(milliseconds: 350), () {});

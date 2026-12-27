@@ -59,6 +59,7 @@ void main() {
       ..card(topic, 'Q1')
       ..card(topic, 'Q2');
     await open(tester);
+    await tester.pump(const Duration(milliseconds: 400));
     final show = tester.getCenter(find.text('Show answer'));
     await tester.tapAt(show);
     await tester.pump(const Duration(milliseconds: 80));
@@ -80,6 +81,83 @@ void main() {
     expect(find.text('Q2'), findsOneWidget);
     expect(find.text('Answer to Q2'), findsNothing);
     await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('a double click on Start cards does not show the answer', (
+    tester,
+  ) async {
+    world.card(topic, 'Q1');
+    for (final size in [phone, desktop]) {
+      await pumpAt(tester, onPage(const ReviewPage()), size: size);
+      await tester.pump();
+      await tester.tap(find.text('Start cards'));
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tap(find.text('Show answer'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Answer to Q1'), findsNothing);
+      await tester.choose('Show answer');
+      expect(find.text('Answer to Q1'), findsOneWidget);
+    }
+  });
+
+  testWidgets('a second grade key does not grade a card shown before', (
+    tester,
+  ) async {
+    world
+      ..card(topic, 'Q1')
+      ..card(topic, 'Q2');
+    await open(tester);
+    await tester.choose('Show answer');
+    await tester.choose('Next');
+    await tester.choose('Show answer');
+    await tester.choose('Previous');
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit4);
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(find.text('Answer to Q2'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit4);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(world.graded, hasLength(1));
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit4);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(world.graded, hasLength(2));
+  });
+
+  testWidgets('a grade that cannot be saved is said, and can be tried again', (
+    tester,
+  ) async {
+    world.card(topic, 'Q1');
+    await open(tester);
+    await tester.choose('Unsure');
+    world.disk.failsCommits = true;
+    await tester.choose('Easy');
+    expectAnnounced(tester, 'This could not be saved.');
+    expect(find.text('Answer to Q1'), findsOneWidget);
+    world.disk.failsCommits = false;
+    await tester.choose('Easy');
+    expect(world.graded.single.confidence, 50);
+    expect(find.textContaining('could not be saved'), findsNothing);
+  });
+
+  testWidgets('questions and answers are read out on their own', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    world.card(topic, 'Q1');
+    await open(tester);
+    expect(
+      tester.getSemantics(find.text('Q1')),
+      matchesSemantics(label: 'Q1', isLiveRegion: true),
+    );
+    await tester.choose('Show answer');
+    expect(
+      tester.getSemantics(find.text('Q1')),
+      matchesSemantics(label: 'Q1', isLiveRegion: true),
+    );
+    expect(
+      tester.getSemantics(find.text('Answer to Q1')),
+      matchesSemantics(label: 'Answer to Q1', isLiveRegion: true),
+    );
+    handle.dispose();
   });
 
   testWidgets('keys reveal and grade', (tester) async {

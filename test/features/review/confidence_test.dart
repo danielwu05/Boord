@@ -82,6 +82,7 @@ void main() {
 
     testWidgets('a double tap does not grade', (tester) async {
       await open(tester, ItemKind.card);
+      await tester.pump(const Duration(milliseconds: 400));
       final sure = tester.getCenter(find.text('Sure'));
       await tester.tapAt(sure);
       await tester.pump(const Duration(milliseconds: 80));

@@ -56,12 +56,26 @@ class _CardRunState extends ConsumerState<CardRun> with StepGuard {
   /// Goes up with each step, so that the review keys take the focus again.
   int _step = 0;
 
+  /// Whether the last step was a grade. The next card can have its answer
+  /// shown already, and a second press must not grade it.
+  bool _justGraded = false;
+
+  /// Why the last grade was not saved.
+  String? _problem;
+
   bool get _revealed => _shown?.isRevealed ?? false;
 
   DateTime get _now => ref.read(clockProvider).now();
 
+  @override
+  void initState() {
+    super.initState();
+    settle();
+  }
+
   void _show(CardStop? stop) {
     _shown = stop;
+    _problem = null;
     _shownAt = _now;
     _step++;
   }
@@ -75,37 +89,43 @@ class _CardRunState extends ConsumerState<CardRun> with StepGuard {
         confidence: confidence,
       );
       _step++;
+      _justGraded = false;
     });
     settle();
   }
 
   void _grade(int grade) {
     final stop = _shown;
-    if (!_revealed || stop == null) return;
+    if (!_revealed || stop == null || (settling && _justGraded)) return;
     final card = ref.read(cardsByIdProvider)[stop.cardId];
     if (card == null) return;
     final topic = ref.read(topicRepoProvider).get(card.topicId);
-    ref
-        .read(reviewRepoProvider)
-        .save(
-          Review(
-            id: '',
-            itemId: card.id,
-            kind: ItemKind.card,
-            grade: grade,
-            at: _now,
-            answerMs: stop.answerMs,
-            confidence: stop.confidence,
-            method: ReviewMethod.card,
-          ),
-          message:
-              'Reviewed a card${topic == null ? '' : ' in "${topic.name}"'}: '
-              '${gradeNames[grade]}',
-        );
+    try {
+      ref
+          .read(reviewRepoProvider)
+          .save(
+            Review(
+              id: '',
+              itemId: card.id,
+              kind: ItemKind.card,
+              grade: grade,
+              at: _now,
+              answerMs: stop.answerMs,
+              confidence: stop.confidence,
+              method: ReviewMethod.card,
+            ),
+            message:
+                'Reviewed a card${topic == null ? '' : ' in "${topic.name}"'}: '
+                '${gradeNames[grade]}',
+          );
+    } catch (e) {
+      return setState(() => _problem = 'This could not be saved. $e');
+    }
     setState(() {
       _session.grade(grade);
       // Closed at once, so that nothing can grade this card a second time.
       _show(null);
+      _justGraded = true;
     });
     settle();
   }
@@ -117,7 +137,8 @@ class _CardRunState extends ConsumerState<CardRun> with StepGuard {
     });
   }
 
-  /// For taps. A key cannot press the wrong button, so it need not wait.
+  /// For taps. Keys need not wait: those that show the answer and those that
+  /// grade differ, and [_grade] ignores the second press of the same one.
   VoidCallback _tap(VoidCallback action) => () {
     if (!settling) action();
   };
@@ -239,6 +260,7 @@ class _CardRunState extends ConsumerState<CardRun> with StepGuard {
           now: now,
           onGrade: (grade) => _tap(() => _grade(grade))(),
         ),
+        if (_problem case final problem?) Problem(problem),
         const SizedBox(height: 12),
         Text(
           'Times under each grade are the next review the model would '
@@ -284,10 +306,16 @@ class CardFace extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 14,
           children: [
-            Text(front, textAlign: TextAlign.center, style: style),
+            // The next question replaces it, and is read out then.
+            Semantics(
+              container: true,
+              liveRegion: true,
+              child: Text(front, textAlign: TextAlign.center, style: style),
+            ),
             if (back != null) ...[
               DashedLine(color: tokens.line),
               Semantics(
+                container: true,
                 liveRegion: true,
                 child: Text(back!, textAlign: TextAlign.center, style: style),
               ),

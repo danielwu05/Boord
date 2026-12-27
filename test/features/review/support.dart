@@ -1,5 +1,7 @@
 import 'package:borrd/core/clock.dart';
+import 'package:borrd/data/commit.dart';
 import 'package:borrd/data/models.dart';
+import 'package:borrd/data/record.dart';
 import 'package:borrd/data/repo.dart';
 import 'package:borrd/data/settings.dart';
 import 'package:borrd/data/store.dart';
@@ -19,11 +21,14 @@ class World {
       repos.dispose();
       store.close();
     });
-    useStore(store, clock: clock);
+    useStore(disk, clock: clock);
   }
 
   final clock = FakeClock(testTime);
   late final Store store;
+
+  /// [store] as the app sees it.
+  late final disk = FailingStore(store);
   late final Repos repos;
 
   T save<T extends Model>(T item) =>
@@ -82,6 +87,54 @@ class World {
         review,
   ];
 }
+
+/// A store whose writes can be made to fail.
+class FailingStore implements Store {
+  FailingStore(this.inner);
+
+  final Store inner;
+  bool failsCommits = false, failsDeviceValues = false;
+
+  @override
+  Commit? commit(String message, List<Change> changes) {
+    if (failsCommits) throw StateError('disk full');
+    return inner.commit(message, changes);
+  }
+
+  @override
+  void setDeviceValue(String key, String? value) {
+    if (failsDeviceValues) throw StateError('disk full');
+    inner.setDeviceValue(key, value);
+  }
+
+  @override
+  String? deviceValue(String key) => inner.deviceValue(key);
+  @override
+  String get device => inner.device;
+  @override
+  Stream<Set<String>> get changes => inner.changes;
+  @override
+  List<Record> all(String type) => inner.all(type);
+  @override
+  Record? get(String type, String id) => inner.get(type, id);
+  @override
+  List<FieldConflict> conflicts() => inner.conflicts();
+
+  /// The app needs no more of it here.
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Expects [text] to be there and to be read out when it appears.
+void expectAnnounced(WidgetTester tester, Pattern text) => expect(
+  find.ancestor(
+    of: find.textContaining(text),
+    matching: find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.liveRegion == true,
+    ),
+  ),
+  findsWidgets,
+);
 
 /// As the shell shows a page: scrolling, with what `goTo` gave.
 Widget onPage(Widget page, {Object? args}) => VisitScope(

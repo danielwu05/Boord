@@ -7,6 +7,7 @@ import '../../data/providers.dart';
 import '../../review/queue.dart';
 import '../../shell/nav.dart';
 import '../../shell/page_top.dart';
+import '../../shell/undo.dart';
 import '../../ui/ui.dart';
 import 'card_run.dart';
 import 'cards_part.dart';
@@ -97,11 +98,14 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
         first: plan.first,
         methods: plan.methods,
         onBack: () => setState(() => _topics = null),
-        onDone: () => setState(() {
+        onDone: (graded) => setState(() {
           _topics = null;
-          _message = ref.read(reviewQueueProvider).dueTopics.isEmpty
-              ? 'Every topic is reviewed for today. Nice work.'
-              : 'Reviewed ${count(plan.ids.length, 'topic')}. Nice work.';
+          final allDone = ref.read(reviewQueueProvider).dueTopics.isEmpty;
+          _message = graded == 0
+              ? null
+              : 'Reviewed ${count(graded, 'topic')}. '
+                    '${allDone ? 'Every topic is reviewed for today. ' : ''}'
+                    'Nice work.';
         }),
       );
     }
@@ -115,10 +119,13 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
                 'Go on to ${count(queue.dueTopics.length, 'topic')}',
                 icon: Icons.arrow_forward,
                 primary: true,
-                onPressed: () => setState(() {
-                  _inCards = false;
-                  _wantsTopics = true;
-                }),
+                onPressed: () {
+                  hideUndo(context);
+                  setState(() {
+                    _inCards = false;
+                    _wantsTopics = true;
+                  });
+                },
               ),
       );
     }
@@ -141,14 +148,20 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
         TwoCol(
           first: CardsPart(
             queue: queue,
-            onStart: () => setState(() {
-              _message = null;
-              _inCards = true;
-            }),
+            onStart: () {
+              hideUndo(context);
+              setState(() {
+                _message = null;
+                _inCards = true;
+              });
+            },
           ),
           second: TopicsPart(
             queue: queue,
-            onStart: (id) => setState(() => _startTopics(queue, id)),
+            onStart: (id) {
+              hideUndo(context);
+              setState(() => _startTopics(queue, id));
+            },
           ),
         ),
       ],

@@ -1,17 +1,15 @@
-import 'dart:async';
-import 'dart:convert';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers.dart';
 import '../../data/store.dart';
+import 'kept_texts.dart';
 
 /// What was written down about topics that are not graded yet, by topic id.
 ///
 /// It is kept on this device only, and is still there after the app was closed.
 final draftsProvider = Provider<TopicDrafts>((ref) {
   final drafts = TopicDrafts(ref.watch(storeProvider));
-  ref.onDispose(drafts.flush);
+  ref.onDispose(drafts.dispose);
   return drafts;
 });
 
@@ -19,85 +17,62 @@ final draftsProvider = Provider<TopicDrafts>((ref) {
 typedef Compared = ({int? answerMs, int? confidence});
 
 class TopicDrafts {
-  TopicDrafts(this._store) {
-    try {
-      final stored = jsonDecode(_store.deviceValue(_key) ?? '{}');
-      if (stored is! Map<String, Object?>) return;
-      stored.forEach((topicId, draft) {
-        if (draft is! Map || draft['text'] is! String) return;
-        _texts[topicId] = draft['text'] as String;
-        if (draft['compared'] != true) return;
-        final ms = draft['answerMs'], confidence = draft['confidence'];
-        _compared[topicId] = (
-          answerMs: ms is int ? ms : null,
-          confidence: confidence is int ? confidence : null,
-        );
-      });
-    } on FormatException {
-      // Damaged. The next change replaces it.
-    }
-  }
+  TopicDrafts(Store store) : _kept = KeptTexts(store, 'review.drafts');
 
-  static const _key = 'review.drafts';
+  final KeptTexts _kept;
 
-  final Store _store;
-  final _texts = <String, String>{};
-  final _compared = <String, Compared>{};
-  Timer? _timer;
-
-  String textFor(String topicId) => _texts[topicId] ?? '';
+  String textFor(String topicId) => switch (_kept.entries[topicId]?['text']) {
+    final String text => text,
+    _ => '',
+  };
 
   bool has(String topicId) => textFor(topicId).trim().isNotEmpty;
 
   /// Null while the text was not compared yet.
-  Compared? comparedOf(String topicId) =>
-      has(topicId) ? _compared[topicId] : null;
+  Compared? comparedOf(String topicId) {
+    final draft = _kept.entries[topicId];
+    if (!has(topicId) || draft?['compared'] != true) return null;
+    final ms = draft!['answerMs'], confidence = draft['confidence'];
+    return (
+      answerMs: ms is int ? ms : null,
+      confidence: confidence is int ? confidence : null,
+    );
+  }
 
   /// Stored after a short pause in typing. Call [flush] when the app may close.
   void write(String topicId, String text) {
     if (text == textFor(topicId)) return;
-    text.isEmpty ? _texts.remove(topicId) : _texts[topicId] = text;
-    _timer?.cancel();
-    _timer = Timer(const Duration(milliseconds: 500), _save);
+    if (text.isEmpty) {
+      _kept.entries.remove(topicId);
+    } else {
+      _kept.entries[topicId] = {...?_kept.entries[topicId], 'text': text};
+    }
+    _kept.saveSoon();
   }
 
   /// Stores at once that the text was compared, or with null that it was not.
   /// Without a text there is nothing to go on with later.
   void setCompared(String topicId, Compared? compared) {
-    compared == null || !has(topicId)
-        ? _compared.remove(topicId)
-        : _compared[topicId] = compared;
-    _save();
+    if (_kept.entries.containsKey(topicId)) {
+      _kept.entries[topicId] = {
+        'text': textFor(topicId),
+        if (compared != null && has(topicId)) ...{
+          'compared': true,
+          'answerMs': compared.answerMs,
+          'confidence': compared.confidence,
+        },
+      };
+    }
+    _kept.save();
   }
 
   void remove(String topicId) {
-    _texts.remove(topicId);
-    setCompared(topicId, null);
+    _kept.entries.remove(topicId);
+    _kept.save();
   }
 
   /// Stores typed text that is not stored yet.
-  void flush() {
-    if (_timer != null) _save();
-  }
+  void flush() => _kept.flush();
 
-  void _save() {
-    _timer?.cancel();
-    _timer = null;
-    _store.setDeviceValue(
-      _key,
-      _texts.isEmpty
-          ? null
-          : jsonEncode({
-              for (final MapEntry(key: topicId, value: text) in _texts.entries)
-                topicId: {
-                  'text': text,
-                  if (_compared[topicId] case final compared?) ...{
-                    'compared': true,
-                    'answerMs': compared.answerMs,
-                    'confidence': compared.confidence,
-                  },
-                },
-            }),
-    );
-  }
+  void dispose() => _kept.close();
 }

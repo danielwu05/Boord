@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:borrd/data/models.dart';
 import 'package:borrd/features/review/review_page.dart';
 import 'package:borrd/shell/nav.dart';
+import 'package:borrd/shell/undo.dart';
 import 'package:borrd/ui/ui.dart';
 import 'package:flutter/services.dart' hide TextInput;
 import 'package:flutter/widgets.dart';
@@ -8,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/pump.dart';
+import '../../helpers/shell.dart';
 import 'support.dart';
 
 void main() {
@@ -21,8 +25,12 @@ void main() {
     return topic;
   }
 
-  Future<void> open(WidgetTester tester, {Object? args}) async {
-    await pumpAt(tester, onPage(const ReviewPage(), args: args));
+  Future<void> open(
+    WidgetTester tester, {
+    Object? args,
+    Size size = phone,
+  }) async {
+    await pumpAt(tester, onPage(const ReviewPage(), args: args), size: size);
     await tester.pump();
   }
 
@@ -46,7 +54,9 @@ void main() {
     expect((review.method, review.grade), (ReviewMethod.blurt, 3));
     expect(review.answerMs, 3 * 60 * 1000);
     expect(
-      find.text('Every topic is reviewed for today. Nice work.'),
+      find.text(
+        'Reviewed 1 topic. Every topic is reviewed for today. Nice work.',
+      ),
       findsOneWidget,
     );
     expect(find.textContaining('Good · next'), findsOneWidget);
@@ -175,10 +185,26 @@ void main() {
     expect(world.graded.single.method, ReviewMethod.rate);
   });
 
+  testWidgets('an Undo bar makes way when a review opens', (tester) async {
+    final topic = studied('A');
+    world.card(topic, 'Q1');
+    for (final button in ['Start', 'Start cards']) {
+      await pumpAt(tester, appPage('review'), size: desktop);
+      await tester.pump();
+      showUndo(tester.element(find.byType(ReviewPage)), 'Deleted', () {});
+      await tester.pump();
+      expect(find.text('Deleted'), findsOneWidget);
+      await tester.choose(button);
+      expect(find.text('Topics you studied'), findsNothing);
+      expect(find.text('Deleted'), findsNothing);
+    }
+  });
+
   testWidgets('a double tap grades only one of two topics', (tester) async {
     studied('A');
     studied('B');
     await open(tester, args: ItemKind.topic);
+    await tester.pump(const Duration(milliseconds: 400));
     final good = tester.getCenter(find.text('Good'));
     await tester.tapAt(good);
     await tester.pump(const Duration(milliseconds: 80));
@@ -187,6 +213,172 @@ void main() {
     expect(world.graded, hasLength(1));
     expect(find.textContaining('Topic 2 of 2'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  /// As if the text had been written and compared before a restart.
+  void leaveDraft(Topic topic, {bool compared = true}) =>
+      world.store.setDeviceValue(
+        'review.drafts',
+        jsonEncode({
+          topic.id: {'text': 'Half a thought', 'compared': compared},
+        }),
+      );
+
+  String? drafts() => world.store.deviceValue('review.drafts');
+
+  for (final wait in [null, 30, 250]) {
+    testWidgets(
+      'a second grade key ${wait == null ? 'in the same frame' : 'after $wait ms'} '
+      'leaves the next topic and its text alone',
+      (tester) async {
+        final a = studied('A');
+        final b = studied('B', notes: 'N');
+        leaveDraft(b);
+        await open(tester, args: [a, b]);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
+        if (wait != null) await tester.pump(Duration(milliseconds: wait));
+        await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
+        await tester.pump();
+        expect([for (final r in world.graded) r.itemId], [a.id]);
+        expect(drafts(), contains('Half a thought'));
+        expect(find.text('Topic 2 of 2 · B'), findsOneWidget);
+        // Later it is meant.
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.sendKeyEvent(LogicalKeyboardKey.digit4);
+        await tester.pump();
+        expect([for (final r in world.graded) r.itemId], [a.id, b.id]);
+        expect(drafts(), isNull);
+      },
+    );
+  }
+
+  for (final (name, size) in [('phone', phone), ('desktop', desktop)]) {
+    testWidgets('a double click on Start does not grade on a $name', (
+      tester,
+    ) async {
+      studied('A');
+      await open(tester, size: size);
+      final start = find.text('Start');
+      await tester.ensureVisible(start);
+      await tester.pump();
+      final place = tester.getCenter(start);
+      await tester.tapAt(place);
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tapAt(place);
+      for (final grade in ['Again', 'Hard', 'Good', 'Easy']) {
+        await tester.tap(find.text(grade));
+      }
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(world.graded, isEmpty);
+    });
+
+    testWidgets('nor does one on a method, on a $name', (tester) async {
+      studied('A', notes: 'N');
+      await open(tester, args: ItemKind.topic, size: size);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Just rate it'));
+      await tester.pump(const Duration(milliseconds: 80));
+      for (final grade in ['Again', 'Hard', 'Good', 'Easy']) {
+        await tester.tap(find.text(grade));
+      }
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(world.graded, isEmpty);
+    });
+  }
+
+  testWidgets('a grade that cannot be saved is said, and can be tried again', (
+    tester,
+  ) async {
+    studied('Entropy', notes: 'N');
+    await open(tester, args: ItemKind.topic);
+    await tester.enterText(find.byType(TextInput), 'Disorder');
+    await tester.choose('Compare with my notes');
+    world.disk.failsCommits = true;
+    await tester.choose('Good');
+    expectAnnounced(tester, 'This could not be saved.');
+    expect(world.graded, isEmpty);
+    expect(find.text('Disorder'), findsOneWidget);
+    expect(drafts(), contains('Disorder'));
+    world.disk.failsCommits = false;
+    await tester.choose('Good');
+    expect(world.graded, hasLength(1));
+    expect(drafts(), isNull);
+  });
+
+  testWidgets('a text that cannot be removed does not hold up the next topic', (
+    tester,
+  ) async {
+    final a = studied('A', notes: 'N'), b = studied('B');
+    leaveDraft(a);
+    await open(tester, args: [a, b]);
+    world.disk.failsDeviceValues = true;
+    await tester.choose('Good');
+    expect(tester.takeException(), isNull);
+    expect(find.text('Topic 2 of 2 · B'), findsOneWidget);
+    expect(find.textContaining('could not be saved'), findsNothing);
+    expect(world.graded, hasLength(1));
+    world.disk.failsDeviceValues = false;
+    await tester.pump(const Duration(seconds: 10));
+    expect(drafts(), isNull);
+  });
+
+  testWidgets('grading with another method keeps what was written', (
+    tester,
+  ) async {
+    studied('Entropy', notes: 'N');
+    await open(tester, args: ItemKind.topic);
+    await tester.enterText(find.byType(TextInput), 'Half a thought');
+    await tester.choose('Just rate it');
+    await tester.choose('Good');
+    expect(world.graded.single.method, ReviewMethod.rate);
+    await tester.pump(const Duration(seconds: 1));
+    expect(drafts(), contains('Half a thought'));
+  });
+
+  testWidgets('skips topics reviewed meanwhile, also on another device', (
+    tester,
+  ) async {
+    final [a, b, c, d] = [for (final n in 'ABCD'.split('')) studied(n)];
+    await open(tester, args: [a, b, c, d]);
+    // One is dated before the run, because it arrives late.
+    for (final (topic, ago) in [(b, 0), (c, 60)]) {
+      await tester.runAsync(() async {
+        world.save(
+          Review(
+            id: '',
+            itemId: topic.id,
+            kind: ItemKind.topic,
+            grade: 3,
+            at: world.clock.now().subtract(Duration(minutes: ago)),
+            method: ReviewMethod.rate,
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+      });
+    }
+    await tester.pump();
+    await tester.choose('Good');
+    expect(find.text('Topic 2 of 2 · D'), findsOneWidget);
+    await tester.choose('Good');
+    expect(find.textContaining('Reviewed 2 topics.'), findsOneWidget);
+  });
+
+  testWidgets('the progress only goes forward', (tester) async {
+    for (final name in ['A', 'B', 'C']) {
+      studied(name);
+    }
+    await open(tester);
+    final starts = find.text('Start');
+    await tester.ensureVisible(starts.last);
+    await tester.pump();
+    await tester.tap(starts.last);
+    await tester.pump(const Duration(milliseconds: 400));
+    for (var i = 1; i <= 3; i++) {
+      expect(find.textContaining('Topic $i of 3'), findsOneWidget);
+      await tester.choose('Good');
+    }
+    expect(find.textContaining('Reviewed 3 topics.'), findsOneWidget);
   });
 
   testWidgets('reviews the topics it was given, due or not', (tester) async {
@@ -211,6 +403,7 @@ void main() {
     await tester.pump();
     expect(find.text('This topic was deleted.'), findsOneWidget);
     await tester.choose('Go on');
+    expect(find.textContaining('Nice work'), findsNothing);
     expect(find.text('Topics you studied'), findsOneWidget);
   });
 

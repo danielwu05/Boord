@@ -36,8 +36,8 @@ class TopicRun extends ConsumerStatefulWidget {
 
   final VoidCallback onBack;
 
-  /// Called after the last topic was graded.
-  final VoidCallback onDone;
+  /// Called when no topic is left, with the number that was graded.
+  final ValueChanged<int> onDone;
 
   @override
   ConsumerState<TopicRun> createState() => _TopicRunState();
@@ -49,6 +49,13 @@ const _longestAnswer = Duration(hours: 1);
 class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
   late String _id;
   final _graded = <String>{};
+
+  /// The last review of each topic when the run began, by topic id.
+  late final Map<String, String?> _lastBefore;
+
+  /// The topics of this run without those that were reviewed or deleted
+  /// elsewhere meanwhile.
+  late int _total;
   final _chosen = <String, ReviewMethod>{};
   final _text = TextEditingController();
   final _textFocus = FocusNode();
@@ -57,6 +64,9 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
   late DateTime _shownAt;
   bool _compared = false;
   int? _answerMs, _confidence;
+
+  /// Why the last grade was not saved.
+  String? _problem;
 
   /// The quiz of this topic, fixed while it is shown.
   List<String>? _prompts;
@@ -68,6 +78,7 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
   @override
   void initState() {
     super.initState();
+    _lastBefore = {for (final id in widget.topicIds) id: _lastReview(id)};
     _open(widget.first);
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) {
@@ -84,8 +95,23 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
     super.dispose();
   }
 
+  String? _lastReview(String topicId) => ref
+      .read(reviewHistoryProvider)
+      .lastReview(ItemKind.topic, topicId, _now)
+      ?.id;
+
+  /// Whether the topic still waits for its review. It may have got one on
+  /// another device, whose time can lie before the start of this run.
+  bool _isLeft(String topicId) =>
+      !_graded.contains(topicId) &&
+      ref.read(topicsProvider).byId(topicId) != null &&
+      _lastReview(topicId) == _lastBefore[topicId];
+
   void _open(String topicId) {
     _id = topicId;
+    _total =
+        _graded.length +
+        widget.topicIds.where((id) => id == topicId || _isLeft(id)).length;
     _text.text = _drafts.textFor(topicId);
     if (_drafts.has(topicId)) _chosen[topicId] = ReviewMethod.blurt;
     _restart();
@@ -95,6 +121,7 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
       _answerMs = compared.answerMs;
       _confidence = compared.confidence;
     }
+    settle();
   }
 
   void _restart() {
@@ -102,11 +129,15 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
     _compared = false;
     _answerMs = _confidence = null;
     _prompts = null;
+    _problem = null;
     _step++;
   }
 
-  void _compare(ReviewMethod method, [int? confidence]) {
-    if (_compared) return;
+  // A key press can arrive before the frame of the step it follows, so both
+  // steps say which topic they were built for.
+
+  void _compare(String topicId, ReviewMethod method, [int? confidence]) {
+    if (settling || topicId != _id || _compared) return;
     setState(() {
       _answerMs = answerTime(_shownAt, _now, _longestAnswer);
       _confidence = confidence;
@@ -122,42 +153,46 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
     settle();
   }
 
-  void _grade(ReviewMethod method, int grade) {
+  void _grade(String topicId, ReviewMethod method, int grade) {
+    if (settling || topicId != _id || _graded.contains(_id)) return;
     final topic = ref.read(topicRepoProvider).get(_id);
-    if (topic == null || _graded.contains(_id)) return;
+    if (topic == null) return;
     final now = _now;
-    ref
-        .read(reviewRepoProvider)
-        .save(
-          Review(
-            id: '',
-            itemId: _id,
-            kind: ItemKind.topic,
-            grade: grade,
-            at: now,
-            answerMs: _compared
-                ? _answerMs
-                : answerTime(_shownAt, now, _longestAnswer),
-            confidence: _confidence,
-            method: method,
-          ),
-          message: 'Reviewed "${topic.name}": ${gradeNames[grade]}',
-        );
+    try {
+      ref
+          .read(reviewRepoProvider)
+          .save(
+            Review(
+              id: '',
+              itemId: _id,
+              kind: ItemKind.topic,
+              grade: grade,
+              at: now,
+              answerMs: _compared
+                  ? _answerMs
+                  : answerTime(_shownAt, now, _longestAnswer),
+              confidence: _confidence,
+              method: method,
+            ),
+            message: 'Reviewed "${topic.name}": ${gradeNames[grade]}',
+          );
+    } catch (e) {
+      return setState(() => _problem = 'This could not be saved. $e');
+    }
     _graded.add(_id);
-    _drafts.remove(_id);
+    // With another method, the text was not used and waits for the next time.
+    if (method == ReviewMethod.blurt) _drafts.remove(_id);
     _goOn();
-    settle();
   }
 
   /// Opens the next topic that is left, or ends the run.
   void _goOn() {
-    final topics = ref.read(topicsProvider);
     for (final id in widget.topicIds) {
-      if (_graded.contains(id) || topics.byId(id) == null) continue;
+      if (!_isLeft(id)) continue;
       setState(() => _open(id));
       return;
     }
-    widget.onDone();
+    widget.onDone(_graded.length);
   }
 
   Future<void> _leave() async {
@@ -183,18 +218,20 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
         material.methodFor(widget.methods[_id] ?? ReviewMethod.blurt);
     final problem = material.problem(method);
     final grading = problem == null && (_compared || method.isRating);
-    final place = widget.topicIds.indexOf(_id) + 1;
-    final total = widget.topicIds.length;
+    final id = topic.id;
+    final place = _graded.length + 1;
 
     return OnBack(
       onBack: _leave,
       child: ReviewKeys(
         step: _step,
-        onReveal: problem != null || grading ? null : () => _compare(method),
+        onReveal: problem != null || grading
+            ? null
+            : () => _compare(id, method),
         onConfidence: problem != null || grading || !method.isRecall
             ? null
-            : (sure) => _compare(method, sure),
-        onGrade: grading ? (grade) => _grade(method, grade) : null,
+            : (sure) => _compare(id, method, sure),
+        onGrade: grading ? (grade) => _grade(id, method, grade) : null,
         field: method == ReviewMethod.blurt && problem == null && !_compared
             ? _textFocus
             : null,
@@ -213,11 +250,11 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
               ],
             ),
             Block(
-              title: 'Topic ${full(place)} of ${full(total)} · ${topic.name}',
+              title: 'Topic ${full(place)} of ${full(_total)} · ${topic.name}',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ProgressBar(place / total, accent: true, label: 'Progress'),
+                  ProgressBar(place / _total, accent: true, label: 'Progress'),
                   const SizedBox(height: 14),
                   Field(label: 'How to review it', child: _methods(method)),
                   if (problem != null)
@@ -231,7 +268,7 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
                       _comparison(method, material)
                     else
                       _prompt(method, material, topic),
-                    if (grading) _grades(method),
+                    if (grading) _grades(id, method),
                   ],
                 ],
               ),
@@ -250,11 +287,14 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
     onChanged: _pick,
   );
 
-  void _pick(ReviewMethod method) => setState(() {
-    _chosen[_id] = method;
-    _drafts.setCompared(_id, null);
-    _restart();
-  });
+  void _pick(ReviewMethod method) {
+    setState(() {
+      _chosen[_id] = method;
+      _drafts.setCompared(_id, null);
+      _restart();
+    });
+    settle();
+  }
 
   Widget _prompt(ReviewMethod method, TopicMaterial material, Topic topic) {
     Widget button(String label) => Align(
@@ -262,9 +302,7 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
       child: Btn(
         label,
         primary: true,
-        onPressed: () {
-          if (!settling) _compare(method);
-        },
+        onPressed: () => _compare(topic.id, method),
       ),
     );
     final parts = switch (method) {
@@ -313,11 +351,7 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
       children: [
         ...parts,
         if (method.isRecall)
-          ConfidenceBar(
-            onPick: (sure) {
-              if (!settling) _compare(method, sure);
-            },
-          ),
+          ConfidenceBar(onPick: (sure) => _compare(topic.id, method, sure)),
         if (method == ReviewMethod.quiz)
           const KeyHint(
             'Keys: Space or Enter shows the answers. '
@@ -357,7 +391,7 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
     return _prompts!.map(material.cards.byId).nonNulls.toList();
   }
 
-  Widget _grades(ReviewMethod method) {
+  Widget _grades(String topicId, ReviewMethod method) {
     final now = _now;
     final history = ref.watch(reviewHistoryProvider);
     return Column(
@@ -373,14 +407,13 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
               .watch(reviewEngineProvider)
               .preview(
                 ItemKind.topic,
-                history.reviewsOf(ItemKind.topic, _id),
+                history.reviewsOf(ItemKind.topic, topicId),
                 now,
               ),
           now: now,
-          onGrade: (grade) {
-            if (!settling) _grade(method, grade);
-          },
+          onGrade: (grade) => _grade(topicId, method, grade),
         ),
+        if (_problem case final problem?) Problem(problem),
         const KeyHint('Keys: 1 to 4 for the grades.'),
       ],
     );

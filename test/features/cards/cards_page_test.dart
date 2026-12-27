@@ -176,7 +176,7 @@ void main() {
     await press(tester, 'Easy');
     await press(tester, 'Show answer');
     await press(tester, 'Easy');
-    expect(find.text('1 card is still due in other decks.'), findsOneWidget);
+    expect(find.text('1 card is still due outside this review.'), findsOneWidget);
     await tester.tap(find.widgetWithText(Btn, 'Decks').first);
     await tester.pumpAndSettle();
     await press(tester, 'Select all');
