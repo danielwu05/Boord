@@ -74,6 +74,20 @@ void main() {
           ),
           message: 'Added the event "Group study"',
         );
+    repos
+        .of(RecordTypes.habit)
+        .save(
+          const Habit(id: '', name: 'Read 20 pages'),
+          message: 'Added the habit "Read 20 pages"',
+        );
+    final old = [
+      for (var i = 0; i < 3; i++)
+        tasks.save(
+          Task(id: '', title: 'Old task ${i + 1}'),
+          message: 'Added the task "Old task ${i + 1}"',
+        ),
+    ];
+    repos.commit('Deleted 3 old tasks', (b) => old.forEach(b.delete));
     clock.current = testTime.subtract(const Duration(minutes: 5));
     tasks.save(
       done.copyWith(doneAt: clock.now()),
@@ -149,6 +163,20 @@ void main() {
         await tester.tap(find.text('Changed the task "Read chapter 3 and 4"'));
         await tester.pumpAndSettle();
         await saveShot(tester, 'details-$look');
+        await tester.tap(find.text('Close'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Deleted 3 old tasks'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Bring these back'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Bring them back'));
+        await tester.pumpAndSettle();
+        await saveShot(tester, 'brought-back-$look');
+        await tester.tap(find.text('Close'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Changed the planning style to List'));
+        await tester.pumpAndSettle();
+        await saveShot(tester, 'settings-change-$look');
       });
     }
   }
