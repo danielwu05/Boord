@@ -1,4 +1,5 @@
 import 'package:borrd/data/models.dart';
+import 'package:borrd/data/repo.dart';
 import 'package:borrd/features/schedule/schedule_edits.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -49,6 +50,27 @@ void main() {
     expect(edits.apply('Nothing', [(before: gym, after: gym)]), isEmpty);
     expect(edits.canUndo, isFalse);
     expect(data.messages, hasLength(1));
+  });
+
+  test('a step that could not be written can be tried again', () {
+    final data = TestData();
+    final repos = Repos(data.failing, clock: data.clock);
+    addTearDown(repos.dispose);
+    final gym = data.block('Gym', 0, 7);
+    final edits = ScheduleEdits(repos)
+      ..apply('Move', [(before: gym, after: gym.copyWith(hour: 9))]);
+    data.failing.failing = true;
+    expect(edits.undo, throwsStateError);
+    data.failing.failing = false;
+    expect(edits.canRedo, isFalse);
+    expect(edits.undo(), 'Move');
+    expect(data.blocks, [gym]);
+    data.failing.failing = true;
+    expect(edits.redo, throwsStateError);
+    data.failing.failing = false;
+    expect(edits.canUndo, isFalse);
+    expect(edits.redo(), 'Move');
+    expect(data.blocks.single.hour, 9);
   });
 
   test('undo keeps what another device changed meanwhile', () {

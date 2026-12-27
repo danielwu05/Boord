@@ -12,29 +12,62 @@ import 'schedule_text.dart';
 /// What to do with the block besides keeping the edits.
 enum BlockAction { keep, duplicate, weekdays, delete }
 
-/// Lets the user edit [block], which is a new one while its id is empty. The
-/// caller stores the result.
+/// Lets the user edit [block], which is a new one while its id is empty.
+/// [store] does what the user chose; the dialog closes once that has worked, and
+/// says why when it throws.
 ///
 /// Closing the dialog keeps the edits, since undo takes them back. Only a new
-/// block that was not touched is dropped: then the result is null.
-Future<({ScheduleBlock block, BlockAction action})?> editBlock(
+/// block that was not touched is dropped.
+Future<void> editBlock(
   BuildContext context,
-  ScheduleBlock block,
-) async {
+  ScheduleBlock block, {
+  required void Function(ScheduleBlock block, BlockAction action) store,
+}) async {
+  // The page can be gone when the dialog closes, but this is not.
+  final above = Navigator.of(context, rootNavigator: true).context;
   var edited = block;
-  final action = await showBorrdDialog<BlockAction>(
-    context,
-    title: block.id.isEmpty ? 'New block' : 'Edit block',
-    builder: (_) => _BlockEditor(block, onChanged: (b) => edited = b),
-  );
-  if (action == null && block.id.isEmpty && edited == block) return null;
-  return (block: edited, action: action ?? BlockAction.keep);
+  String? problem;
+  bool tryTo(BlockAction action) {
+    try {
+      store(edited, action);
+      return true;
+    } catch (e) {
+      problem = 'This could not be saved. $e';
+      return false;
+    }
+  }
+
+  while (above.mounted) {
+    final finished = await showBorrdDialog<bool>(
+      above,
+      title: block.id.isEmpty ? 'New block' : 'Edit block',
+      builder: (_) => _BlockEditor(
+        edited,
+        problem: problem,
+        onChanged: (b) => edited = b,
+        onAction: (action) => tryTo(action) ? null : problem,
+      ),
+    );
+    if (finished ?? false) return;
+    if (edited == block || tryTo(BlockAction.keep)) return;
+  }
 }
 
 class _BlockEditor extends ConsumerStatefulWidget {
-  const _BlockEditor(this.block, {required this.onChanged});
+  const _BlockEditor(
+    this.block, {
+    required this.problem,
+    required this.onChanged,
+    required this.onAction,
+  });
 
   final ScheduleBlock block;
+
+  /// Why the edits could not be saved when the dialog was closed before.
+  final String? problem;
+
+  /// Returns why it did not work, or null.
+  final String? Function(BlockAction action) onAction;
   final ValueChanged<ScheduleBlock> onChanged;
 
   @override
@@ -43,13 +76,18 @@ class _BlockEditor extends ConsumerStatefulWidget {
 
 class _BlockEditorState extends ConsumerState<_BlockEditor> {
   late ScheduleBlock _block = widget.block;
+  late String? _problem = widget.problem;
 
   void _change(ScheduleBlock block) {
     setState(() => _block = block);
     widget.onChanged(block);
   }
 
-  void _close(BlockAction action) => Navigator.pop(context, action);
+  void _close(BlockAction action) {
+    final problem = widget.onAction(action);
+    if (problem != null) return setState(() => _problem = problem);
+    Navigator.pop(context, true);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -158,6 +196,17 @@ class _BlockEditorState extends ConsumerState<_BlockEditor> {
           style: body(context, size: 13.6, color: tokens.mute),
         ),
         const SizedBox(height: 10),
+        if (_problem case final problem?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                problem,
+                style: body(context, weight: FontWeight.w700),
+              ),
+            ),
+          ),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -178,6 +227,12 @@ class _BlockEditorState extends ConsumerState<_BlockEditor> {
                 'Delete',
                 icon: Icons.delete_outline,
                 onPressed: () => _close(BlockAction.delete),
+              ),
+            // Closing tries to save, so there has to be another way out.
+            if (_problem != null)
+              Btn(
+                'Discard changes',
+                onPressed: () => Navigator.pop(context, true),
               ),
           ],
         ),

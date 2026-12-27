@@ -21,6 +21,7 @@ class ScheduleEdits {
   bool get canRedo => _redo.isNotEmpty;
 
   /// Returns the blocks as stored. Does nothing when nothing would change.
+  /// Throws when it could not be written, as do [undo] and [redo].
   List<ScheduleBlock?> apply(String message, List<BlockChange> changes) {
     final real = [
       for (final c in changes)
@@ -37,20 +38,21 @@ class ScheduleEdits {
   /// Returns what it took back.
   String? undo() {
     if (!canUndo) return null;
-    final edit = _undo.removeLast();
+    // The step moves once it is written, so a failure can be tried again.
+    final edit = _undo.last;
     _write('Undo: ${edit.message}', [
       for (final c in edit.changes) (before: c.after, after: c.before),
     ]);
-    _redo.add(edit);
+    _redo.add(_undo.removeLast());
     return edit.message;
   }
 
   /// Returns what it did again.
   String? redo() {
     if (!canRedo) return null;
-    final edit = _redo.removeLast();
+    final edit = _redo.last;
     _write('Redo: ${edit.message}', edit.changes);
-    _undo.add(edit);
+    _undo.add(_redo.removeLast());
     return edit.message;
   }
 

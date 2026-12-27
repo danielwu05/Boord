@@ -95,9 +95,10 @@ class _WeekGridState extends State<WeekGrid> {
     final (column, hour) = _cellAt(global);
     final to = drag.from.copyWith(
       day: (widget.weekStart + column) % 7,
+      // A block that runs past midnight can stay as late as it is.
       hour: (hour - drag.held).clamp(
         _first,
-        max(_first, _last - drag.from.length),
+        max(drag.from.hour, _last - drag.from.length),
       ),
     );
     if (to == drag.to) return;

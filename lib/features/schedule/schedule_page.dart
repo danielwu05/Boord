@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/page_top.dart';
+import '../../shell/typing.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'block_dialogs.dart';
@@ -30,7 +31,9 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
 
   /// What the last edit did.
   String? _status;
-  ModalRoute<Object?>? _route;
+
+  /// Whether the user can reach the page: no dialog or lock is above it.
+  bool _reachable = true;
 
   @override
   void initState() {
@@ -42,7 +45,9 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _route = ModalRoute.of(context);
+    _reachable =
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        TickerMode.valuesOf(context).enabled;
   }
 
   @override
@@ -57,12 +62,11 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
     if (!_editing ||
         event is KeyUpEvent ||
         !(keys.isControlPressed || keys.isMetaPressed) ||
-        !(_route?.isCurrent ?? true)) {
+        keys.isAltPressed ||
+        !_reachable ||
+        isTyping()) {
       return false;
     }
-    final typing = primaryFocus?.context
-        ?.findAncestorWidgetOfExactType<EditableText>();
-    if (typing != null) return false;
     if (event.logicalKey == LogicalKeyboardKey.keyY) {
       _redo();
     } else if (event.logicalKey == LogicalKeyboardKey.keyZ) {
@@ -80,42 +84,56 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
       '${shortWeekday(block.day)} ${hourText(block.hour, time24: _time24)}';
 
   /// Stores one edit, and says what it did. Returns the blocks as stored.
-  List<ScheduleBlock?> _apply(String message, List<BlockChange> changes) {
+  /// Throws when it could not be stored.
+  List<ScheduleBlock?> _store(String message, List<BlockChange> changes) {
     final done = _edits.apply(message, changes);
     if (done.isEmpty || !mounted) return done;
     setState(() {
-      final last = done.first;
-      if (last != null) _day = last.day;
+      if (done.first case final first?) _day = first.day;
+      final blocks = _edits.blocks;
       _status = [
         '$message.',
-        if (last != null) ?overlapText(last, overlapping(last, _edits.blocks)),
+        for (final block in done.nonNulls)
+          ?overlapText(block, overlapping(block, blocks)),
       ].join(' ');
     });
     return done;
   }
 
-  void _undo() {
+  /// Runs [change], and says [problem] when it could not be stored.
+  void _try(VoidCallback change, [String problem = 'be saved']) {
+    try {
+      change();
+    } catch (e) {
+      setState(() => _status = 'This could not $problem. $e');
+    }
+  }
+
+  void _undo() => _try(() {
     final undone = _edits.undo();
     if (undone != null) setState(() => _status = 'Undone: $undone.');
-  }
+  }, 'be undone');
 
-  void _redo() {
+  void _redo() => _try(() {
     final redone = _edits.redo();
     if (redone != null) setState(() => _status = 'Done again: $redone.');
-  }
+  }, 'be done again');
 
-  void _remove(ScheduleBlock block) => _apply(
+  void _remove(ScheduleBlock block) => _store(
     'Removed "${blockName(block)}" from the schedule',
     [(before: block, after: null)],
   );
 
-  void _drop(ScheduleBlock from, ScheduleBlock to, {required bool copy}) => copy
-      ? _apply('Copied "${blockName(from)}" to ${_at(to)}', [
-          (before: null, after: copyOf(to)),
-        ])
-      : _apply('Moved "${blockName(from)}" to ${_at(to)}', [
-          (before: from, after: to),
-        ]);
+  void _drop(ScheduleBlock from, ScheduleBlock to, {required bool copy}) =>
+      _try(
+        () => copy
+            ? _store('Copied "${blockName(from)}" to ${_at(to)}', [
+                (before: null, after: copyOf(to)),
+              ])
+            : _store('Moved "${blockName(from)}" to ${_at(to)}', [
+                (before: from, after: to),
+              ]),
+      );
 
   void _add(int day, int hour) => _edit(
     ScheduleBlock(
@@ -128,7 +146,9 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
   );
 
   Future<void> _tap(ScheduleBlock block) async {
-    if (_editing) return _removing ? _remove(block) : _edit(block);
+    if (_editing) {
+      return _removing ? _try(() => _remove(block)) : await _edit(block);
+    }
     if (await showBlock(context, block, time24: _time24) && mounted) {
       setState(() => _editing = true);
       await _edit(block);
@@ -136,15 +156,29 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
   }
 
   Future<void> _edit(ScheduleBlock block) async {
-    final result = await editBlock(context, block);
-    if (result == null) return;
-    final (block: edited, :action) = result;
+    ScheduleBlock? added;
+    await editBlock(
+      context,
+      block,
+      store: (edited, action) => added = _finish(block, edited, action),
+    );
+    // To choose where the copy goes.
+    if (added case final copy? when mounted) await _edit(copy);
+  }
+
+  /// Does what was chosen in the editor. Returns the copy when that was to
+  /// duplicate the block.
+  ScheduleBlock? _finish(
+    ScheduleBlock block,
+    ScheduleBlock edited,
+    BlockAction action,
+  ) {
     final name = blockName(edited);
     final isNew = block.id.isEmpty;
     final BlockChange change = (before: isNew ? null : block, after: edited);
     switch (action) {
       case BlockAction.keep:
-        _apply(
+        _store(
           isNew
               ? 'Added "$name" on ${_at(edited)}'
               : 'Changed "$name" in the schedule',
@@ -154,7 +188,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
         _remove(block);
       case BlockAction.weekdays:
         final copies = weekdayCopies(edited, _edits.blocks);
-        _apply('Copied "$name" to every weekday', [
+        _store('Copied "$name" to every weekday', [
           change,
           for (final copy in copies) (before: null, after: copy),
         ]);
@@ -166,13 +200,12 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
         final copy = copyOf(edited).copyWith(
           hour: after + edited.length <= lastHour ? after : edited.hour,
         );
-        final done = _apply('Duplicated "$name"', [
+        return _store('Duplicated "$name"', [
           (before: null, after: copy),
           change,
-        ]);
-        // To choose where it goes.
-        if (done.first case final added? when mounted) await _edit(added);
+        ]).first;
     }
+    return null;
   }
 
   @override

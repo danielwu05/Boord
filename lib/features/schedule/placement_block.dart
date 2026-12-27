@@ -9,11 +9,36 @@ import '../../ui/ui.dart';
 import '../calendar/day_plan.dart';
 
 /// How the scheduler finds time for reviews.
-class PlacementBlock extends ConsumerWidget {
+class PlacementBlock extends ConsumerStatefulWidget {
   const PlacementBlock({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PlacementBlock> createState() => _PlacementBlockState();
+}
+
+class _PlacementBlockState extends ConsumerState<PlacementBlock> {
+  /// The switch that could not be saved, and why.
+  ({String text, String problem})? _failed;
+
+  void _save(String text, bool on, Settings Function(Settings) change) {
+    ({String text, String problem})? failed;
+    try {
+      final settings = ref.read(settingsProvider);
+      ref
+          .read(settingsRepoProvider)
+          .save(
+            change(settings),
+            base: settings,
+            message: 'Turned ${on ? 'on' : 'off'} "$text"',
+          );
+    } catch (e) {
+      failed = (text: text, problem: 'This could not be saved. $e');
+    }
+    setState(() => _failed = failed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final (windows, free, protect) = ref.watch(
       settingsProvider.select(
         (s) => (s.useWindows, s.useFreeTime, s.protectBusy),
@@ -32,19 +57,27 @@ class PlacementBlock extends ConsumerWidget {
       String text,
       bool value,
       Settings Function(Settings settings, bool on) change,
-    ) => CheckRow(
-      value: value,
-      text: text,
-      onChanged: (on) {
-        final settings = ref.read(settingsProvider);
-        ref
-            .read(settingsRepoProvider)
-            .save(
-              change(settings, on),
-              base: settings,
-              message: 'Turned ${on ? 'on' : 'off'} "$text"',
-            );
-      },
+    ) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CheckRow(
+          value: value,
+          text: text,
+          onChanged: (on) => _save(text, on, (s) => change(s, on)),
+        ),
+        if (_failed case (text: final failed, :final problem)
+            when failed == text)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                problem,
+                style: body(context, weight: FontWeight.w700),
+              ),
+            ),
+          ),
+      ],
     );
 
     return Block(

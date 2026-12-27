@@ -235,6 +235,153 @@ void main() {
     expect(data.blocks.map((b) => b.day), [1, 3]);
   });
 
+  testWidgets('copying to weekdays names every overlap', (tester) async {
+    final data = TestData();
+    data.block('Gym', 1, 8);
+    data.block('Lab', 0, 8);
+    data.block('Choir', 3, 7, length: 2);
+    await show(tester);
+    await press(tester, block('Gym'));
+    await press(tester, find.text('Copy to every weekday'));
+    expect(find.textContaining('Overlaps Lab on Monday.'), findsOneWidget);
+    expect(find.textContaining('Overlaps Choir on Thursday.'), findsOneWidget);
+  });
+
+  testWidgets('a block past midnight keeps its hour when dragged sideways', (
+    tester,
+  ) async {
+    final data = TestData();
+    data.block('Night', 0, 22, length: 5);
+    await show(tester);
+    await drag(tester, block('Night'), slot('Thursday', '22:00'));
+    expect((data.blocks.single.day, data.blocks.single.hour), (3, 22));
+    await drag(tester, block('Night'), slot('Thursday', '20:00'));
+    expect(data.blocks.single.hour, 20);
+  });
+
+  testWidgets('keys leave the schedule alone under the lock, and with Alt', (
+    tester,
+  ) async {
+    final data = TestData();
+    data.block('Gym', 0, 8);
+    final open = ValueNotifier(true);
+    addTearDown(open.dispose);
+    await pumpAt(
+      tester,
+      ValueListenableBuilder(
+        valueListenable: open,
+        builder: (_, on, child) => TickerMode(enabled: on, child: child!),
+        child: inShell(const SchedulePage()),
+      ),
+      size: const Size(1366, 1200),
+    );
+    await press(tester, find.text('Edit'));
+    await drag(tester, block('Gym'), slot('Tuesday', '10:00'));
+    Future<void> undo({bool alt = false}) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      if (alt) await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      if (alt) await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+    }
+
+    await undo(alt: true);
+    expect(data.blocks.single.day, 1);
+    open.value = false;
+    await tester.pump();
+    await undo();
+    expect(data.blocks.single.day, 1);
+    open.value = true;
+    await tester.pump();
+    await undo();
+    expect(data.blocks.single.day, 0);
+  });
+
+  group('when nothing can be written', () {
+    final problem = find.textContaining('This could not be saved.');
+
+    testWidgets('the block editor stays open with what was typed', (
+      tester,
+    ) async {
+      final data = TestData();
+      await show(tester);
+      await press(tester, slot('Tuesday', '09:00'));
+      await tester.enterText(input('Name'), 'Lab');
+      data.failing.failing = true;
+      await press(tester, find.text('Add block'));
+      expect(problem, findsOneWidget);
+      // Closing keeps edits, so it tries too.
+      await press(tester, find.text('Close'));
+      expect(find.text('New block'), findsOneWidget);
+      expect(find.text('Lab'), findsOneWidget);
+      expect(problem, findsOneWidget);
+      data.failing.failing = false;
+      await press(tester, find.text('Add block'));
+      expect(data.blocks.single.name, 'Lab');
+      expect(find.text('New block'), findsNothing);
+    });
+
+    testWidgets('there is a way out of the block editor', (tester) async {
+      final data = TestData();
+      data.block('Gym', 0, 8);
+      await show(tester);
+      await press(tester, block('Gym'));
+      expect(find.text('Discard changes'), findsNothing);
+      await tester.enterText(input('Name'), 'Lab');
+      data.failing.failing = true;
+      for (final button in ['Duplicate', 'Copy to every weekday', 'Delete']) {
+        await press(tester, find.text(button));
+        expect(problem, findsOneWidget, reason: button);
+      }
+      await press(tester, find.text('Discard changes'));
+      expect(find.text('Edit block'), findsNothing);
+      expect(data.blocks.single.name, 'Gym');
+    });
+
+    testWidgets('drag, remove, undo and redo say so', (tester) async {
+      final data = TestData();
+      data.block('Gym', 0, 8);
+      await show(tester);
+      data.failing.failing = true;
+      await drag(tester, block('Gym'), slot('Tuesday', '10:00'));
+      expect(problem, findsOneWidget);
+      data.failing.failing = false;
+      await drag(tester, block('Gym'), slot('Tuesday', '10:00'));
+      expect(problem, findsNothing);
+      data.failing.failing = true;
+      await press(tester, find.bySemanticsLabel('Undo'));
+      expect(find.textContaining('This could not be undone.'), findsOneWidget);
+      data.failing.failing = false;
+      await press(tester, find.bySemanticsLabel('Undo'));
+      data.failing.failing = true;
+      await press(tester, find.bySemanticsLabel('Redo'));
+      expect(
+        find.textContaining('This could not be done again.'),
+        findsOneWidget,
+      );
+      await press(tester, find.bySemanticsLabel('Remove blocks'));
+      await press(tester, block('Gym'));
+      expect(problem, findsOneWidget);
+      expect(data.blocks.single.day, 0);
+    });
+
+    testWidgets('a switch says so and stays', (tester) async {
+      final data = TestData();
+      await show(tester, edit: false);
+      const text = 'Use free time when the windows are full';
+      data.failing.failing = true;
+      await press(tester, find.text(text));
+      expect(problem, findsOneWidget);
+      CheckRow row() => tester.widget(find.widgetWithText(CheckRow, text));
+      expect(row().value, isTrue);
+      data.failing.failing = false;
+      await press(tester, find.text(text));
+      expect(problem, findsNothing);
+      expect(row().value, isFalse);
+    });
+  });
+
   testWidgets('works with only a keyboard', (tester) async {
     final data = TestData();
     data.block('Gym', 0, 8);
