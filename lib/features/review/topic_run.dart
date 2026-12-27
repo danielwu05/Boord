@@ -180,8 +180,7 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
       return setState(() => _problem = 'This could not be saved. $e');
     }
     _graded.add(_id);
-    // With another method, the text was not used and waits for the next time.
-    if (method == ReviewMethod.blurt) _drafts.remove(_id);
+    _drafts.remove(_id);
     _goOn();
   }
 
@@ -197,7 +196,11 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
 
   Future<void> _leave() async {
     if (!_graded.contains(_id) && _drafts.has(_id)) {
-      final keep = await askAboutText(context);
+      _drafts.flush();
+      final keep = await askAboutText(
+        context,
+        isStored: _drafts.problem.value == null,
+      );
       if (keep == null || !mounted) return;
       keep ? _drafts.flush() : _drafts.remove(_id);
     }
@@ -270,6 +273,14 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
                       _prompt(method, material, topic),
                     if (grading) _grades(id, method),
                   ],
+                  ValueListenableBuilder(
+                    valueListenable: _drafts.problem,
+                    builder: (context, notStored, _) {
+                      final text =
+                          _problem ?? (_drafts.has(id) ? notStored : null);
+                      return text == null ? const SizedBox() : Problem(text);
+                    },
+                  ),
                 ],
               ),
             ),
@@ -402,6 +413,25 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
           Text('How did it go?', style: body(context, weight: FontWeight.w700)),
         ],
         const SizedBox(height: 10),
+        if (method != ReviewMethod.blurt && _drafts.has(topicId))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Text(
+                  'Your written text is not used here. Grading deletes it.',
+                ),
+                Btn(
+                  'Back to writing',
+                  small: true,
+                  onPressed: () => _pick(ReviewMethod.blurt),
+                ),
+              ],
+            ),
+          ),
         GradeBar(
           next: ref
               .watch(reviewEngineProvider)
@@ -413,7 +443,6 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
           now: now,
           onGrade: (grade) => _grade(topicId, method, grade),
         ),
-        if (_problem case final problem?) Problem(problem),
         const KeyHint('Keys: 1 to 4 for the grades.'),
       ],
     );

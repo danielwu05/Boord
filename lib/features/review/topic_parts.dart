@@ -211,24 +211,31 @@ class Comparison extends StatelessWidget {
   }
 }
 
-/// True to keep the text, false to delete it, null to stay.
-Future<bool?> askAboutText(BuildContext context) => showBorrdDialog<bool>(
+/// True to keep the text, false to delete it, null to stay. Without [isStored],
+/// the text cannot be kept for longer than the app is open.
+Future<bool?> askAboutText(
+  BuildContext context, {
+  required bool isStored,
+}) => showBorrdDialog<bool>(
   context,
-  title: 'Keep what you wrote?',
+  title: isStored ? 'Keep what you wrote?' : 'Leave this topic?',
   builder: (context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 14,
     children: [
-      const Text(
-        'This topic has no grade yet. You can keep your text and go on with '
-        'it later.',
+      Text(
+        isStored
+            ? 'This topic has no grade yet. You can keep your text and go on '
+                  'with it later.'
+            : 'This topic has no grade yet, and your text cannot be saved now. '
+                  'If you leave, it is only there until you close the app.',
       ),
       Wrap(
         spacing: 8,
         runSpacing: 8,
         children: [
           Btn(
-            'Keep it and leave',
+            isStored ? 'Keep it and leave' : 'Leave anyway',
             primary: true,
             onPressed: () => Navigator.pop(context, true),
           ),

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:borrd/data/models.dart';
 import 'package:borrd/data/repo.dart';
 import 'package:borrd/features/cards/cards_page.dart';
@@ -334,6 +336,123 @@ void main() {
       expect(kept(), isNull);
       await press(tester, 'Add card');
       expect(find.textContaining('not saved last time'), findsNothing);
+    });
+
+    /// As if [entry] had been typed before a restart.
+    void leave(String id, Map<String, Object?> entry) =>
+        world.store.setDeviceValue('cards.drafts', jsonEncode({id: entry}));
+
+    testWidgets('discarding a new card also leaves its topic', (tester) async {
+      final physics = world.topic('Physics'), biology = world.topic('Biology');
+      for (final discard in [false, true]) {
+        await open(tester, args: physics);
+        await press(tester, 'Add card');
+        await type(tester, 'Front', 'Half a question');
+        await tester.pump(const Duration(seconds: 1));
+        await open(tester, args: biology);
+        await press(tester, 'Add card');
+        expect(
+          find.text('This was not saved last time. Its topic is "Physics".'),
+          findsOneWidget,
+        );
+        if (discard) await press(tester, 'Discard it');
+        await type(tester, 'Front', 'Q');
+        await type(tester, 'Back', 'A');
+        await press(tester, 'Save');
+        expect(cards().last.topicId, (discard ? biology : physics).id);
+      }
+    });
+
+    testWidgets('a deleted topic is left to be chosen', (tester) async {
+      final physics = world.topic('Physics');
+      final card = world.card(physics, 'Q1');
+      final entry = {'front': 'Q', 'back': 'A', 'topicId': 'gone'};
+      Btn save() => tester.widget<Btn>(find.widgetWithText(Btn, 'Save'));
+      leave('', entry);
+      await open(tester, args: physics);
+      await press(tester, 'Add card');
+      expect(find.text('Choose a topic'), findsOneWidget);
+      expect(save().onPressed, isNull);
+      // Also after another change and restart.
+      await type(tester, 'Front', 'Q?');
+      await tester.pump(const Duration(seconds: 1));
+      await open(tester, args: physics);
+      await press(tester, 'Add card');
+      expect(find.text('Choose a topic'), findsOneWidget);
+      await press(tester, 'Discard it');
+      expect(find.text('Choose a topic'), findsNothing);
+      leave(card.id, entry);
+      await open(tester, args: card);
+      expect(find.text('Choose a topic'), findsOneWidget);
+      expect(save().onPressed, isNull);
+    });
+
+    testWidgets('says when the card was changed since', (tester) async {
+      final topic = world.topic('Physics');
+      final card = world.card(topic, 'Q1');
+      const since = 'This card was changed since';
+      await open(tester, args: card);
+      await type(tester, 'Front', 'Mine');
+      await tester.pump(const Duration(seconds: 1));
+      world.save(card.copyWith(back: 'Newer back'));
+      await open(tester, args: card);
+      expect(find.textContaining('not saved last time'), findsOneWidget);
+      expect(find.textContaining(since), findsNothing);
+
+      world.save(card.copyWith(front: 'Theirs', back: 'Newer back'));
+      // It is still said after more typing and another restart.
+      for (var i = 0; i < 2; i++) {
+        await open(tester, args: card);
+        expect(
+          find.textContaining('$since. Saving replaces its newer front.'),
+          findsOneWidget,
+        );
+        await type(tester, 'Front', 'Mine $i');
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await press(tester, 'Discard it');
+      expect(find.textContaining(since), findsNothing);
+      expect(find.text('Theirs'), findsWidgets);
+      await press(tester, 'Close');
+      expect(cards().single.front, 'Theirs');
+    });
+
+    testWidgets('says while it cannot be stored', (tester) async {
+      await open(tester);
+      await press(tester, 'Add card');
+      world.disk.failsDeviceValues = true;
+      await type(tester, 'Front', 'Half a question');
+      await tester.pump(const Duration(seconds: 1));
+      expectAnnounced(tester, 'This could not be saved.');
+      // Nothing is lost when there is no text.
+      await type(tester, 'Front', '');
+      expect(find.textContaining('could not be saved'), findsNothing);
+      await type(tester, 'Front', 'Half');
+      world.disk.failsDeviceValues = false;
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.textContaining('could not be saved'), findsNothing);
+      expect(kept(), contains('Half'));
+    });
+
+    testWidgets('changes to a card that is gone are dropped at a later start', (
+      tester,
+    ) async {
+      final card = world.card(world.topic('Physics'), 'Q1');
+      leave(card.id, {'front': 'Better question'});
+      world.repos.commit('Test', (batch) => batch.delete(card));
+      await open(tester);
+      await press(tester, 'Add card');
+      expect(kept(), contains('Better question'));
+      await open(tester);
+      await press(tester, 'Add card');
+      expect(kept(), isNull);
+      // A new card has no id, and always stays.
+      leave('', {'front': 'Half a question'});
+      for (var i = 0; i < 3; i++) {
+        await open(tester);
+        await press(tester, 'Add card');
+        expect(find.text('Half a question'), findsOneWidget);
+      }
     });
 
     testWidgets('it can start empty instead', (tester) async {

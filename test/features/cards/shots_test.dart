@@ -95,6 +95,16 @@ void main() {
           },
         ),
         'review': (() => onPage(const ReviewPage()), none),
+        'not used': (
+          () => onPage(const ReviewPage(), args: [entropy]),
+          (t) async {
+            await t.choose('Write it down');
+            await t.enterText(find.byType(EditableText), 'Entropy grows.');
+            world.disk.failsDeviceValues = true;
+            await t.choose('Just rate it');
+            world.disk.failsDeviceValues = false;
+          },
+        ),
         'question': (
           () => onPage(const ReviewPage(), args: ItemKind.card),
           none,

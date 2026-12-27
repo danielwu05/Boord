@@ -79,18 +79,42 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
     );
   }
 
-  /// Replaces a missing topic by one that is likely.
+  /// Fills in a likely topic when there is none. A chosen one that is gone is
+  /// left to be chosen again, so that no card lands in another topic unseen.
   void _pickTopic() {
     final topics = ref.read(topicsProvider);
-    if (topics.byId(_draft.topicId) == null && _draft.topicId != newTopicId) {
-      _draft.topicId = _draft.base != null
-          ? _draft.base!.topicId
-          : switch (topics.length) {
-              0 => newTopicId,
-              1 => topics.single.id,
-              _ => null,
-            };
-    }
+    final id = _draft.topicId, base = _draft.base;
+    if (id == newTopicId || topics.byId(id) != null) return;
+    // An old card may keep a topic that no longer exists.
+    if (base != null && id == base.topicId) return;
+    if (id != null) _draft.guessesTopic = false;
+    _draft.topicId = topics.isEmpty
+        ? newTopicId
+        : topics.length == 1 && _draft.guessesTopic
+        ? topics.single.id
+        : null;
+  }
+
+  /// What to know about a draft that was typed before the app was closed.
+  String _notice(List<Topic> topics) {
+    final topic = _draft.topicId == newTopicId
+        ? _draft.newTopic.trim()
+        : topics.byId(_draft.topicId)?.name ?? '';
+    final replaced = [
+      for (final field in _draft.replaced)
+        switch (field) {
+          'topicId' => 'topic',
+          _ => field,
+        },
+    ];
+    final last = replaced.isEmpty ? '' : replaced.removeLast();
+    return [
+      'This was not saved last time.',
+      if (_draft.base == null && topic.isNotEmpty) 'Its topic is "$topic".',
+      if (last.isNotEmpty)
+        'This card was changed since. Saving replaces its newer '
+            '${replaced.isEmpty ? '' : '${replaced.join(', ')} and '}$last.',
+    ].join(' ');
   }
 
   @override
@@ -264,7 +288,7 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const Text('This was not saved last time.'),
+                Text(_notice(topics)),
                 Btn('Discard it', small: true, onPressed: _discard),
               ],
             ),
@@ -353,7 +377,13 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
               style: quiet,
             ),
           ),
-        if (_problem case final problem?) Problem(problem),
+        ValueListenableBuilder(
+          valueListenable: _draft.problem,
+          builder: (context, notStored, _) {
+            final text = _problem ?? (_draft.isClean ? null : notStored);
+            return text == null ? const SizedBox() : Problem(text);
+          },
+        ),
         Wrap(
           spacing: 8,
           runSpacing: 8,

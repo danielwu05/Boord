@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers.dart';
@@ -8,7 +9,8 @@ import 'kept_texts.dart';
 ///
 /// It is kept on this device only, and is still there after the app was closed.
 final draftsProvider = Provider<TopicDrafts>((ref) {
-  final drafts = TopicDrafts(ref.watch(storeProvider));
+  final drafts = TopicDrafts(ref.watch(storeProvider))
+    ..dropGone((id) => ref.read(topicRepoProvider).get(id) != null);
   ref.onDispose(drafts.dispose);
   return drafts;
 });
@@ -20,6 +22,12 @@ class TopicDrafts {
   TopicDrafts(Store store) : _kept = KeptTexts(store, 'review.drafts');
 
   final KeptTexts _kept;
+
+  /// Why what was written is not stored, or null.
+  ValueListenable<String?> get problem => _kept.problem;
+
+  /// See [KeptTexts.dropGone].
+  void dropGone(bool Function(String topicId) exists) => _kept.dropGone(exists);
 
   String textFor(String topicId) => switch (_kept.entries[topicId]?['text']) {
     final String text => text,

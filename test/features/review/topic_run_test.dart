@@ -323,17 +323,88 @@ void main() {
     expect(drafts(), isNull);
   });
 
-  testWidgets('grading with another method keeps what was written', (
+  testWidgets('grading with another method says that it deletes the text', (
     tester,
   ) async {
     studied('Entropy', notes: 'N');
     await open(tester, args: ItemKind.topic);
+    final line = find.text(
+      'Your written text is not used here. Grading deletes it.',
+    );
+    await tester.choose('Just rate it');
+    expect(line, findsNothing);
+    await tester.choose('Write it down');
     await tester.enterText(find.byType(TextInput), 'Half a thought');
     await tester.choose('Just rate it');
+    expect(line, findsOneWidget);
+    await tester.choose('Back to writing');
+    expect(find.text('Half a thought'), findsOneWidget);
+    expect(find.text('Compare with my notes'), findsOneWidget);
+    // Beside the grades of a method with a step before them, too.
+    await tester.choose('Re-read notes');
+    expect(line, findsNothing);
+    await tester.choose("I've re-read them");
+    expect(line, findsOneWidget);
+
+    world.disk.failsCommits = true;
     await tester.choose('Good');
-    expect(world.graded.single.method, ReviewMethod.rate);
-    await tester.pump(const Duration(seconds: 1));
     expect(drafts(), contains('Half a thought'));
+    expect(line, findsOneWidget);
+    world.disk.failsCommits = false;
+    await tester.choose('Good');
+    expect(world.graded.single.method, ReviewMethod.notes);
+    expect(drafts(), isNull);
+  });
+
+  testWidgets('says while a text cannot be stored, and does not promise it', (
+    tester,
+  ) async {
+    studied('Entropy', notes: 'N');
+    await open(tester, args: ItemKind.topic);
+    world.disk.failsDeviceValues = true;
+    await tester.enterText(find.byType(TextInput), 'Half a thought');
+    await tester.pump(const Duration(seconds: 1));
+    expectAnnounced(tester, 'This could not be saved.');
+    await tester.choose('All topics');
+    expect(find.text('Keep it and leave'), findsNothing);
+    expect(find.textContaining('until you close the app'), findsOneWidget);
+    await tester.choose('Stay here');
+    world.disk.failsDeviceValues = false;
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.textContaining('could not be saved'), findsNothing);
+    expect(drafts(), contains('Half a thought'));
+    await tester.choose('All topics');
+    expect(find.text('Keep it and leave'), findsOneWidget);
+    await tester.choose('Stay here');
+
+    // Typed just now, so it is only known when it is tried.
+    await tester.enterText(find.byType(TextInput), 'Another thought');
+    world.disk.failsDeviceValues = true;
+    await tester.tap(find.text('All topics'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.choose('Leave anyway');
+    expect(find.text('Topics you studied'), findsOneWidget);
+    world.disk.failsDeviceValues = false;
+    await tester.pump(const Duration(seconds: 6));
+    expect(drafts(), contains('Another thought'));
+  });
+
+  testWidgets('texts of topics that are gone are dropped at a later start', (
+    tester,
+  ) async {
+    final topic = studied('Entropy', notes: 'N');
+    leaveDraft(topic, compared: false);
+    world.repos.commit('Test', (batch) => batch.delete(topic));
+    // The deletion may be so recent that it can still be undone.
+    await open(tester);
+    expect(drafts(), contains('Half a thought'));
+    world.save(topic);
+    await open(tester);
+    world.repos.commit('Test', (batch) => batch.delete(topic));
+    await open(tester);
+    expect(drafts(), contains('Half a thought'));
+    await open(tester);
+    expect(drafts(), isNull);
   });
 
   testWidgets('skips topics reviewed meanwhile, also on another device', (
@@ -463,6 +534,30 @@ void main() {
         tester,
         (_) => onPage(const ReviewPage(), args: [long]),
       );
+    });
+
+    testWidgets('a text that is not used, and leaving it', (tester) async {
+      for (final size in [phone, tablet, desktop]) {
+        for (final scale in [1.0, 1.6]) {
+          leaveDraft(long, compared: false);
+          world.disk.failsDeviceValues = false;
+          await pumpAt(
+            tester,
+            onPage(const ReviewPage(), args: [long]),
+            size: size,
+            textScale: scale,
+          );
+          await tester.pump();
+          world.disk.failsDeviceValues = true;
+          await tester.choose('Just rate it');
+          expect(find.text('Back to writing'), findsOneWidget);
+          expect(find.textContaining('could not be saved'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await tester.choose('All topics');
+          expect(find.text('Leave anyway'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      }
     });
 
     for (final (method, button) in [

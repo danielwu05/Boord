@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import '../../data/store.dart';
 
 /// Unfinished texts by the id of what they belong to, kept on this device only
@@ -27,8 +29,34 @@ class KeptTexts {
   /// JSON objects. Call [save] or [saveSoon] after a change.
   final entries = <String, Map<String, Object?>>{};
 
+  /// Why the last change is not stored yet, or null when it is.
+  final problem = ValueNotifier<String?>(null);
+
+  static const _gone = 'gone';
+
   Timer? _timer;
   bool _isStored = true, _isClosed = false;
+
+  /// Drops what belongs to deleted items. Call it once after the start of the
+  /// app: an item that is gone for the first time then only gets a mark, because
+  /// its deletion may be so recent that it can still be undone.
+  void dropGone(bool Function(String id) exists) {
+    var changed = false;
+    for (final id in entries.keys.toList()) {
+      final entry = entries[id]!;
+      final hasMark = entry.containsKey(_gone);
+      if (exists(id)) {
+        if (!hasMark) continue;
+        entries[id] = {...entry}..remove(_gone);
+      } else if (hasMark) {
+        entries.remove(id);
+      } else {
+        entries[id] = {...entry, _gone: true};
+      }
+      changed = true;
+    }
+    if (changed) save();
+  }
 
   /// Stores after a short pause in typing. Call [flush] when the app may close.
   void saveSoon() {
@@ -48,7 +76,11 @@ class KeptTexts {
     try {
       _store.setDeviceValue(_key, entries.isEmpty ? null : jsonEncode(entries));
       _isStored = true;
-    } catch (_) {
+      if (!_isClosed) problem.value = null;
+    } catch (e) {
+      if (_isClosed) return;
+      problem.value =
+          'This could not be saved. It is tried again by itself. $e';
       _tryIn(const Duration(seconds: 5));
     }
   }
@@ -57,10 +89,11 @@ class KeptTexts {
     _isClosed = true;
     flush();
     _timer?.cancel();
+    problem.dispose();
   }
 
   void _tryIn(Duration wait) {
     _timer?.cancel();
-    if (!_isClosed) _timer = Timer(wait, flush);
+    _timer = Timer(wait, flush);
   }
 }
