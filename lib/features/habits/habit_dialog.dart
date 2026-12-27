@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/confirm.dart';
+import '../../shell/undo.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'habit_data.dart';
@@ -52,6 +53,13 @@ class _HabitFormState extends ConsumerState<HabitForm> {
     if (name.isEmpty) return setState(() => _problem = 'Write a name.');
     try {
       if (widget.habit case final habit?) {
+        if (ref.read(habitRepoProvider).get(habit.id) == null) {
+          return setState(
+            () => _problem =
+                'This habit was deleted, so it was not saved. What you typed '
+                'is still here.',
+          );
+        }
         ref
             .read(habitRepoProvider)
             .save(
@@ -79,8 +87,16 @@ class _HabitFormState extends ConsumerState<HabitForm> {
       );
       if (!sure || !mounted) return;
     }
-    deleteHabit(ref.read(reposProvider), habit);
-    if (count == 0) ref.read(deletedHabitProvider.notifier).set(habit);
+    final newest = ref.read(habitRepoProvider).get(habit.id);
+    if (newest != null) {
+      final repos = ref.read(reposProvider);
+      final checks = deleteHabit(repos, newest);
+      showUndo(
+        context,
+        'Deleted "${newest.name}"',
+        () => restoreHabit(repos, newest, checks),
+      );
+    }
     Navigator.pop(context, true);
   }
 

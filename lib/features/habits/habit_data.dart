@@ -38,18 +38,6 @@ class _Days {
   int get hashCode => days.length;
 }
 
-/// The habit that was deleted last on this visit, to offer Undo.
-final deletedHabitProvider = NotifierProvider.autoDispose<DeletedHabit, Habit?>(
-  DeletedHabit.new,
-);
-
-class DeletedHabit extends Notifier<Habit?> {
-  @override
-  Habit? build() => null;
-
-  void set(Habit? habit) => state = habit;
-}
-
 /// Ticks or unticks a day, which must not be after [today]. [dayText] names it
 /// in the history.
 void tickHabit(
@@ -97,12 +85,24 @@ void moveHabit(Repos repos, String id, int to) {
   });
 }
 
-/// Deletes a habit with all its ticks.
-void deleteHabit(Repos repos, Habit habit) =>
-    repos.commit('Deleted the habit "${habit.name}"', (batch) {
-      batch.delete(habit);
-      for (final check in repos.of(RecordTypes.habitCheck).all()) {
-        if (check.habitId == habit.id) batch.delete(check);
+/// Deletes a habit with all its ticks, and returns those for [restoreHabit].
+List<HabitCheck> deleteHabit(Repos repos, Habit habit) {
+  final checks = [
+    for (final check in repos.of(RecordTypes.habitCheck).all())
+      if (check.habitId == habit.id) check,
+  ];
+  repos.commit('Deleted the habit "${habit.name}"', (batch) {
+    batch.delete(habit);
+    checks.forEach(batch.delete);
+  });
+  return checks;
+}
+
+void restoreHabit(Repos repos, Habit habit, List<HabitCheck> checks) =>
+    repos.commit('Restored the habit "${habit.name}"', (batch) {
+      batch.save(habit);
+      for (final check in checks) {
+        batch.save(check);
       }
     });
 

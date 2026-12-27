@@ -5,13 +5,14 @@ import 'package:borrd/data/repo.dart';
 import 'package:borrd/data/store.dart';
 import 'package:borrd/features/habits/habit_data.dart';
 import 'package:borrd/features/habits/habit_dialog.dart';
-import 'package:borrd/features/habits/habits_page.dart';
 import 'package:borrd/features/habits/habits_today.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../data/store_helpers.dart' show sync;
 import '../../helpers/pump.dart';
+import '../../helpers/shell.dart';
 
 const _long =
     'Practise the violin sonata in G minor slowly with a metronome before '
@@ -20,10 +21,11 @@ const _long =
 void main() {
   late Store store;
   late Repos repos;
+  late FakeClock clock;
   final today = Day.of(testTime);
 
   setUp(() {
-    final clock = FakeClock(testTime);
+    clock = FakeClock(testTime);
     store = Store.memory(clock: clock, device: 'a');
     repos = Repos(store, clock: clock);
     useStore(store, clock: clock);
@@ -55,7 +57,7 @@ void main() {
           .get(HabitCheck.idFor(habit.id, day))
           ?.done ??
       false;
-  Widget page() => const SingleChildScrollView(child: HabitsPage());
+  Widget page() => appPage('habits');
   Future<void> show(WidgetTester tester, [Size size = phone]) =>
       pumpAt(tester, page(), size: size);
   Finder labelled(String text) => find.bySemanticsLabel(text);
@@ -185,7 +187,84 @@ void main() {
     await tester.pumpAndSettle();
     expect(names(), isEmpty);
     expect(repos.of(RecordTypes.habitCheck).all(), isEmpty);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(names(), ['Read']);
+    expect(repos.of(RecordTypes.habitCheck).all(), hasLength(2));
+    expect(store.history().first.message, 'Restored the habit "Read"');
+    expect(store.history().first.ops.map((op) => op.type).toSet(), {
+      'habit',
+      'check',
+    });
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('undo restores a habit as it was just before deleting', (
+    tester,
+  ) async {
+    final habit = add('Read');
+    await show(tester);
+    await tester.tap(find.text('Read'));
+    await tester.pumpAndSettle();
+    repos
+        .of(RecordTypes.habit)
+        .save(habit.copyWith(name: 'Read more'), message: 'elsewhere');
+    await tester.tap(find.text('Delete habit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(names(), ['Read more']);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('saving a habit deleted elsewhere does not bring it back', (
+    tester,
+  ) async {
+    final habit = add('Read');
+    await show(tester);
+    await tester.tap(find.text('Read'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'Read more');
+    repos.of(RecordTypes.habit).delete(habit.id, message: 'elsewhere');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(names(), isEmpty);
+    expect(find.textContaining('This habit was deleted'), findsOneWidget);
+    expect(find.text('Read more'), findsOneWidget);
+  });
+
+  testWidgets('midnight passes with the page open', (tester) async {
+    add('Read', [0]);
+    await show(tester);
+    expect(labelled('Read, Sun 27 Dec'), findsNothing);
+    clock.advance(const Duration(hours: 14, minutes: 1));
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump();
+    expect(labelled('Read, Sun 27 Dec'), findsOneWidget);
+    expect(find.text('1 d'), findsOneWidget);
+    await tester.tap(labelled('Read, Sun 27 Dec'));
+    await tester.pump();
+    expect(find.text('2 d'), findsOneWidget);
+  });
+
+  testWidgets('a day ticked on two devices counts once', (tester) async {
+    final habit = add('Read');
+    final other = Store.memory(clock: clock, device: 'b');
+    final there = Repos(other, clock: clock);
+    addTearDown(other.close);
+    addTearDown(there.dispose);
+    sync(store, other);
+    for (final on in [repos, there]) {
+      tickHabit(on, habit, today, done: true, today: today, dayText: '');
+    }
+    sync(store, other);
+    expect(repos.of(RecordTypes.habitCheck).all(), hasLength(1));
+    expect(done(habit, today), isTrue);
+    expect(store.conflicts(), isEmpty);
+    await show(tester);
+    expect(find.text('1 d'), findsOneWidget);
   });
 
   testWidgets('deleting an unused habit offers undo', (tester) async {
