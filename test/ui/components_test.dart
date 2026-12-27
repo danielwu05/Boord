@@ -326,6 +326,22 @@ void main() {
       expect(presses, 2);
     });
 
+    testWidgets('holding a key presses a button once', (tester) async {
+      var presses = 0;
+      await pumpAt(tester, page([Btn('Save', onPressed: () => presses++)]));
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.space]) {
+        presses = 0;
+        await tester.sendKeyDownEvent(key);
+        await tester.sendKeyRepeatEvent(key);
+        await tester.sendKeyRepeatEvent(key);
+        await tester.sendKeyUpEvent(key);
+        expect(presses, 1);
+        await tester.sendKeyEvent(key);
+        expect(presses, 2);
+      }
+    });
+
     testWidgets('every control can be used without a pointer', (tester) async {
       final used = <String>[];
       await pumpAt(

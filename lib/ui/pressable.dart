@@ -1,10 +1,12 @@
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/borrd_theme.dart';
 
 /// Anything that can be tapped. It works with touch, mouse and keyboard, shows
 /// a ring while it has keyboard focus, and is at least [minSize] on each side.
+/// Holding a key down counts as one press.
 ///
 /// With [onTap] null it is plain content, unless [button] is set: then it is
 /// announced as a disabled control.
@@ -57,6 +59,30 @@ class Pressable extends StatefulWidget {
 class _PressableState extends State<Pressable> {
   bool _focused = false, _hovered = false, _pressed = false;
 
+  late final _focus = FocusNode(debugLabel: 'Pressable', onKeyEvent: _onKey);
+
+  static final _keys = {
+    LogicalKeyboardKey.enter,
+    LogicalKeyboardKey.numpadEnter,
+    LogicalKeyboardKey.space,
+    LogicalKeyboardKey.select,
+  };
+
+  /// Swallows the repeats that a held key sends, which would press again.
+  /// Those for something inside, such as a text field, pass.
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) =>
+      event is KeyRepeatEvent &&
+          node.hasPrimaryFocus &&
+          _keys.contains(event.logicalKey)
+      ? KeyEventResult.handled
+      : KeyEventResult.ignored;
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
   late final _actions = <Type, Action<Intent>>{
     ActivateIntent: CallbackAction<ActivateIntent>(
       onInvoke: (_) => widget.onTap?.call(),
@@ -90,6 +116,7 @@ class _PressableState extends State<Pressable> {
       expanded: widget.expanded,
       child: FocusableActionDetector(
         enabled: enabled,
+        focusNode: _focus,
         autofocus: widget.autofocus,
         mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
         actions: _actions,
