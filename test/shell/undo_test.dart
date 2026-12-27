@@ -1,3 +1,5 @@
+import 'package:borrd/core/clock.dart';
+import 'package:borrd/shell/lock.dart';
 import 'package:borrd/shell/nav.dart';
 import 'package:borrd/shell/registry.dart';
 import 'package:borrd/shell/shell.dart';
@@ -9,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' hide TextInput;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/lock.dart';
 import '../helpers/pump.dart';
 import '../helpers/shell.dart';
 import 'shell_helpers.dart';
@@ -299,6 +302,37 @@ void main() {
       await tester.pumpAndSettle();
       expect(bar, findsNothing);
     });
+  });
+
+  testWidgets('goes when the diary is locked, though the page stays', (
+    tester,
+  ) async {
+    await pumpAt(
+      tester,
+      const Shell(),
+      size: desktop,
+      overrides: [
+        modules,
+        lockedPages,
+        ...FakeSystem(FakeClock(testTime)).overrides(),
+      ],
+    );
+    await open(tester, 'diary');
+    await offer(tester, 'Deleted "Dear diary".');
+    final hidden = containerOf(tester).read(privateHiddenProvider.notifier);
+    hidden.set(true);
+    await tester.pump();
+    expect(find.text('Your diary is locked'), findsOneWidget);
+    expect(bar, findsNothing);
+    await pressWith(
+      tester,
+      LogicalKeyboardKey.controlLeft,
+      LogicalKeyboardKey.keyZ,
+    );
+    expect(undone, isEmpty);
+    hidden.set(false);
+    await tester.pumpAndSettle();
+    expect(bar, findsNothing);
   });
 
   testWidgets('waits below a dialog until that is closed', (tester) async {

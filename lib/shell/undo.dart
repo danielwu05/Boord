@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../theme/borrd_theme.dart';
 import '../ui/ui.dart' hide TextInput;
 import 'nav.dart';
+import 'registry.dart';
 import 'typing.dart';
 
 /// Says [text] in a bar that floats over the page, with a button that calls
@@ -39,11 +40,13 @@ class _Offer {
 
 class _Undo extends Notifier<_Offer?> {
   /// Starts again with nothing on each visit, and when a hidden page is
-  /// replaced, so that an old Undo cannot overwrite newer data.
+  /// replaced, so that an old Undo cannot overwrite newer data. Also when the
+  /// diary is locked: its page keeps its id, and the text may quote it.
   @override
   _Offer? build() {
     ref.watch(navProvider);
     ref.watch(currentPageProvider.select((page) => page.id));
+    ref.watch(privateHiddenProvider);
     return null;
   }
 
