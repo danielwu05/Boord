@@ -276,7 +276,7 @@ void main() {
         await show(tester);
         await resume(tester);
         expect(find.text('Calendar page').hitTestable(), findsOneWidget);
-      });
+      }, variant: _phoneAndComputer);
     }
 
     testWidgets('a phone is covered as soon as it is inactive', (tester) async {
@@ -409,6 +409,20 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await typePin(tester, '1234');
       expect(find.text('In the dialog'), findsOneWidget);
+    }, variant: _phoneAndComputer);
+
+    testWidgets('nothing below can take the focus', (tester) async {
+      await lockWithDialog(tester);
+      final field = tester.widget<EditableText>(
+        find.byType(EditableText, skipOffstage: false).last,
+      );
+      // As something below might do later, such as after loading.
+      field.focusNode.requestFocus();
+      await tester.pumpAndSettle();
+      expect(field.focusNode.hasFocus, isFalse);
+      expect(tester.testTextInput.hasAnyClients, isFalse);
+      await typePin(tester, '1234');
+      expect(title, findsNothing);
     }, variant: _phoneAndComputer);
 
     testWidgets('shortcuts do nothing', (tester) async {
