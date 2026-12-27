@@ -437,6 +437,9 @@ class Repos {
   /// How many announcements of own writes are still to come, by their types.
   final _expected = <String, int>{};
 
+  /// The watchers that failed and have not read everything since.
+  final _behind = <void Function(Set<String>?)>{};
+
   /// The changed ids, by type, that the watchers have not been told of yet.
   final _untold = <String, Set<String>>{};
   int _lastIdTime = 0;
@@ -498,11 +501,15 @@ class Repos {
   /// such as a sync or a restore. Returns a function that stops it.
   ///
   /// If [onChange] throws, the error is reported and it is called once more,
-  /// with null, in the next microtask.
+  /// with null, in the next microtask. If that fails too, the next change gives
+  /// null, since it has missed some.
   void Function() watch(String type, void Function(Set<String>? ids) onChange) {
     final watchers = _watchers[type] ??= [];
     watchers.add(onChange);
-    return () => watchers.remove(onChange);
+    return () {
+      watchers.remove(onChange);
+      _behind.remove(onChange);
+    };
   }
 
   /// Does not close [store].
@@ -534,11 +541,14 @@ class Repos {
 
   void _tell(String type, Set<String>? ids) {
     for (final watcher in [...?_watchers[type]]) {
-      if (_succeeds(watcher, ids)) continue;
+      if (_succeeds(watcher, _behind.contains(watcher) ? null : ids)) {
+        _behind.remove(watcher);
+        continue;
+      }
+      _behind.add(watcher);
       scheduleMicrotask(() {
-        if (_watchers[type]?.contains(watcher) ?? false) {
-          _succeeds(watcher, null);
-        }
+        if (!(_watchers[type]?.contains(watcher) ?? false)) return;
+        if (_succeeds(watcher, null)) _behind.remove(watcher);
       });
     }
   }

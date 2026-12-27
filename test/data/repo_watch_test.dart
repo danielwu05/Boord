@@ -83,6 +83,31 @@ void main() {
       expect((calls, reported.length), (2, 2));
     });
 
+    test('reads all again next time when it failed twice', () async {
+      final calls = <Set<String>?>[];
+      var broken = true;
+      repos.watch('task', (ids) {
+        if (broken) throw StateError('broken');
+        calls.add(ids);
+      });
+      void save(String id) => repos
+          .of(RecordTypes.task)
+          .save(
+            Task(id: id, title: id),
+            message: 'm',
+          );
+      save('a');
+      await pumpEventQueue();
+      broken = false;
+      save('b');
+      save('c');
+      await pumpEventQueue();
+      expect(calls, [
+        null,
+        {'c'},
+      ]);
+    });
+
     test('is not told again once it has stopped', () async {
       var calls = 0;
       final stop = repos.watch('task', (_) {
