@@ -7,3 +7,7 @@ bool get isPicturedWhenInactive => switch (defaultTargetPlatform) {
   TargetPlatform.android || TargetPlatform.iOS => true,
   _ => false,
 };
+
+/// Whether another window can take the focus while the app stays in view for as
+/// long as the user likes.
+bool get hasWindows => !isPicturedWhenInactive;

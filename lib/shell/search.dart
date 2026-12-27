@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../theme/borrd_theme.dart';
 import '../ui/ui.dart';
+import 'lock_controller.dart';
+import 'lock_providers.dart';
 import 'module.dart';
 import 'nav.dart';
 import 'nav_sections.dart';
@@ -19,6 +21,17 @@ import 'text_match.dart' show findMatch;
 typedef HitGroup = ({String kind, List<SearchHit> hits, int total});
 
 const _perGroup = 5;
+
+/// What locking now is called, or null when nothing can be locked.
+final _lockActionProvider = Provider.autoDispose<String?>((ref) {
+  final lock = ref.watch(lockProvider)..addListener(ref.invalidateSelf);
+  ref.onDispose(() => lock.removeListener(ref.invalidateSelf));
+  if (!lock.hasPin || lock.isLocked) return null;
+  return switch (lock.scope) {
+    LockScope.app => 'Lock the app',
+    LockScope.diary => 'Lock the diary',
+  };
+});
 
 /// Everything search shows for a trimmed query, grouped by kind.
 final searchGroupsProvider = Provider.autoDispose
@@ -35,6 +48,16 @@ final searchGroupsProvider = Provider.autoDispose
             kind: SearchHit.actions,
             title: 'Quick capture',
             onOpen: openQuickCapture,
+          ),
+        if (ref.watch(_lockActionProvider) case final title?
+            when textMatches(title, query))
+          SearchHit.run(
+            kind: SearchHit.actions,
+            title: title,
+            onOpen: (context) => ProviderScope.containerOf(
+              context,
+              listen: false,
+            ).read(lockProvider).lockNow(),
           ),
         ...ref.watch(searchProvider(query)),
         if (query.isNotEmpty)

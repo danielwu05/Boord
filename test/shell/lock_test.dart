@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:borrd/app.dart';
@@ -665,6 +666,188 @@ void main() {
     });
   });
 
+  group('the keyboard after a start', () {
+    Future<void> expectTab(WidgetTester tester) async {
+      await press(tester, LogicalKeyboardKey.tab);
+      final shell = tester.element(find.byType(Shell));
+      final reached = <FocusNode>{};
+      for (var i = 0; i < 4; i++) {
+        final node = FocusManager.instance.primaryFocus!;
+        expect(node, isNot(isA<FocusScopeNode>()));
+        var inside = false;
+        node.context!.visitAncestorElements((element) {
+          inside = element == shell;
+          return !inside;
+        });
+        expect(inside, isTrue, reason: '$node');
+        reached.add(node);
+        await press(tester, LogicalKeyboardKey.tab);
+      }
+      expect(reached, hasLength(4));
+    }
+
+    testWidgets('Tab works without a PIN', (tester) async {
+      await open(tester, size: desktop);
+      await expectTab(tester);
+    }, variant: _phoneAndComputer);
+
+    testWidgets('Tab works with a diary lock', (tester) async {
+      await system.setPin('1234', scope: LockScope.diary);
+      await open(tester, size: desktop);
+      await expectTab(tester);
+    }, variant: _phoneAndComputer);
+
+    testWidgets('Tab works after unlocking', (tester) async {
+      await system.setPin('1234');
+      await open(tester, size: desktop);
+      await typePin(tester, '1234');
+      await expectTab(tester);
+      await leaveAndReturn(tester);
+      await typePin(tester, '1234');
+      await press(tester, LogicalKeyboardKey.tab);
+      expect(FocusManager.instance.primaryFocus, isNot(isA<FocusScopeNode>()));
+    }, variant: _phoneAndComputer);
+  });
+
+  testWidgets('a half-typed PIN is forgotten when the app is left', (
+    tester,
+  ) async {
+    await system.setPin('1234');
+    await open(tester);
+    await typePin(tester, '0000');
+    await typePin(tester, '12');
+    await leaveAndReturn(tester);
+    expect(find.bySemanticsLabel('0 of 4 digits'), findsOneWidget);
+    expect(find.text('Wrong PIN.'), findsNothing);
+    await typePin(tester, '1234');
+    expect(content, findsOneWidget);
+  });
+
+  testWidgets('locking again right after an unlock keeps the focus', (
+    tester,
+  ) async {
+    await system.setPin('1234');
+    await open(tester, size: desktop);
+    await typePin(tester, '1234');
+    await openPage(tester, 'calendar');
+    await tester.enterText(find.byType(EditableText), 'On the page');
+    lock.lockNow();
+    await tester.pumpAndSettle();
+    await lock.unlockWithPin('1234');
+    lock.lockNow(); // Before any frame.
+    await tester.pumpAndSettle();
+    expect(title, findsOneWidget);
+    await typePin(tester, '1234');
+    final field = tester.widget<EditableText>(find.byType(EditableText));
+    expect(field.focusNode.hasPrimaryFocus, isTrue);
+  }, variant: _phoneAndComputer);
+
+  group('without the window focus', () {
+    /// Passes [time] on the clock and in timers, in short steps.
+    Future<void> pass(WidgetTester tester, Duration time) async {
+      const step = Duration(seconds: 1);
+      for (var done = Duration.zero; done < time; done += step) {
+        clock.advance(step);
+        system.uptime += step;
+        await tester.pump(step);
+      }
+    }
+
+    for (final (delay, minutes) in [
+      (RelockDelay.none, 1),
+      (RelockDelay.oneMinute, 1),
+      (RelockDelay.fiveMinutes, 5),
+    ]) {
+      testWidgets('a computer locks in view: ${delay.name}', (tester) async {
+        await system.setPin('1234', delay: delay);
+        await open(tester, size: desktop);
+        await typePin(tester, '1234');
+        await to(tester, AppLifecycleState.inactive);
+        await pass(
+          tester,
+          Duration(minutes: minutes) - const Duration(seconds: 2),
+        );
+        expect(content, findsOneWidget);
+        await pass(tester, const Duration(seconds: 3));
+        expect(content, findsNothing);
+        expect(title, findsOneWidget);
+        await resume(tester);
+        await typePin(tester, '1234');
+        expect(content, findsOneWidget);
+        await pass(tester, Duration(minutes: minutes + 1));
+        expect(content, findsOneWidget, reason: 'it has the focus');
+      }, variant: TargetPlatformVariant.desktop());
+    }
+
+    testWidgets(
+      'a phone does not lock for that',
+      (tester) async {
+        await system.setPin('1234');
+        await open(tester);
+        await typePin(tester, '1234');
+        await to(tester, AppLifecycleState.inactive);
+        await pass(tester, const Duration(minutes: 2));
+        await resume(tester);
+        expect(content, findsOneWidget);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
+
+    testWidgets('the lock screen says what applies', (tester) async {
+      await system.setPin('1234');
+      await open(tester);
+      final phone = defaultTargetPlatform == TargetPlatform.android;
+      expect(
+        find.textContaining('1 minute without'),
+        phone ? findsNothing : findsOneWidget,
+      );
+    }, variant: _phoneAndComputer);
+  });
+
+  group('locking from search', () {
+    Future<void> search(WidgetTester tester) async {
+      await pressWith(
+        tester,
+        LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.keyK,
+      );
+      expect(find.text('Quick capture'), findsWidgets);
+    }
+
+    testWidgets('it is not offered without a PIN', (tester) async {
+      await open(tester, size: desktop);
+      await search(tester);
+      expect(find.textContaining('Lock the'), findsNothing);
+    });
+
+    testWidgets('it locks the app', (tester) async {
+      await system.setPin('1234', delay: RelockDelay.fiveMinutes);
+      await open(tester, size: desktop);
+      await typePin(tester, '1234');
+      await search(tester);
+      await tester.tap(find.text('Lock the app'));
+      await tester.pumpAndSettle();
+      expect(title, findsOneWidget);
+    });
+
+    testWidgets('or only the diary, while that is open', (tester) async {
+      await system.setPin('1234', scope: LockScope.diary);
+      await open(tester, size: desktop);
+      await search(tester);
+      expect(find.textContaining('Lock the'), findsNothing);
+      await press(tester, LogicalKeyboardKey.escape);
+      await openPage(tester, 'diary');
+      await typePin(tester, '1234');
+      await search(tester);
+      await tester.tap(find.text('Lock the diary'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your diary is locked'), findsOneWidget);
+    });
+  });
+
   group('biometrics', () {
     testWidgets('are offered once by themselves, then by a button', (
       tester,
@@ -768,6 +951,35 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('Copy'), findsOneWidget);
+    });
+
+    testWidgets('a damaged PIN shows how to remove it, as text', (
+      tester,
+    ) async {
+      await system.setPin('1234');
+      system.store
+        ..values.updateAll((_, _) => 'damaged')
+        ..mark = path;
+      await open(tester);
+      expect(find.textContaining('damaged'), findsOneWidget);
+      // The entry first: the file alone would come back.
+      final id = RegExp('APPLICATION_ID "(.*)"')
+          .firstMatch(File('linux/CMakeLists.txt').readAsStringSync())![1];
+      final entry = find.textContaining('“$id/FlutterSecureStorage”');
+      final file = find.textContaining(path);
+      expect(tester.getTopLeft(entry).dy, lessThan(tester.getTopLeft(file).dy));
+      for (final step in [entry, file]) {
+        expect(
+          find.ancestor(of: step, matching: find.byType(Pressable)),
+          findsNothing,
+        );
+      }
+      // What the steps lead to.
+      system.store
+        ..values.clear()
+        ..mark = null;
+      await open(tester);
+      expect(content, findsOneWidget);
     });
 
     testWidgets('biometrics open it, so no reset is shown', (tester) async {

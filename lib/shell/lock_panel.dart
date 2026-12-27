@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../platform/app_switcher.dart';
 import '../theme/borrd_theme.dart';
 import '../ui/ui.dart';
 import 'lock_controller.dart';
@@ -47,6 +48,8 @@ class _LockPanelState extends ConsumerState<LockPanel> {
       onHide: () {
         // The prompt itself can hide the app. That is not a new visit.
         if (!_prompting) _offered = false;
+        // Whoever comes back starts afresh, and not after someone's digits.
+        setState(() => _pin = _message = '');
       },
       onShow: _offerBiometrics,
     );
@@ -223,14 +226,7 @@ class _LockPanelState extends ConsumerState<LockPanel> {
       ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 330),
         child: Text(
-          switch (_lock.relockDelay) {
-            RelockDelay.none =>
-              'Locks again as soon as borrd goes to the background.',
-            RelockDelay.oneMinute =>
-              'Locks again after 1 minute in the background.',
-            RelockDelay.fiveMinutes =>
-              'Locks again after 5 minutes in the background.',
-          },
+          relockText(_lock.relockDelay),
           style: note,
           textAlign: TextAlign.center,
         ),
@@ -262,15 +258,42 @@ class _LockPanelState extends ConsumerState<LockPanel> {
                 'If this does not go away, the PIN is lost. You can remove the '
                 'lock by hand. Your data stays as it is.',
               ),
-              const Text('1. Close borrd.'),
-              Text('2. Delete this file: $path'),
-              const Text('3. Open borrd again, and set a new PIN in Settings.'),
+              for (final (i, step) in [
+                'Close borrd.',
+                if (_lock.isDamaged)
+                  'Open the app that manages your keyring, such as Passwords '
+                      'and Keys or KWalletManager, and delete the entry '
+                      '“$_keyringEntry”.',
+                'Delete this file: $path',
+                'Open borrd again, and set a new PIN in Settings.',
+              ].indexed)
+                Text('${i + 1}. $step'),
             ],
           ),
         ),
       ),
   ];
 }
+
+/// What the PIN's entry in the keyring is called on Linux, the only system where
+/// a reset by hand is possible. It holds nothing else.
+const _keyringEntry = 'io.github.danielwu05.borrd/FlutterSecureStorage';
+
+/// When borrd locks again on this device.
+String relockText(RelockDelay delay) => switch (delay) {
+  RelockDelay.none when hasWindows =>
+    'Locks again as soon as borrd is hidden, or after 1 minute without the '
+        'window focus.',
+  RelockDelay.oneMinute when hasWindows =>
+    'Locks again after 1 minute without the window focus, also while borrd is '
+        'still in view.',
+  RelockDelay.fiveMinutes when hasWindows =>
+    'Locks again after 5 minutes without the window focus, also while borrd is '
+        'still in view.',
+  RelockDelay.none => 'Locks again as soon as borrd goes to the background.',
+  RelockDelay.oneMinute => 'Locks again after 1 minute in the background.',
+  RelockDelay.fiveMinutes => 'Locks again after 5 minutes in the background.',
+};
 
 final _numberPad = {
   LogicalKeyboardKey.numpad0: '0',

@@ -99,6 +99,9 @@ class LockController extends ChangeNotifier {
   /// Whether the [problem] is a store or value that is gone, and not one that is
   /// only locked or slow, nor a damaged record.
   bool _storeLost = false;
+
+  /// Whether the store works, but what it holds for the PIN is no use.
+  bool _damaged = false;
   bool _loaded = false;
   bool _locked = true;
   bool _disposed = false;
@@ -122,6 +125,14 @@ class LockController extends ChangeNotifier {
   /// Whether a prompt succeeded and the app has yet to become visible again.
   bool _returnsFromPrompt = false;
 
+  /// Since when another window has the focus, and whether a prompt was open
+  /// then, which may have taken it.
+  _Moment? _blurredAt;
+  bool _blurredDuringPrompt = false;
+
+  /// The running [unlockWithBiometrics], shared by everyone who asks meanwhile.
+  Future<LockResult>? _biometricUnlock;
+
   /// The open biometric prompt and what it asks for.
   Future<_Proof>? _prompt;
   String? _promptReason;
@@ -143,6 +154,11 @@ class LockController extends ChangeNotifier {
 
   /// Why the saved PIN cannot be read, or null when all is well.
   String? get problem => _problem;
+
+  /// Whether the [problem] is the saved PIN itself. To get rid of it, its entry
+  /// in the system's keyring has to go before the file at [resetPath], which
+  /// would otherwise come back.
+  bool get isDamaged => _damaged;
 
   bool get isLocked => _locked;
 
@@ -167,10 +183,11 @@ class LockController extends ChangeNotifier {
   Future<void> load() => _inTurn(_load);
 
   /// The file to delete by hand to get back in after the system keyring was
-  /// lost, for the help text next to the [problem]. Null when there is no such
-  /// problem or no such file, and while the keyring is only locked or slow.
+  /// lost or the saved PIN was damaged, for the help text next to the [problem].
+  /// Null when there is no such problem or no such file, and while the keyring
+  /// is only locked or slow.
   Future<String?> resetPath() async {
-    if (!_storeLost) return null;
+    if (!_storeLost && !_damaged) return null;
     try {
       return await _store.markPath(_key);
     } catch (_) {
@@ -195,6 +212,7 @@ class LockController extends ChangeNotifier {
   /// Call when the app is visible again, before the first frame: in
   /// `AppLifecycleListener.onShow`, as `resumed` comes too late.
   void didReturn() {
+    checkFocus();
     final leftAt = _leftAt;
     final firm = !_leftDuringPrompt;
     var allowed = _relockDelay.duration;
@@ -205,6 +223,48 @@ class LockController extends ChangeNotifier {
     if (leftAt == null) return;
     if (_since(leftAt) >= allowed || _clockWentBack(leftAt)) _lock(firm: firm);
   }
+
+  /// Call on computers when another window gets the focus. The app may stay in
+  /// view, and under some window managers it is never hidden, so time without
+  /// the focus counts as being away too. Then call [checkFocus] after
+  /// [focusTimeLeft].
+  void didLoseFocus() {
+    if (_blurredAt != null) return;
+    _blurredAt = _now();
+    _blurredDuringPrompt = _prompt != null;
+  }
+
+  /// Call when the app has the focus again.
+  void didGainFocus() {
+    checkFocus();
+    _blurredAt = null;
+    _blurredDuringPrompt = false;
+  }
+
+  /// Locks if the app was without the focus for too long.
+  void checkFocus() {
+    final since = _blurredAt;
+    // Locking again would stop an unlock that waits for the system's prompt.
+    if (since == null || _locked) return;
+    if (_since(since) >= _focusDelay || _clockWentBack(since)) {
+      _lock(firm: !_blurredDuringPrompt);
+    }
+  }
+
+  /// When [checkFocus] will lock. Null while the app has the focus or nothing
+  /// can be locked.
+  Duration? get focusTimeLeft {
+    final since = _blurredAt;
+    if (since == null || !hasPin || _locked) return null;
+    final left = _focusDelay - _since(since);
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// Never right away: file dialogs and the system's own prompts take the focus
+  /// as well.
+  Duration get _focusDelay => _relockDelay == RelockDelay.none
+      ? const Duration(minutes: 1)
+      : _relockDelay.duration;
 
   /// The same PIN sent again while it is being checked is one attempt.
   Future<LockResult> unlockWithPin(String pin) {
@@ -223,9 +283,18 @@ class LockController extends ChangeNotifier {
 
   /// Also works while there is a [problem], as it proves who is there without
   /// the saved PIN.
-  Future<LockResult> unlockWithBiometrics() async {
+  Future<LockResult> unlockWithBiometrics() =>
+      _biometricUnlock ??= _unlockWithBiometrics().whenComplete(() {
+        _biometricUnlock = null;
+      });
+
+  Future<LockResult> _unlockWithBiometrics() async {
     await load();
-    if (!hasPin) return const LockResult.ok();
+    if (_prompt != null) {
+      // One that changes the PIN. Its yes may also open the app.
+      await Future.wait(_checks.values.toList());
+    }
+    if (!hasPin || !_locked) return const LockResult.ok();
     final proof = await _askBiometrics('Unlock borrd');
     if (!proof.result.ok) return proof.result;
     return _inTurn(() async {
@@ -285,6 +354,7 @@ class LockController extends ChangeNotifier {
   Future<void> _load() async {
     if (_loaded && _problem == null) return;
     _storeLost = false;
+    _damaged = false;
     try {
       final text = await _store.read(_key);
       try {
@@ -292,6 +362,7 @@ class LockController extends ChangeNotifier {
         _problem = null;
       } catch (_) {
         _problem = 'The saved PIN is damaged and cannot be checked.';
+        _damaged = true;
       }
     } catch (error) {
       _problem = '${_reason(error)} Your PIN cannot be checked.';
@@ -359,6 +430,8 @@ class LockController extends ChangeNotifier {
   LockResult _unlock() {
     if (_locked) {
       _locked = false;
+      // Someone was here just now, so only the time from here on counts.
+      if (_blurredAt != null) _blurredAt = _now();
       _tell();
     }
     return const LockResult.ok();
@@ -407,6 +480,10 @@ class LockController extends ChangeNotifier {
       }
     }
     _leftDuringPrompt = false;
+    if (answer == BiometricResult.success && _blurredAt != null) {
+      _blurredAt = _now();
+    }
+    _blurredDuringPrompt = false;
     final result = switch (answer) {
       BiometricResult.success => const LockResult.ok(),
       BiometricResult.cancelled => const LockResult.failed(
@@ -460,6 +537,7 @@ class LockController extends ChangeNotifier {
     _pin = saved;
     _problem = null;
     _storeLost = false;
+    _damaged = false;
     _startWait(Duration.zero);
     _tell();
     return const LockResult.ok();
@@ -472,6 +550,7 @@ class LockController extends ChangeNotifier {
     _pin = null;
     _problem = null;
     _storeLost = false;
+    _damaged = false;
     _locked = false;
     _startWait(Duration.zero);
     _tell();

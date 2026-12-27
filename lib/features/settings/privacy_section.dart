@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers.dart';
 import '../../shell/lock_controller.dart';
+import '../../shell/lock_panel.dart';
 import '../../shell/lock_providers.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
@@ -110,7 +111,7 @@ class _PrivacySectionState extends ConsumerState<PrivacySection> {
       onChanged: (scope) => _change(() => lock.setScope(scope)),
     ),
     SettingSeg(
-      label: 'Lock again in the background',
+      label: 'Lock again when you leave borrd',
       options: const [
         (RelockDelay.none, 'Right away'),
         (RelockDelay.oneMinute, 'After 1 min'),
@@ -118,6 +119,13 @@ class _PrivacySectionState extends ConsumerState<PrivacySection> {
       ],
       value: lock.relockDelay,
       onChanged: (delay) => _change(() => lock.setRelockDelay(delay)),
+    ),
+    Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Text(
+        relockText(lock.relockDelay),
+        style: body(context, size: 13.6, color: BorrdTheme.of(context).mute),
+      ),
     ),
     Padding(
       padding: const EdgeInsets.only(bottom: 10),

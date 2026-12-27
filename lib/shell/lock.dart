@@ -39,8 +39,14 @@ class _LockGateState extends ConsumerState<LockGate> {
   /// Whether the system may be showing a picture of the app.
   bool _away = false;
 
+  /// Everything below the lock.
+  final _below = FocusScopeNode(debugLabel: 'Below the lock');
+
   /// Gives back the focus and the cursor that the cover took away.
   VoidCallback? _restore;
+
+  /// Runs while another window has the focus.
+  Timer? _focusTimer;
 
   @override
   void initState() {
@@ -54,13 +60,18 @@ class _LockGateState extends ConsumerState<LockGate> {
       onShow: _lock.didReturn,
       onStateChange: _onState,
     );
+    if (WidgetsBinding.instance.lifecycleState case final state?) {
+      _followFocus(state);
+    }
     _lock.load();
   }
 
   @override
   void dispose() {
+    _focusTimer?.cancel();
     _lifecycle.dispose();
     _lock.removeListener(_onLock);
+    _below.dispose();
     super.dispose();
   }
 
@@ -70,7 +81,31 @@ class _LockGateState extends ConsumerState<LockGate> {
     _ => true,
   };
 
+  void _followFocus(AppLifecycleState state) {
+    if (!hasWindows) return;
+    if (state == AppLifecycleState.resumed) {
+      _focusTimer?.cancel();
+      _focusTimer = null;
+      _lock.didGainFocus();
+    } else {
+      _lock.didLoseFocus();
+      if (_focusTimer == null) _checkFocusLater();
+    }
+  }
+
+  /// Looks again at least every ten seconds, since timers stand still while the
+  /// device sleeps.
+  void _checkFocusLater() {
+    const longest = Duration(seconds: 10);
+    final left = _lock.focusTimeLeft ?? longest;
+    _focusTimer = Timer(left < longest ? left : longest, () {
+      _lock.checkFocus();
+      _checkFocusLater();
+    });
+  }
+
   void _onState(AppLifecycleState state) {
+    _followFocus(state);
     final away = _isAway(state);
     if (away == _away) return;
     setState(() => _away = away);
@@ -89,33 +124,37 @@ class _LockGateState extends ConsumerState<LockGate> {
     }
     final covered = _lock.locksApp;
     if (covered && !_covered) {
-      _restore = _rememberFocus();
+      // The last one is still waiting when an unlock lasted for no frame.
+      _restore ??= _rememberFocus();
     } else if (!covered && _covered) {
-      final restore = _restore;
-      _restore = null;
-      if (restore != null) {
-        SchedulerBinding.instance.addPostFrameCallback((_) => restore());
-      }
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _covered) return;
+        final restore = _restore;
+        _restore = null;
+        // After a start nothing had the focus yet, and without it Tab would do
+        // nothing.
+        restore == null ? _below.requestFocus() : restore();
+      });
     }
     setState(() => _covered = covered);
   }
 
-  static VoidCallback? _rememberFocus() {
-    // Computers take the focus away before the app is hidden, but the scopes
-    // still know what had it.
-    var node = FocusManager.instance.primaryFocus;
-    while (node is FocusScopeNode && node.focusedChild != null) {
-      node = node.focusedChild;
+  VoidCallback _rememberFocus() {
+    // Not the primary focus: computers take that away before the app is
+    // hidden, but the scopes still know what had it.
+    FocusNode focus = _below;
+    while (focus is FocusScopeNode) {
+      final child = focus.focusedChild;
+      if (child == null) break;
+      focus = child;
     }
-    if (node == null) return null;
-    final focus = node;
     TextEditingController? textOf(FocusNode node) => node.context
         ?.findAncestorStateOfType<EditableTextState>()
         ?.widget
         .controller;
     final before = textOf(focus)?.value;
     return () {
-      if (!(focus.context?.mounted ?? false)) return;
+      if (!(focus.context?.mounted ?? false)) return _below.requestFocus();
       focus.requestFocus();
       // On computers a field selects all its text when it gets the focus, and
       // the next key would replace it.
@@ -136,7 +175,10 @@ class _LockGateState extends ConsumerState<LockGate> {
         child: TickerMode(
           // Also turns off the shell's keyboard shortcuts.
           enabled: !_covered,
-          child: ExcludeFocus(excluding: _covered, child: widget.child),
+          child: ExcludeFocus(
+            excluding: _covered,
+            child: FocusScope(node: _below, child: widget.child),
+          ),
         ),
       ),
       if (_covered) _lock.loaded ? const _LockScreen() : const _Waiting(),

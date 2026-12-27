@@ -48,6 +48,17 @@ class _BrokenStore extends FakeSecureStore {
   }
 }
 
+/// Holds back writes until [hold] completes.
+class _SlowWrites extends FakeSecureStore {
+  Completer<void>? hold;
+
+  @override
+  Future<void> write(String key, String? value) async {
+    await hold?.future;
+    return super.write(key, value);
+  }
+}
+
 void main() {
   late FakeSecureStore store;
   late FakeBiometrics biometrics;
@@ -699,6 +710,205 @@ void main() {
       await pumpEventQueue();
       expect(prompt.prompts, 2);
     });
+  });
+
+  group('without the window focus', () {
+    setUp(() => lock.setPin('1234'));
+
+    for (final (delay, minutes) in [
+      (RelockDelay.none, 1),
+      (RelockDelay.oneMinute, 1),
+      (RelockDelay.fiveMinutes, 5),
+    ]) {
+      test('${delay.name} locks after $minutes min, still visible', () async {
+        await lock.setRelockDelay(delay);
+        lock.didLoseFocus();
+        expect(lock.focusTimeLeft, Duration(minutes: minutes));
+        pass(Duration(minutes: minutes) - const Duration(seconds: 1));
+        lock.checkFocus();
+        expect(lock.isLocked, isFalse);
+        expect(lock.focusTimeLeft, const Duration(seconds: 1));
+        pass(const Duration(seconds: 1));
+        lock.checkFocus();
+        expect(lock.isLocked, isTrue);
+      });
+    }
+
+    test('coming back in time starts the count again', () async {
+      lock.didLoseFocus();
+      pass(const Duration(seconds: 50));
+      lock.didGainFocus();
+      expect(lock.focusTimeLeft, isNull);
+      lock.didLoseFocus();
+      pass(const Duration(seconds: 50));
+      lock.didGainFocus();
+      expect(lock.isLocked, isFalse);
+    });
+
+    test('coming back late locks, also when no check came between', () async {
+      lock.didLoseFocus();
+      pass(const Duration(minutes: 2));
+      lock.didGainFocus();
+      expect(lock.isLocked, isTrue);
+    });
+
+    test('losing it twice counts from the first', () async {
+      lock.didLoseFocus();
+      pass(const Duration(seconds: 40));
+      lock.didLoseFocus();
+      pass(const Duration(seconds: 20));
+      lock.checkFocus();
+      expect(lock.isLocked, isTrue);
+    });
+
+    test('time without focus counts before the app is hidden', () async {
+      await lock.setRelockDelay(RelockDelay.fiveMinutes);
+      lock.didLoseFocus();
+      pass(const Duration(minutes: 3));
+      lock.didEnterBackground();
+      pass(const Duration(minutes: 2));
+      lock.didReturn();
+      expect(lock.isLocked, isTrue);
+    });
+
+    test('a clock set back locks', () async {
+      lock.didLoseFocus();
+      clock.advance(const Duration(hours: -1));
+      uptime += const Duration(seconds: 5);
+      lock.checkFocus();
+      expect(lock.isLocked, isTrue);
+    });
+
+    test('time asleep counts', () async {
+      lock.didLoseFocus();
+      clock.advance(const Duration(hours: 1));
+      lock.checkFocus();
+      expect(lock.isLocked, isTrue);
+    });
+
+    test('nothing locks without a PIN', () async {
+      biometrics.result = BiometricResult.success;
+      expect((await lock.setPin(null)).ok, isTrue);
+      lock.didLoseFocus();
+      expect(lock.focusTimeLeft, isNull);
+      pass(const Duration(hours: 1));
+      lock.checkFocus();
+      lock.didGainFocus();
+      expect(lock.isLocked, isFalse);
+    });
+
+    test('a slow keyring prompt does not stop the right PIN', () async {
+      final slow = _SlowWrites()..values.addAll(store.values);
+      lock = LockController(
+        store: slow,
+        biometrics: biometrics,
+        clock: clock,
+        uptime: () => uptime,
+        hash: _quickHash,
+      );
+      await lock.load();
+      slow.hold = Completer();
+      final unlock = lock.unlockWithPin('1234');
+      await pumpEventQueue();
+      lock.didLoseFocus();
+      for (var i = 0; i < 9; i++) {
+        pass(const Duration(seconds: 10));
+        lock.checkFocus();
+      }
+      slow.hold!.complete();
+      expect((await unlock).ok, isTrue);
+      lock.didGainFocus();
+      expect(lock.isLocked, isFalse);
+    });
+
+    test('a slow prompt that took the focus is no reason to lock', () async {
+      final prompt = _OpenPrompt();
+      lock = LockController(
+        store: store,
+        biometrics: prompt,
+        clock: clock,
+        uptime: () => uptime,
+        hash: _quickHash,
+      );
+      await lock.load();
+      await lock.unlockWithPin('1234');
+      final change = lock.setPin('5678');
+      await pumpEventQueue();
+      lock.didLoseFocus();
+      pass(const Duration(seconds: 90));
+      lock.checkFocus();
+      expect(lock.isLocked, isTrue);
+      prompt.answer(BiometricResult.success);
+      expect((await change).ok, isTrue);
+      expect(lock.isLocked, isFalse);
+      lock.didGainFocus();
+      expect(lock.isLocked, isFalse);
+    });
+  });
+
+  test('a prompt that waited is skipped once nothing is locked', () async {
+    await lock.setPin('1234');
+    final prompt = _OpenPrompt();
+    final slow = _SlowWrites()..values.addAll(store.values);
+    lock = LockController(
+      store: slow,
+      biometrics: prompt,
+      clock: clock,
+      uptime: () => uptime,
+      hash: _quickHash,
+    );
+    await lock.load();
+    await lock.unlockWithPin('0000');
+    final first = lock.unlockWithBiometrics();
+    await pumpEventQueue();
+    slow.hold = Completer();
+    prompt.answer(BiometricResult.success);
+    await pumpEventQueue();
+    // The first has its yes, but has not opened anything yet.
+    expect(lock.isLocked, isTrue);
+    final second = lock.unlockWithBiometrics();
+    await pumpEventQueue();
+    slow.hold!.complete();
+    await pumpEventQueue();
+    expect(prompt.prompts, 1);
+    expect((await first).ok && (await second).ok, isTrue);
+    expect((await lock.unlockWithBiometrics()).ok, isTrue);
+    expect(prompt.prompts, 1);
+  });
+
+  test('an unlock that waited for another prompt asks no more', () async {
+    await lock.setPin('1234');
+    final prompt = _OpenPrompt();
+    lock = LockController(
+      store: store,
+      biometrics: prompt,
+      clock: clock,
+      uptime: () => uptime,
+      hash: _quickHash,
+    );
+    await lock.load();
+    await lock.unlockWithPin('1234');
+    final change = lock.setPin('5678');
+    await pumpEventQueue();
+    lock.didEnterBackground(); // The prompt hides the app.
+    final unlock = lock.unlockWithBiometrics();
+    await pumpEventQueue();
+    prompt.answer(BiometricResult.success);
+    await pumpEventQueue();
+    expect(prompt.prompts, 1);
+    expect((await change).ok && (await unlock).ok, isTrue);
+  });
+
+  test('a damaged record tells which file marks it', () async {
+    await lock.setPin('1234');
+    store.values[store.values.keys.single] = 'damaged';
+    store.mark = '/marks/app_lock.stored';
+    await restart();
+    expect(lock.isDamaged, isTrue);
+    expect(await lock.resetPath(), '/marks/app_lock.stored');
+    store.problem = 'The system keyring is not available.';
+    await restart();
+    expect(lock.isDamaged, isFalse);
   });
 
   test('a double-tapped wrong PIN counts once', () async {
