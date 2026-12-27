@@ -399,6 +399,11 @@ void main() {
       tester.getTopLeft(find.text('Sunday')).dy,
       tester.getTopLeft(find.text('Monday')).dy,
     );
+    // No day name breaks in the middle.
+    expect(
+      tester.getSize(find.text('Wednesday')).height,
+      tester.getSize(find.text('Monday')).height,
+    );
   });
 
   testWidgets('an unsaved new session is said below Log session', (

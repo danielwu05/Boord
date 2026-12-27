@@ -179,10 +179,16 @@ class _DayCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 6,
         children: [
-          Text(
-            today ? '${weekdayNames[day.day]} · today' : weekdayNames[day.day],
-            style: display(context, weight: FontWeight.w700),
+          // Shrinks in a narrow card rather than break inside the word.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              weekdayNames[day.day],
+              style: display(context, weight: FontWeight.w700),
+            ),
           ),
+          if (today) Text('Today', style: muted),
           if (training)
             ExpandableText(workoutName(day.name), style: muted)
           else
