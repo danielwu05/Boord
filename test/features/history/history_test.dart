@@ -405,6 +405,120 @@ void main() {
       expect(find.text('Changed the diary'), findsNWidgets(2));
     });
 
+    group('with a note that was sorted into it later', () {
+      const note = 'SECRET thoughts';
+      late InboxItem item;
+
+      setUp(() {
+        item = repos
+            .of(RecordTypes.inboxItem)
+            .save(
+              const InboxItem(id: '', text: note),
+              message: 'Captured it',
+            );
+        repos.commit('Sorted it', (batch) {
+          batch
+            ..save(
+              DiaryEntry(day: Day(2026, 12, 25), text: note),
+              base: DiaryEntry(day: Day(2026, 12, 25)),
+            )
+            ..delete(item);
+        });
+      });
+
+      testWidgets('hides it everywhere while the diary is locked', (
+        tester,
+      ) async {
+        previews(true);
+        final container = await show(tester);
+        container.read(privateHiddenProvider.notifier).set(true);
+        await tester.pumpAndSettle();
+        expect(find.text('Captured it'), findsNothing);
+        expect(find.text('Sorted it'), findsNothing);
+        final rows = find.text('Changed the diary');
+        expect(rows, findsNWidgets(4));
+        for (var i = 0; i < 4; i++) {
+          await tap(tester, rows.at(i));
+          expect(find.textContaining('SECRET'), findsNothing);
+          expect(find.text('Restore this version'), findsNothing);
+          expect(find.text('Version before'), findsNothing);
+          expect(find.textContaining('Unlock the diary'), findsOneWidget);
+          await tap(tester, find.text('Close'));
+        }
+      });
+
+      testWidgets('hides its text while previews are off', (tester) async {
+        await show(tester);
+        for (final message in ['Captured it', 'Sorted it']) {
+          await tap(tester, find.text(message));
+          expect(find.textContaining('SECRET'), findsNothing);
+          expect(find.textContaining('Diary text is hidden'), findsWidgets);
+          await tap(tester, find.text('Close'));
+        }
+      });
+
+      testWidgets('restores it as a diary note, which the inbox can hide', (
+        tester,
+      ) async {
+        await show(tester);
+        await tap(tester, find.text('Captured it'));
+        await tap(tester, find.text('Restore this version'));
+        await tap(tester, find.text('Restore'));
+        final back = repos.of(RecordTypes.inboxItem).get(item.id)!;
+        expect((back.text, back.kind), (note, CaptureKind.diary));
+      });
+
+      testWidgets('restores nothing when it locks during the question', (
+        tester,
+      ) async {
+        final container = await show(tester);
+        await tap(tester, find.text('Captured it'));
+        await tap(tester, find.text('Restore this version'));
+        container.read(privateHiddenProvider.notifier).set(true);
+        await tester.pumpAndSettle();
+        await tap(tester, find.text('Restore'));
+        expect(repos.of(RecordTypes.inboxItem).get(item.id), isNull);
+      });
+    });
+
+    testWidgets('an item that stopped being a diary note stays hidden', (
+      tester,
+    ) async {
+      final inbox = repos.of(RecordTypes.inboxItem);
+      final item = inbox.all().single;
+      inbox.save(
+        item.copyWith(kind: CaptureKind.note),
+        base: item,
+        message: 'Changed its kind',
+      );
+      await show(tester);
+      await tap(tester, find.text('Captured something in the inbox'));
+      expect(find.textContaining(secret), findsNothing);
+    });
+
+    testWidgets('hides fields it does not know while previews are off', (
+      tester,
+    ) async {
+      store.commit('From a newer borrd', [
+        const Change.set('diary', 'diary:2026-12-20', {'title': 'My secret'}),
+      ]);
+      await show(tester);
+      await tap(tester, find.text('From a newer borrd'));
+      expect(find.text('My secret'), findsNothing);
+      expect(find.text('Hidden'), findsOneWidget);
+    });
+
+    testWidgets('a deletion whose message quotes it is not shown', (
+      tester,
+    ) async {
+      repos
+          .of(RecordTypes.diary)
+          .delete(entry.id, message: 'Deleted $secret today');
+      await show(tester);
+      expect(find.textContaining(secret), findsNothing);
+      expect(find.text('Changed the diary'), findsOneWidget);
+    });
+
     testWidgets('a message that quotes it is not shown', (tester) async {
       repos
           .of(RecordTypes.diary)

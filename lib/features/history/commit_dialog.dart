@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/commit.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/store.dart';
 import '../../shell/confirm.dart';
 import '../../shell/registry.dart';
 import '../../theme/borrd_theme.dart';
@@ -60,11 +61,19 @@ class _CommitViewState extends ConsumerState<_CommitView> {
     );
     if (!agreed || !mounted) return;
     final store = ref.read(storeProvider);
+    final privacy = _privacy(store);
+    // It may have been locked while the question was open.
+    if (privacy.locked && privacy.touchesDiary(_commit)) return;
     String? newest() => store.history(limit: 1).firstOrNull?.id;
     final before = newest();
     String result;
     try {
-      store.restore(_commit.id);
+      store.restoreWith(
+        _commit.id,
+        instead: privacy.asDiaryNotes({
+          for (final op in _commit.ops) (op.type, op.id),
+        }),
+      );
       result = newest() == before
           ? 'Everything already is as it was then, so nothing had to change.'
           : 'Restored. It is now the newest change in the history.';
@@ -80,6 +89,12 @@ class _CommitViewState extends ConsumerState<_CommitView> {
     }
     setState(() => _result = result);
   }
+
+  DiaryPrivacy _privacy(Store store) => DiaryPrivacy(
+    store,
+    locked: ref.read(privateHiddenProvider),
+    texts: ref.read(settingsProvider).diaryPreviews,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -126,11 +141,7 @@ class _CommitViewState extends ConsumerState<_CommitView> {
             change,
             words: words,
             privacy: privacy,
-            isDiary: privacy.isDiary(
-              change.record.type,
-              change.record.id,
-              _commit,
-            ),
+            isDiary: privacy.isDiary(change.record.type, change.record.id),
             // With one record the button is below, beside the other one.
             onPrevious: count == 1 || change.previous == null
                 ? null
@@ -234,7 +245,9 @@ class _RecordView extends StatelessWidget {
                   before: _before(field, hidesText),
                   after: _value(field, field.after, hidesText),
                 ),
-          if (hidesText && !locked && change.fields.any(_isText))
+          if (hidesText &&
+              !locked &&
+              change.fields.any((f) => DiaryPrivacy.isText(f.field)))
             Text(
               'Diary text is hidden here. You can turn on diary text in '
               'previews in the settings.',
@@ -249,8 +262,6 @@ class _RecordView extends StatelessWidget {
       ),
     );
   }
-
-  static bool _isText(FieldChange field) => field.field == 'text';
 
   /// An item that is new has no "before", and its empty fields say nothing.
   bool _shows(FieldChange field) =>
@@ -269,7 +280,7 @@ class _RecordView extends StatelessWidget {
   String _value(FieldChange field, Object? value, bool hidesText) {
     final text = words.value(change.record.type, field.field, value);
     if (text == null) return 'Nothing';
-    return hidesText && _isText(field) ? 'Hidden' : text;
+    return hidesText && DiaryPrivacy.isText(field.field) ? 'Hidden' : text;
   }
 }
 

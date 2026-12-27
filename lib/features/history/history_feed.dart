@@ -148,11 +148,7 @@ class _Source {
 
   Commit? get next {
     if (_taken == _buffer.length && !_dry) {
-      _buffer = _store.history(
-        type: _type,
-        limit: _size,
-        offset: _offset,
-      );
+      _buffer = _store.history(type: _type, limit: _size, offset: _offset);
       _taken = 0;
       _offset += _buffer.length;
       _dry = _buffer.length < _size;

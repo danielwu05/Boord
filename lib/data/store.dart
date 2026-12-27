@@ -10,6 +10,8 @@ import 'commit.dart';
 import 'record.dart';
 import 'store_database.dart';
 
+part 'store_history.dart';
+
 /// One of several texts written to the same field on different devices.
 class FieldVersion {
   const FieldVersion({
@@ -240,40 +242,7 @@ class Store {
   ///
   /// Throws [ArgumentError] for an unknown commit, and [StateError] when
   /// earlier commits have not arrived, since the value is not known then.
-  void restore(String commitId) {
-    final commit = _db.transaction(() {
-      final past = <String>{};
-      for (final row in _db.rows(
-        'WITH RECURSIVE past(id) AS ('
-        'VALUES(?) UNION '
-        'SELECT p.parent FROM parents p JOIN past ON p.child = past.id) '
-        'SELECT past.id, c.id IS NULL FROM past '
-        'LEFT JOIN commits c ON c.id = past.id',
-        [commitId],
-      )) {
-        if (row[1] == 1) {
-          if (row[0] == commitId) {
-            throw ArgumentError.value(commitId, 'commitId', 'Unknown commit');
-          }
-          throw StateError('Commits before $commitId have not arrived yet');
-        }
-        past.add(row[0]! as String);
-      }
-
-      final target = _load(commitId);
-      final drafts = <(String, String), _Draft>{};
-      for (final op in target.ops) {
-        final draft = drafts[(op.type, op.id)] ??= _draftAt(
-          op.type,
-          op.id,
-          past,
-        );
-        draft.chosen[op.field] = null;
-      }
-      return _write('Restored: ${target.message}', drafts);
-    });
-    if (commit != null) _announce([commit]);
-  }
+  void restore(String commitId) => _restore(commitId);
 
   /// Computes every record again from the commits.
   ///
