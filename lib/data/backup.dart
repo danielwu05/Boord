@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:sqlite3/common.dart' show SqliteException;
 
 import 'commit.dart';
 import 'store.dart';
@@ -21,6 +22,9 @@ import 'store.dart';
 
 /// What the file extension of a backup is, without the dot.
 const backupExtension = 'borrd';
+
+/// What every backup begins with, so that other files are known at once.
+final List<int> backupStart = ascii.encode(_magic);
 
 const _format = 1;
 const _magic = 'borrd backup ';
@@ -50,7 +54,15 @@ enum BackupProblem {
 }
 
 class BackupResult {
-  const BackupResult._({this.problem, this.added = 0, this.known = 0});
+  const BackupResult._({
+    this.problem,
+    this.added = 0,
+    this.known = 0,
+    this.cause,
+  });
+
+  /// The error behind [BackupProblem.stopped].
+  final Object? cause;
 
   /// Null when everything in the file is now in the store.
   final BackupProblem? problem;
@@ -77,12 +89,22 @@ class BackupResult {
       'This backup is damaged or was edited, so it cannot be trusted. Nothing '
           'was changed.',
     BackupProblem.stopped when added == 0 =>
-      'borrd could not write to its database. Nothing was changed. Check that '
-          'the device has free space, then try again.',
+      'borrd could not write to its database. Nothing was changed. $_reason '
+          'You can try again.',
     BackupProblem.stopped =>
       'borrd could not write everything to its database. What was restored so '
-          'far is kept, and nothing was lost. Check that the device has free '
-          'space, then restore the same file again to add the rest.',
+          'far is kept, and nothing was lost. $_reason You can restore the '
+          'same file again to add the rest.',
+  };
+
+  /// Never a whole [SqliteException]: that quotes what was being written.
+  String get _reason => switch (cause) {
+    SqliteException(resultCode: 13) =>
+      'The device has no free space left. Free some first.',
+    SqliteException(:final message) => 'The reason given: $message.',
+    FormatException(:final message) => 'The reason given: $message.',
+    StateError(:final message) => 'The reason given: $message.',
+    _ => 'The reason is not known.',
   };
 }
 
@@ -153,14 +175,14 @@ Future<BackupResult> restoreBackup(
   onProgress?.call(0.1);
 
   final before = _count(store);
-  var stopped = false;
+  Object? cause;
   final pace = _Pace(50);
   for (var done = 0; done < commits.length; done += pace.last) {
     try {
       final end = min(done + pace.next(), commits.length);
       store.applyRemote(commits.sublist(done, end));
-    } catch (_) {
-      stopped = true;
+    } catch (error) {
+      cause = error;
       break;
     }
     onProgress?.call(0.1 + 0.9 * min(1.0, (done + pace.last) / commits.length));
@@ -168,9 +190,10 @@ Future<BackupResult> restoreBackup(
   }
   final added = _count(store) - before;
   return BackupResult._(
-    problem: stopped ? BackupProblem.stopped : null,
+    problem: cause == null ? null : BackupProblem.stopped,
     added: added,
-    known: stopped ? 0 : commits.length - added,
+    known: cause == null ? commits.length - added : 0,
+    cause: cause,
   );
 }
 
@@ -202,7 +225,11 @@ Future<(BackupProblem?, List<Commit>)> _open(Uint8List bytes) =>
   try {
     final lines = const LineSplitter().convert(utf8.decode(bytes));
     for (final line in lines.sublist(1, lines.length - 1)) {
-      commits.add(Commit.fromJson(jsonDecode(line))..validate());
+      final commit = Commit.fromJson(jsonDecode(line));
+      if (commit.ops.any((op) => _isDeeper(op.value, _deepest))) {
+        return (BackupProblem.damaged, const []);
+      }
+      commits.add(commit..validate());
     }
   } on FormatException {
     return (BackupProblem.damaged, const []);
@@ -211,8 +238,19 @@ Future<(BackupProblem?, List<Commit>)> _open(Uint8List bytes) =>
   return (null, commits);
 }
 
+/// How deep lists and maps in a value may be nested. borrd uses less than ten
+/// levels. Without a limit a made-up file could exhaust the stack.
+const _deepest = 1000;
+
+bool _isDeeper(Object? value, int levels) => switch (value) {
+  List() || Map() when levels == 0 => true,
+  List() => value.any((item) => _isDeeper(item, levels - 1)),
+  Map() => value.values.any((item) => _isDeeper(item, levels - 1)),
+  _ => false,
+};
+
 BackupProblem? _checkSeal(Uint8List bytes) {
-  final magic = ascii.encode(_magic);
+  final magic = backupStart;
   for (var i = 0; i < magic.length; i++) {
     if (i == bytes.length) return BackupProblem.cutShort;
     if (bytes[i] != magic[i]) return BackupProblem.foreign;

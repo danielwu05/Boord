@@ -74,8 +74,30 @@ class CountedBiometrics extends FakeBiometrics {
 class FailingFiles extends FakeFiles {
   bool fails = false;
 
+  /// Keeps the system's dialogs open until this completes.
+  Future<void>? open;
+
+  /// Whether a dialog was opened.
+  bool asked = false;
+
+  /// What the last picked file had to start with.
+  List<int>? askedStart;
+
   @override
-  Future<bool> save(String name, Uint8List bytes) {
+  Future<PickedFile?> pick(
+    List<String> extensions, {
+    List<int> start = const [],
+  }) async {
+    asked = true;
+    askedStart = start;
+    await open;
+    return super.pick(extensions, start: start);
+  }
+
+  @override
+  Future<bool> save(String name, Uint8List bytes) async {
+    asked = true;
+    await open;
     if (fails) throw const FilesException('The file could not be saved.');
     return super.save(name, bytes);
   }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../../core/day.dart';
 import '../../data/backup.dart';
@@ -10,6 +11,7 @@ import '../../data/markdown_export.dart';
 import '../../data/providers.dart';
 import '../../data/zip.dart';
 import '../../platform/files.dart';
+import '../../shell/app_message.dart';
 import '../../shell/confirm.dart';
 import '../../shell/lock_providers.dart';
 import '../../shell/nav.dart';
@@ -23,96 +25,63 @@ class DataSection extends ConsumerStatefulWidget {
   ConsumerState<DataSection> createState() => _DataSectionState();
 }
 
+/// Whether one of the actions below is running. It goes on when the page is
+/// left, and nothing else may start meanwhile.
+final _workingProvider = NotifierProvider<_Working, bool>(_Working.new);
+
+class _Working extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool working) => state = working;
+}
+
 class _DataSectionState extends ConsumerState<DataSection> {
-  bool _busy = false;
   String _message = '';
 
-  /// Runs one action at a time and shows what it returns, or why it failed.
-  Future<void> _run(Future<String> Function() action) async {
-    if (_busy) return;
-    setState(() {
-      _busy = true;
-      _message = '';
-    });
+  /// Runs one action at a time and says what it returns, or why it failed:
+  /// here, or over the whole app when this page is gone. So an action gets all
+  /// that it needs as an argument. [fallback] is for errors nobody expected.
+  Future<void> _run(
+    Future<String> Function(_App app) action,
+    String fallback,
+  ) async {
+    final app = _App(
+      Navigator.of(context, rootNavigator: true),
+      ProviderScope.containerOf(context, listen: false),
+    );
+    final working = app.read(_workingProvider.notifier);
+    if (app.read(_workingProvider)) return;
+    working.set(true);
+    app.read(appMessageProvider.notifier).clear(_workingProvider);
+    setState(() => _message = '');
     String message;
     try {
-      message = await action();
+      message = await action(app);
     } on FilesException catch (error) {
       message = error.message;
     } on BackupException catch (error) {
       message = error.message;
     } catch (_) {
-      message = 'Something went wrong. No file was saved.';
+      message = fallback;
     }
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _message = message;
-    });
-  }
-
-  String _today() => Day.of(ref.read(clockProvider).now()).key;
-
-  Future<String> _backUp() async {
-    if (!await askToUnlock(context) || !mounted) return '';
-    final store = ref.read(storeProvider);
-    final bytes = await _showWork(
-      context,
-      'Making the backup',
-      (report) => exportBackup(store, onProgress: report),
-    );
-    final saved = await ref
-        .read(filesProvider)
-        .save('borrd backup ${_today()}.$backupExtension', bytes);
-    return saved
-        ? 'Backup saved. Anyone who has the file can read it.'
-        : 'No backup was saved.';
-  }
-
-  Future<String> _exportMarkdown() async {
-    if (!await askToUnlock(context) || !mounted) return '';
-    final files = exportMarkdown(ref.read(storeProvider));
-    if (files.isEmpty) return 'There is nothing to export yet.';
-    final bytes = await compute(_zip, (files, ref.read(clockProvider).now()));
-    final saved = await ref
-        .read(filesProvider)
-        .save('borrd Markdown ${_today()}.zip', bytes);
-    return saved
-        ? 'Export saved. Anyone who has the file can read it.'
-        : 'No export was saved.';
-  }
-
-  Future<String> _restore() async {
-    // Any file, because systems hide endings that they do not know. The content
-    // is checked anyway.
-    final file = await ref.read(filesProvider).pick(const []);
-    if (file == null || !mounted) return '';
-    final sure = await confirm(
-      context,
-      title: 'Restore this backup?',
-      text:
-          'borrd adds what is in “${file.name}” to what is on this device. '
-          'Nothing here is deleted, and newer changes are kept.',
-      action: 'Restore',
-    );
-    if (!sure || !mounted) return '';
-    final container = ProviderScope.containerOf(context, listen: false);
-    final result = await _showWork(
-      context,
-      'Restoring the backup',
-      (report) => restoreInto(container, file.bytes, onProgress: report),
-    );
-    if (!result.ok) return result.message;
-    if (result.added == 0) return 'Everything in this backup was already here.';
-    return 'Backup restored: ${full(result.added)} '
-        '${result.added == 1 ? 'change' : 'changes'} added.';
+    if (!app.navigator.mounted) return; // borrd is closing.
+    working.set(false);
+    if (mounted) {
+      setState(() => _message = message);
+    } else if (message.isNotEmpty) {
+      app.read(appMessageProvider.notifier).show(_workingProvider, message);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final note = body(context, size: 13.6, color: BorrdTheme.of(context).mute);
-    VoidCallback? unlessBusy(Future<String> Function() action) =>
-        _busy ? null : () => _run(action);
+    final working = ref.watch(_workingProvider);
+    VoidCallback? unlessBusy(
+      Future<String> Function(_App app) action, [
+      String fallback = 'Something went wrong. No file was saved.',
+    ]) => working ? null : () => _run(action, fallback);
     return Block(
       title: 'Data',
       child: Column(
@@ -129,7 +98,14 @@ class _DataSectionState extends ConsumerState<DataSection> {
             runSpacing: 8,
             children: [
               Btn('Back up everything', onPressed: unlessBusy(_backUp)),
-              Btn('Restore a backup', onPressed: unlessBusy(_restore)),
+              Btn(
+                'Restore a backup',
+                onPressed: unlessBusy(
+                  _restore,
+                  'Something went wrong while restoring. Nothing that was here '
+                  'is lost. You can restore the same file again.',
+                ),
+              ),
             ],
           ),
           Text(
@@ -160,6 +136,85 @@ class _DataSectionState extends ConsumerState<DataSection> {
   }
 }
 
+/// What the actions need. It outlives the page.
+class _App {
+  const _App(this.navigator, this._container);
+
+  final NavigatorState navigator;
+  final ProviderContainer _container;
+
+  BuildContext get context => navigator.context;
+
+  T read<T>(ProviderListenable<T> provider) => _container.read(provider);
+
+  String get today => Day.of(read(clockProvider).now()).key;
+}
+
+Future<String> _backUp(_App app) async {
+  if (!await askToUnlock(app.context) || !app.navigator.mounted) return '';
+  final store = app.read(storeProvider);
+  final bytes = await _showWork(
+    app.navigator,
+    'Making the backup',
+    (report) => exportBackup(store, onProgress: report),
+  );
+  final saved = await app
+      .read(filesProvider)
+      .save('borrd backup ${app.today}.$backupExtension', bytes);
+  return saved
+      ? 'Backup saved. Anyone who has the file can read it.'
+      : 'No backup was saved.';
+}
+
+Future<String> _exportMarkdown(_App app) async {
+  if (!await askToUnlock(app.context) || !app.navigator.mounted) return '';
+  final store = app.read(storeProvider);
+  final now = app.read(clockProvider).now();
+  final bytes = await _showWork(app.navigator, 'Making the Markdown files', (
+    report,
+  ) async {
+    final files = await exportMarkdown(
+      store,
+      onProgress: (done) => report(done * 0.9),
+    );
+    return files.isEmpty ? null : await compute(_zip, (files, now));
+  });
+  if (bytes == null) return 'There is nothing to export yet.';
+  final saved = await app
+      .read(filesProvider)
+      .save('borrd Markdown ${app.today}.zip', bytes);
+  return saved
+      ? 'Export saved. Anyone who has the file can read it.'
+      : 'No export was saved.';
+}
+
+Future<String> _restore(_App app) async {
+  if (!await askToUnlock(app.context) || !app.navigator.mounted) return '';
+  // Any file, because systems hide endings that they do not know. The content
+  // is checked anyway.
+  final file = await app.read(filesProvider).pick(const [], start: backupStart);
+  final context = app.context;
+  if (file == null || !context.mounted) return '';
+  final sure = await confirm(
+    context,
+    title: 'Restore this backup?',
+    text:
+        'borrd adds what is in “${file.name}” to what is on this device. '
+        'Nothing here is deleted, and newer changes are kept.',
+    action: 'Restore',
+  );
+  if (!sure || !app.navigator.mounted) return '';
+  final result = await _showWork(
+    app.navigator,
+    'Restoring the backup',
+    (report) => restoreInto(app._container, file.bytes, onProgress: report),
+  );
+  if (!result.ok) return result.message;
+  if (result.added == 0) return 'Everything in this backup was already here.';
+  return 'Backup restored: ${full(result.added)} '
+      '${result.added == 1 ? 'change' : 'changes'} added.';
+}
+
 Uint8List _zip((Map<String, String>, DateTime) work) =>
     zipTexts(work.$1, work.$2);
 
@@ -185,12 +240,11 @@ Future<BackupResult> restoreInto(
 /// Runs [work] below a window that shows how far it is and cannot be closed, so
 /// that nobody edits what is changing.
 Future<T> _showWork<T>(
-  BuildContext context,
+  NavigatorState navigator,
   String title,
   Future<T> Function(BackupProgress report) work,
 ) async {
   final progress = ValueNotifier(0.0);
-  final navigator = Navigator.of(context, rootNavigator: true);
   final route = RawDialogRoute<void>(
     barrierDismissible: false,
     barrierColor: const Color(0x730b1f4b),

@@ -15,7 +15,14 @@ final class _File extends PlatformFile {
   Uri get uri => Uri.file('/tmp/$name');
 
   @override
-  Future<Uint8List> readAsBytes() async => bytes ?? (throw StateError('gone'));
+  Stream<Uint8List> readAsByteStream() async* {
+    for (final byte in bytes ?? (throw StateError('gone'))) {
+      read++;
+      yield Uint8List.fromList([byte]);
+    }
+  }
+
+  int read = 0;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -98,6 +105,18 @@ void main() {
     final picked = await files.pick(['borrd']);
     expect(picked?.name, 'a.borrd');
     expect(picked?.bytes, bytes);
+  });
+
+  test('a file that starts with something else is not read on', () async {
+    final file = _File('a.mp4', Uint8List(1000));
+    picker.picked = file;
+    final picked = await files.pick([], start: [0, 0, 7]);
+    expect(picked?.bytes, [0, 0, 0]);
+    expect(file.read, lessThan(5));
+    picker.picked = _File('a.borrd', bytes);
+    expect((await files.pick([], start: [1, 2]))?.bytes, bytes);
+    // Shorter than the start.
+    expect((await files.pick([], start: [1, 2, 3, 4]))?.bytes, bytes);
   });
 
   test('no extensions means any file', () async {

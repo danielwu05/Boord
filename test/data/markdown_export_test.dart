@@ -27,11 +27,11 @@ void main() {
   T save<T extends Model>(T item) =>
       repos.commit('Saved', (batch) => batch.save(item));
 
-  test('nothing gives no files', () {
-    expect(exportMarkdown(store), isEmpty);
+  test('nothing gives no files', () async {
+    expect(await exportMarkdown(store), isEmpty);
   });
 
-  test('every kind is there, in a file that says what it is', () {
+  test('every kind is there, in a file that says what it is', () async {
     final day = Day(2026, 12, 26);
     save(DiaryEntry(day: day, mood: 4, text: 'A good day.'));
     final maths = save(const Topic(id: '', name: 'Maths', notes: 'Numbers.'));
@@ -91,7 +91,7 @@ void main() {
     );
     save(const InboxItem(id: '', text: 'Call home'));
 
-    expect(exportMarkdown(store), {
+    expect(await exportMarkdown(store), {
       'Diary/2026-12-26.md':
           '# Saturday 2026-12-26\n\nMood: 4 of 5\n\nA good day.\n\n',
       'Topics/Algebra.md': '# Algebra\n\nBuilds on: Maths\n\nLetters.\n\n',
@@ -128,7 +128,7 @@ void main() {
     });
   });
 
-  test('texts are copied exactly', () {
+  test('texts are copied exactly', () async {
     const text =
         '  # Not *mine*\r\n\n\n---\n| a | b |\n```\n<b>&amp;</b>\\\ttab  \nend ';
     save(DiaryEntry(day: Day(2026, 1, 1), text: text));
@@ -160,7 +160,7 @@ void main() {
     const lift = [Exercise(name: text)];
     save(const GymDay(day: 0, name: '$text 2', exercises: lift));
     save(GymSession(id: '', at: clock.now(), name: '$text 2', exercises: lift));
-    final files = exportMarkdown(store);
+    final files = await exportMarkdown(store);
     expect(files, hasLength(12));
     files.forEach((path, content) {
       expect(content, contains(text), reason: path);
@@ -174,7 +174,7 @@ void main() {
     );
   });
 
-  test('every version of a text changed on two devices is there', () {
+  test('every version of a text changed on two devices is there', () async {
     final other = Store.memory(clock: clock, device: 'b');
     addTearDown(other.close);
     for (final (type, id, field) in [
@@ -191,7 +191,7 @@ void main() {
       ]);
     }
     store.applyRemote(other.commitsSince({}));
-    final files = exportMarkdown(store);
+    final files = await exportMarkdown(store);
     for (final (path, type) in [
       ('Diary/2026-12-26', 'diary'),
       ('Topics/Untitled', 'topic'),
@@ -204,7 +204,7 @@ void main() {
     }
   });
 
-  test('names are valid and different on every system', () {
+  test('names are valid and different on every system', () async {
     const titles = [
       'CON', 'con.txt', 'Aux ', 'nul', 'COM1', 'lpt9.notes', 'com¹', //
       'a/b\\c:d*e?f"g<h>i|j', 'tab\tline\nbreak', '../../etc/passwd', //
@@ -217,7 +217,7 @@ void main() {
     for (final title in [...titles, long, '${'é' * 300} two', family]) {
       save(Topic(id: '', name: title, notes: 'notes of <$title>'));
     }
-    final files = exportMarkdown(store);
+    final files = await exportMarkdown(store);
     expect(files, hasLength(titles.length + 3));
 
     final reserved = RegExp(
@@ -247,20 +247,97 @@ void main() {
     expect(pathOf('Cáfé'), 'Topics/Cáfé.md');
   });
 
-  test('titles in other scripts are not numbered without need', () {
+  test('spellings that a Mac may take for one name are told apart', () async {
+    for (final (a, b) in [
+      ('ক\u09cb', 'ক\u09c7\u09be'), // Bengali
+      ('க\u0bca', 'க\u0bc6\u0bbe'), // Tamil
+      ('ಕ\u0ccb', 'ಕ\u0cc6\u0cc2\u0cd5'), // Kannada
+      ('ക\u0d4a', 'ക\u0d46\u0d3e'), // Malayalam
+      ('\u1f82', 'α\u0313\u0300\u0345'), // Greek
+      ('\u1f71', '\u03ac'),
+      ('\uf900', '\u8c48'), // CJK compatibility
+      ('ა', '\u1c90'), // Georgian
+      ('Ꭰ', '\uab70'), // Cherokee
+      ('\ua7ae', '\u026a'), // Rare Latin
+      ('ẞ', 'ß'),
+      ('\u212a', 'K'),
+      ('\u037e', ';'),
+      ('\u1fef', '`'),
+    ]) {
+      final other = Store.memory(clock: clock);
+      for (final (id, name) in [('1', a), ('2', b)]) {
+        other.commit('Saved', [
+          Change.set('topic', id, {'name': name}),
+        ]);
+      }
+      final files = await exportMarkdown(other);
+      other.close();
+      expect(
+        files.keys.where((path) => path.contains(' (2)')),
+        hasLength(1),
+        reason: '$a and $b',
+      );
+    }
+  });
+
+  test('thousands of equal titles are numbered quickly', () async {
+    for (final name in ['Notes', 'ক\u09cb', 'E\u0301tude']) {
+      store.commit('Saved', [
+        for (var i = 0; i < 4000; i++)
+          Change.set('topic', '$name$i', {'name': name}),
+      ]);
+    }
+    final watch = Stopwatch()..start();
+    final files = await exportMarkdown(store);
+    expect(files, hasLength(12000));
+    expect(files, contains('Topics/Notes (4000).md'));
+    // Trying every number from the start takes many times longer.
+    expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+  });
+
+  test('a number that a title already has is skipped', () async {
+    for (final name in ['A (2)', 'A', 'a', 'A', 'A (3)']) {
+      save(Topic(id: '', name: name));
+    }
+    final files = await exportMarkdown(store);
+    expect({for (final path in files.keys) path.toLowerCase()}, hasLength(5));
+  });
+
+  test('the work is split up and reports progress', () async {
+    save(DiaryEntry(day: Day(2026, 1, 1), text: 'x'));
+    var turns = 0, busy = true;
+    Future<void> count() async {
+      while (busy) {
+        await Future<void>.delayed(Duration.zero);
+        turns++;
+      }
+    }
+
+    final counting = count();
+    final done = <double>[];
+    await exportMarkdown(store, onProgress: done.add);
+    busy = false;
+    await counting;
+    expect(done, orderedEquals([...done]..sort()));
+    expect(done.last, 1);
+    expect(done.length, greaterThan(8));
+    expect(turns, greaterThan(8));
+  });
+
+  test('titles in other scripts are not numbered without need', () async {
     for (final name in ['数学', '物理', 'गणित', 'भौतिकी', 'Физика', 'Химия']) {
       save(Topic(id: '', name: name));
     }
-    expect(exportMarkdown(store).keys, isNot(contains(contains('('))));
+    expect((await exportMarkdown(store)).keys, isNot(contains(contains('('))));
   });
 
-  test('two entries of one day do not replace each other', () {
+  test('two entries of one day do not replace each other', () async {
     for (final (id, text) in [('diary:2026-12-26', 'one'), ('odd', 'two')]) {
       store.commit('Saved', [
         Change.set('diary', id, {'day': '2026-12-26', 'text': text}),
       ]);
     }
-    final files = exportMarkdown(store);
+    final files = await exportMarkdown(store);
     expect(files, hasLength(2));
     expect(files.values.join(), allOf(contains('one'), contains('two')));
   });

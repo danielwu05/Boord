@@ -15,7 +15,13 @@ import 'store.dart';
 /// are only in a backup; see `exportBackup`.
 ///
 /// The paths are valid and different from each other on every system.
-Map<String, String> exportMarkdown(Store store) => _Export(store).files();
+///
+/// It rests between the kinds, so that the interface can draw. [onProgress] is
+/// told how much is done, from 0 to 1.
+Future<Map<String, String>> exportMarkdown(
+  Store store, {
+  void Function(double done)? onProgress,
+}) => _Export(store).files(onProgress);
 
 const _weekdays = [
   'Monday',
@@ -48,30 +54,46 @@ class _Export {
   late final _topics = _all(RecordTypes.topic);
   late final _topicNames = {for (final t in _topics) t.id: _named(t.name)};
 
-  Map<String, String> files() {
-    _diary();
-    _topicNotes();
-    _cards();
-    _tasks();
-    _list('Goals', _all(RecordTypes.goal), (goal) {
-      return '- ${_named(goal.title)} (${goal.percent}%)\n';
-    });
-    _list('Events', _all(RecordTypes.calEvent), _event);
-    _schedule();
-    _list('Study sessions', _all(RecordTypes.studySession), _session);
-    _habits();
-    _list('Gym program', _all(RecordTypes.gymDay), (day) {
-      final name = day.name.isEmpty ? '' : ': ${day.name}';
-      return '## ${_weekdays[day.day]}$name\n\n${_exercises(day.exercises)}';
-    });
-    _list('Gym log', _all(RecordTypes.gymSession), (session) {
-      final name = session.name.isEmpty ? '' : ': ${session.name}';
-      return '## ${_time(session.at)}$name\n\n'
-          '${_exercises(session.exercises)}';
-    });
-    _list('Inbox', _all(RecordTypes.inboxItem), (item) {
-      return '- ${item.text}\n';
-    });
+  Future<Map<String, String>> files(void Function(double done)? report) async {
+    final steps = <void Function()>[
+      () => _conflicts,
+      _diary,
+      _topicNotes,
+      _cards,
+      _tasks,
+      () {
+        _list('Goals', _all(RecordTypes.goal), (goal) {
+          return '- ${_named(goal.title)} (${goal.percent}%)\n';
+        });
+      },
+      () => _list('Events', _all(RecordTypes.calEvent), _event),
+      _schedule,
+      () => _list('Study sessions', _all(RecordTypes.studySession), _session),
+      _habits,
+      () {
+        _list('Gym program', _all(RecordTypes.gymDay), (day) {
+          final name = day.name.isEmpty ? '' : ': ${day.name}';
+          return '## ${_weekdays[day.day]}$name\n\n${_exercises(day.exercises)}';
+        });
+      },
+      () {
+        _list('Gym log', _all(RecordTypes.gymSession), (session) {
+          final name = session.name.isEmpty ? '' : ': ${session.name}';
+          return '## ${_time(session.at)}$name\n\n'
+              '${_exercises(session.exercises)}';
+        });
+      },
+      () {
+        _list('Inbox', _all(RecordTypes.inboxItem), (item) {
+          return '- ${item.text}\n';
+        });
+      },
+    ];
+    for (final (i, step) in steps.indexed) {
+      step();
+      report?.call((i + 1) / steps.length);
+      await Future<void>.delayed(Duration.zero);
+    }
     return _files;
   }
 
@@ -246,25 +268,51 @@ class _Names {
     caseSensitive: false,
   );
 
-  /// Signs that also exist joined to the letter before them, as one character.
-  static const _signs =
-      r'[\u0300-\u036f\u0653-\u0655\u093c\u09bc\u0a3c\u1161-\u11ff\u3099\u309a]';
-  static final _sign = RegExp(_signs);
-  static final _signed = RegExp('.$_signs+', unicode: true);
+  /// A letter with signs that may also exist joined to it, as one character.
+  static final _signed = RegExp(
+    r'.[\p{M}\u1160-\u11ff\ud7b0-\ud7ff]+',
+    unicode: true,
+  );
   static final _notAscii = RegExp(r'[^\u0000-\u007f]', unicode: true);
+
+  /// Letters of common scripts, of which each has one spelling, and whose upper
+  /// and lower case Dart knows. Any other character may be the same as another
+  /// one for some file system.
+  static final _known = RegExp(
+    r'^['
+    r'\u0000-\u024f\u1e00-\u1eff' // Latin.
+    r'\u0384-\u03ff\u0400-\u0482\u048a-\u0523' // Greek and Cyrillic.
+    r'\u0531-\u0586\u05d0-\u05ea\u0620-\u064a\u0660-\u06d3' // Near East.
+    r'\u0900-\u093b\u093d-\u0957\u0960-\u097f' // Devanagari.
+    r'\u0e00-\u0e7f\u3001-\u3029\u3041-\u3096\u30a0-\u30ff' // Thai and kana.
+    r'\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7a3' // Han and Hangul.
+    r'\u2010-\u2027\u20ac\u200d\ufe0f\u2600-\u27bf\u{1f000}-\u{1faff}' // Signs.
+    r']*$',
+    unicode: true,
+  );
 
   final _keys = <String>{};
   final _shapes = <String>{};
-  final _signedShapes = <String>{};
+  final _oddShapes = <String>{};
+
+  /// The last number given, by what the name clashed with.
+  final _last = <String, int>{};
 
   /// A name for [title] that is valid everywhere and not used yet, without an
   /// ending.
   String take(String title) {
     final base = _safe(title);
-    var name = base;
-    for (var i = 2; !_add(name); i++) {
-      name = '$base ($i)';
-    }
+    if (_add(base)) return base;
+    final key = _keyOf(base);
+    final clash = _keys.contains(key) && _known.hasMatch(key)
+        ? key
+        : _shapeOf(key);
+    var i = _last[clash] ?? 1;
+    String name;
+    do {
+      name = '$base (${++i})';
+    } while (!_add(name));
+    _last[clash] = i;
     return name;
   }
 
@@ -287,23 +335,64 @@ class _Names {
     return _reserved.hasMatch(name) ? '_$name' : name;
   }
 
+  /// Without upper and lower case. Both ways, since some letters have only one.
+  static String _keyOf(String name) => name
+      .replaceAll('İ', 'i\u0307') // Loses its dot below.
+      .toLowerCase()
+      .toUpperCase()
+      .toLowerCase()
+      .replaceAllMapped(_special, (match) => _spelled[match[0]]!);
+
+  /// Characters that are the same as others, which Dart does not know.
+  static const _spelled = {
+    'ß': 'ss',
+    'ŉ': '\u02bcn',
+    'ẚ': 'a\u02be',
+    'և': 'եւ',
+    '\u0387': '·',
+    '\u037e': ';',
+    '\u1fef': '`',
+    'ﬀ': 'ff',
+    'ﬁ': 'fi',
+    'ﬂ': 'fl',
+    'ﬃ': 'ffi',
+    'ﬄ': 'ffl',
+    'ﬅ': 'st',
+    'ﬆ': 'st',
+    'ﬓ': 'մն',
+    'ﬔ': 'մե',
+    'ﬕ': 'մի',
+    'ﬖ': 'վն',
+    'ﬗ': 'մխ',
+  };
+  static final _special = RegExp('[${_spelled.keys.join()}]');
+
+  /// A Greek iota that may be written below the letter before it.
+  static final _iota = RegExp(r'\u03b9(?!\p{M})', unicode: true);
+
+  /// Two spellings of one name have the same shape, but so have many others.
+  static String _shapeOf(String key) => key
+      .replaceAll(_iota, '')
+      .replaceAll(_signed, '*')
+      .replaceAll(_notAscii, '*');
+
   /// False when a file system could take [name] for one that is there already:
-  /// most ignore upper and lower case, and macOS also whether an accent is a
-  /// character of its own.
+  /// most ignore upper and lower case, and macOS also how a letter with signs
+  /// is spelled.
   bool _add(String name) {
-    final key = name.toUpperCase().toLowerCase();
-    // Without a table of characters it is not known which letter an accent
-    // makes, so any single one is taken as possible.
-    final shape = key.replaceAll(_signed, '*').replaceAll(_notAscii, '*');
-    final signed = _sign.hasMatch(key);
+    final key = _keyOf(name);
+    // Without a table of characters it is not known which ones are the same, so
+    // odd ones count as the same as any other.
+    final shape = _shapeOf(key);
+    final odd = !_known.hasMatch(key);
     if (_keys.contains(key) ||
-        _signedShapes.contains(shape) ||
-        signed && _shapes.contains(shape)) {
+        _oddShapes.contains(shape) ||
+        odd && _shapes.contains(shape)) {
       return false;
     }
     _keys.add(key);
     _shapes.add(shape);
-    if (signed) _signedShapes.add(shape);
+    if (odd) _oddShapes.add(shape);
     return true;
   }
 }

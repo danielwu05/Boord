@@ -1,5 +1,6 @@
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart';
 
 class PickedFile {
   const PickedFile(this.name, this.bytes);
@@ -32,7 +33,14 @@ abstract class Files {
   /// [extensions] have no dot, and an empty list allows any file. They only
   /// filter the dialog: Android shows every file for an extension it does not
   /// know, so check the content too.
-  Future<PickedFile?> pick(List<String> extensions);
+  ///
+  /// When the file does not begin with [start], only its first bytes are read.
+  /// They are enough to see that it is another kind, and a film picked by
+  /// mistake does not fill the memory.
+  Future<PickedFile?> pick(
+    List<String> extensions, {
+    List<int> start = const [],
+  });
 }
 
 class PickerFiles implements Files {
@@ -55,7 +63,10 @@ class PickerFiles implements Files {
   }
 
   @override
-  Future<PickedFile?> pick(List<String> extensions) async {
+  Future<PickedFile?> pick(
+    List<String> extensions, {
+    List<int> start = const [],
+  }) async {
     try {
       final file = await FilePicker.pickFile(
         dialogTitle: 'Open file',
@@ -63,7 +74,18 @@ class PickerFiles implements Files {
         allowedExtensions: extensions.isEmpty ? null : extensions,
       );
       if (file == null) return null;
-      return PickedFile(file.name, await file.readAsBytes());
+      final bytes = BytesBuilder(copy: false);
+      var checked = 0;
+      // Parts, because every platform can give those without reading it all.
+      read:
+      await for (final part in file.readAsByteStream()) {
+        bytes.add(part);
+        for (final byte in part) {
+          if (checked == start.length) break;
+          if (byte != start[checked++]) break read;
+        }
+      }
+      return PickedFile(file.name, bytes.takeBytes());
     } catch (error) {
       throw FilesException('The file could not be opened.', error);
     }
@@ -83,6 +105,8 @@ class FakeFiles implements Files {
   }
 
   @override
-  Future<PickedFile?> pick(List<String> extensions) async =>
-      cancels ? null : nextPick;
+  Future<PickedFile?> pick(
+    List<String> extensions, {
+    List<int> start = const [],
+  }) async => cancels ? null : nextPick;
 }

@@ -82,8 +82,7 @@ void main() {
       print('${bytes.length ~/ 1000} kB');
 
       await timed('Markdown', () async {
-        final files = exportMarkdown(from);
-        await Future<void>.delayed(Duration.zero);
+        final files = await exportMarkdown(from);
         final zip = zipTexts(files, clock.now());
         // ignore: avoid_print
         print('${files.length} files, ${zip.length ~/ 1000} kB');

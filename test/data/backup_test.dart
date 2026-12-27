@@ -1,13 +1,16 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:borrd/core/clock.dart';
 import 'package:borrd/data/backup.dart';
 import 'package:borrd/data/commit.dart';
+import 'package:borrd/core/hlc.dart';
 import 'package:borrd/data/record.dart';
 import 'package:borrd/data/store.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
 import 'store_helpers.dart';
 
@@ -84,6 +87,38 @@ void main() {
     expect(state(to), state(from));
     expect(to.get('diary', 'diary:2026-12-26')!.fields['text'], awkward);
     expect(await exportBackup(to), bytes);
+  });
+
+  // NEVER regenerate or edit test/data/backups/format_1.*. They were made by
+  // the first version that could write backups (c85d670), and stand for the
+  // files that people have. If this fails, borrd can no longer read those: fix
+  // the code. A new format gets files of its own beside these.
+  test('a backup from the first version still restores', () async {
+    const path = 'test/data/backups/format_1';
+    final bytes = File('$path.borrd').readAsBytesSync();
+    final expected = jsonDecode(File('$path.json').readAsStringSync()) as Map;
+    final store = open('new');
+    final result = await restoreBackup(store, bytes);
+    expect((result.problem, result.added, result.known), (null, 13, 0));
+    expect(jsonDecode(jsonEncode(dump(store))), expected['records']);
+    expect([
+      for (final conflict in store.conflicts())
+        {
+          'type': conflict.type,
+          'id': conflict.id,
+          'field': conflict.field,
+          'versions': [
+            for (final version in conflict.versions)
+              {'value': version.value, 'hlc': version.hlc.toString()},
+          ],
+        },
+    ], expected['conflicts']);
+    expect(
+      jsonDecode(
+        jsonEncode([for (final c in store.history(limit: -1)) c.toJson()]),
+      ),
+      expected['history'],
+    );
   });
 
   test('an empty store round trips', () async {
@@ -221,6 +256,35 @@ void main() {
     );
   });
 
+  test('a value nested absurdly deep is damage, not a crash', () async {
+    for (final depth in [5000, 100000]) {
+      final commit = Commit.create(
+        parents: const [],
+        device: 'x',
+        hlc: Hlc(clock.now().millisecondsSinceEpoch, 0, 'x'),
+        message: 'Deep',
+        ops: [
+          const Op(
+            type: 'task',
+            id: '1',
+            field: 'title',
+            value: 'HERE',
+            base: [],
+          ),
+        ],
+      );
+      final line = canonicalJson(commit.toJson())
+          .replaceFirst('"HERE"', '${'[' * depth}${']' * depth}');
+      final content = 'borrd backup 1\n$line\n';
+      await expectRefused(
+        utf8.encode(
+          '${content}sha256 ${sha256.convert(utf8.encode(content))}\n',
+        ),
+        BackupProblem.damaged,
+      );
+    }
+  });
+
   test('a file from a newer version says so', () async {
     final bytes = await exportBackup(filled());
     await expectRefused(
@@ -303,6 +367,31 @@ void main() {
       expect(state(to.store), state(from));
     },
   );
+
+  test('says what stopped a restore, and blames space only for that', () async {
+    final from = filled();
+    final bytes = await exportBackup(from);
+    SqliteException sqlite(int code, String message) => SqliteException(
+      extendedResultCode: code,
+      message: message,
+      causingStatement: 'INSERT secret',
+      parametersToStatement: ['secret'],
+    );
+    for (final (error, said, space) in [
+      (sqlite(13, 'database or disk is full'), 'no free space', true),
+      (sqlite(8, 'readonly database'), 'readonly database', false),
+      (StateError('odd'), 'odd', false),
+    ]) {
+      final to = _FullStore(open(), 0)..error = error;
+      final result = await restoreBackup(to, bytes);
+      expect(result.problem, BackupProblem.stopped);
+      expect(result.cause, same(error));
+      expect(result.message, contains(said));
+      expect(result.message, contains('Nothing was changed'));
+      expect(result.message, isNot(contains('secret')));
+      expect(result.message.contains('space'), space);
+    }
+  });
 }
 
 /// Refuses writes after the first [writes].
@@ -311,10 +400,11 @@ class _FullStore implements Store {
 
   final Store store;
   int writes;
+  Object error = StateError('disk full');
 
   @override
   void applyRemote(List<Commit> commits) {
-    if (writes-- <= 0) throw StateError('disk full');
+    if (writes-- <= 0) throw error;
     store.applyRemote(commits);
   }
 
