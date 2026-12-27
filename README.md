@@ -1,6 +1,6 @@
 # borrd
 
-An offline-first planner and study app for Android and Linux: tasks, calendar,
+An offline-first planner and study app for Android, Windows and Linux: tasks, calendar,
 flashcards with spaced reviews, study log, diary, habits and gym in one place.
 
 There is no account and no server. Your data stays on your device, and the
@@ -16,6 +16,10 @@ Download the newest files from the project's releases.
   `./install.sh`. `./install.sh --remove` takes it away again and keeps your
   data. It needs GTK 3, `libsecret`, `xdg-desktop-portal` and glibc 2.38 or
   newer, as in Ubuntu 24.04 and Fedora 39.
+
+- **Windows 10 or newer (x64):** unpack `borrd-<version>-windows-x64.zip` and
+  start `borrd.exe`. Windows may warn that it does not know the maker, because
+  borrd is not signed for Windows.
 
 There is no sync between devices yet. A backup, in Settings, moves your data.
 
@@ -61,7 +65,12 @@ keyPassword=...
 
 For each release: raise `version` in `pubspec.yaml` (the number after `+` must
 grow each time), describe it in `CHANGELOG.md`, commit, and run
-`tool/release.sh`. It runs all checks and puts the files in `dist/`.
+`tool/release.sh`. It runs all checks and puts the files for Android and Linux in
+`dist/`.
+
+Flutter only builds Windows apps on Windows, so GitHub does that after each push
+to `main`: see `.github/workflows/windows.yml`. Take the file for the release
+from the artifacts of that run, under Actions.
 
 Without `key.properties`, `flutter build apk` signs with this computer's debug
 key. An app from such a build has to be removed, and its data with it, before a
@@ -84,7 +93,10 @@ data from there afterwards. Use an emulator.
   nor with a fingerprint.
 - **Linux:** the release build starts and creates its database. Its window,
   keyboard use and the keyring have not been tried by hand.
-- **Windows, macOS and iOS:** the projects are set up, but have never been built.
+- **Windows:** not built yet. The first push to GitHub builds it, runs all tests
+  there and starts it.
+- **macOS and iOS:** planned for later. The projects are set up, but have never
+  been built.
 
 ## Known limits
 

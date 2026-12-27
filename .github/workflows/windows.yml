@@ -1,0 +1,89 @@
+# Tests borrd on Windows and builds it there, which Flutter cannot do on Linux.
+# The app is among the files of each run, under "Artifacts".
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.47.9
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get Flutter
+        run: |
+          git clone --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          cygpath -w "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get Flutter
+        run: |
+          git clone --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          cygpath -w "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get --enforce-lockfile
+      - name: Use the real app once, from a new card to a restart
+        run: flutter test integration_test/core_flow_test.dart -d windows
+      - run: flutter build windows --release
+
+      - name: Add the Visual C++ files that a fresh Windows lacks
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory | Sort-Object FullName | Select-Object -Last 1
+          foreach ($name in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+            Copy-Item "$crt\$name" build\windows\x64\runner\Release -ErrorAction Stop
+          }
+
+      - name: Start the finished app and take a picture
+        shell: pwsh
+        run: |
+          $app = Start-Process build\windows\x64\runner\Release\borrd.exe -PassThru
+          Start-Sleep 15
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+          $picture.Save("$pwd\screen.png")
+          if ($app.HasExited) { throw "borrd ended by itself with code $($app.ExitCode)." }
+          Get-ChildItem $env:APPDATA -Recurse -Filter borrd.db -ErrorAction Stop | Tee-Object -Variable data
+          if (-not $data) { throw 'borrd made no database.' }
+          Stop-Process $app
+
+      - name: Name it after the version
+        run: |
+          version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
+          echo "NAME=borrd-$version-windows-x64" >> "$GITHUB_ENV"
+          mkdir -p out && cp -r build/windows/x64/runner/Release "out/borrd"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.NAME }}
+          path: out
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screen
+          path: screen.png
+          if-no-files-found: ignore

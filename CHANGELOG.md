@@ -2,7 +2,7 @@
 
 ## 1.0.0
 
-The first release, for Android and Linux.
+The first release, for Android, Windows and Linux.
 
 - Today, a planner with tasks and goals, a calendar and a weekly schedule.
 - Flashcards and topics with spaced reviews, and a study log.
