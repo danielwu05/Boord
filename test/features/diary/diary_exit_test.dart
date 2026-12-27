@@ -109,5 +109,10 @@ void main() {
     await tester.enterText(field, 'Precious');
     expect(await exit(tester), AppExitResponse.cancel);
     expect(message.hitTestable(), findsOneWidget);
+    store.failing = false;
+    await tester.enterText(field, 'Precious 2');
+    await tester.pump(DiaryDrafts.keepAfter);
+    await tester.pumpAndSettle();
+    expect(message, findsNothing);
   });
 }

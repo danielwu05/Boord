@@ -5,6 +5,7 @@ import 'package:borrd/core/day.dart';
 import 'package:borrd/data/record.dart';
 import 'package:borrd/data/store.dart';
 import 'package:borrd/features/diary/diary_module.dart';
+import 'package:borrd/features/diary/diary_search.dart';
 import 'package:borrd/features/diary/diary_today.dart';
 import 'package:borrd/features/diary/quick_note.dart';
 import 'package:borrd/shell/module.dart';
@@ -249,6 +250,13 @@ void main() {
     expect(hit.title, 'Entry · Sat 26 Dec');
     expect(hit.sub, isNull);
     expect(search('').single.kind, SearchHit.actions);
+    // The texts are prepared once, not for each letter.
+    final first = container.listen(searchProvider('e'), (_, _) {});
+    final ready = container.read(searchableDiaryProvider);
+    container.listen(searchProvider('en'), (_, _) {});
+    first.close();
+    await tester.pump();
+    expect(container.read(searchableDiaryProvider), same(ready));
     const module = DiaryModule();
     expect(module.pages.every((page) => page.private), isTrue);
     expect(module.todayBlocks.every((block) => block.private), isTrue);
