@@ -14,8 +14,8 @@ Download the newest files from the project's releases.
   install.
 - **Linux (x64):** unpack `borrd-<version>-linux-x64.tar.gz` and run
   `./install.sh`. `./install.sh --remove` takes it away again and keeps your
-  data. It needs GTK 3, `libsecret` and `xdg-desktop-portal`, and a system about
-  as new as the one it was built on.
+  data. It needs GTK 3, `libsecret`, `xdg-desktop-portal` and glibc 2.38 or
+  newer, as in Ubuntu 24.04 and Fedora 39.
 
 There is no sync between devices yet. A backup, in Settings, moves your data.
 
