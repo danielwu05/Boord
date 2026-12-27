@@ -139,11 +139,13 @@ void main() {
     final late = addTask('Late', due: today.addDays(-2));
     addTask('Now', due: today);
     await show(tester);
-    expect(find.text('Overdue · Thu 24 Dec'), findsOneWidget);
+    expect(find.text('Overdue'), findsOneWidget);
+    expect(find.text('Thu 24 Dec'), findsOneWidget);
     expect(find.text('1 overdue · 0/2 done'), findsOneWidget);
     await press(tester, find.byType(CheckBox).first);
     expect(tasks().byId(late.id)!.doneAt, isNotNull);
     expect(find.text('1/2 done'), findsOneWidget);
+    expect(find.text('Done · Today'), findsOneWidget);
     expect(find.textContaining('Overdue'), findsNothing);
     await press(tester, find.text('Undo'));
     expect(tasks().every((task) => task.doneAt == null), isTrue);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/day.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/repo.dart';
@@ -35,15 +36,18 @@ class TaskRow extends ConsumerWidget {
       text: taskName(task),
       sub: sub.isEmpty ? null : sub,
       strike: true,
-      trailing: task.due == null ? null : _Due(task: task),
+      trailing: task.due == null && task.doneAt == null
+          ? null
+          : _When(task: task),
       onChanged: onDone,
       onTap: onOpen,
     );
   }
 }
 
-class _Due extends ConsumerWidget {
-  const _Due({required this.task});
+/// When the task was done, or else when it is due.
+class _When extends ConsumerWidget {
+  const _When({required this.task});
 
   final Task task;
 
@@ -51,33 +55,42 @@ class _Due extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final today = ref.watch(todayProvider);
     final order = ref.watch(settingsProvider.select((s) => s.dateFormat));
-    final text = dayText(task.due!, order, today);
-    if (!isOverdue(task, today)) return Text(text);
+    if (task.doneAt case final done?) {
+      return Text('Done · ${dayText(Day.of(done), order, today)}');
+    }
+    final due = dayText(task.due!, order, today);
+    if (!isOverdue(task, today)) return Text(due);
     final tokens = BorrdTheme.of(context);
-    // Marked with an icon, words and weight, not by colour alone.
-    return Framed(
-      color: tokens.accentSoft,
-      borderColor: tokens.accent,
-      radius: tokens.r1,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 4,
-        children: [
-          Icon(
-            Icons.error_outline,
-            size: 15,
-            color: tokens.ink,
-            applyTextScaling: true,
+    // Marked with an icon, a word and weight, not by colour alone.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      spacing: 2,
+      children: [
+        Framed(
+          color: tokens.accentSoft,
+          borderColor: tokens.accent,
+          radius: tokens.r1,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 4,
+            children: [
+              Icon(
+                Icons.error_outline,
+                size: 15,
+                color: tokens.ink,
+                applyTextScaling: true,
+              ),
+              Text(
+                'Overdue',
+                style: body(context, size: 13.6, weight: FontWeight.w700),
+              ),
+            ],
           ),
-          Flexible(
-            child: Text(
-              'Overdue · $text',
-              style: body(context, size: 13.6, weight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
+        ),
+        Text(due),
+      ],
     );
   }
 }
