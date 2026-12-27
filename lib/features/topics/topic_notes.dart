@@ -71,9 +71,15 @@ class TopicNotesState extends ConsumerState<TopicNotes> {
   @override
   void didUpdateWidget(TopicNotes oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // While something is typed the base stays, so that saving does not replace
-    // a text the user has not seen.
-    if (_isTyped) return;
+    // While something is typed the notes of the base stay, so that saving does
+    // not replace a text the user has not seen. The rest is taken over.
+    if (_isTyped) {
+      _base = _base.copyWith(
+        name: widget.topic.name,
+        buildsOn: widget.topic.buildsOn,
+      );
+      return;
+    }
     _base = widget.topic;
     if (_isTyped) _text.text = _base.notes;
   }

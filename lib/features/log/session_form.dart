@@ -143,6 +143,7 @@ class TopicInput extends ConsumerWidget {
           label: 'Topic',
           child: TextInput(
             controller: draft.topic,
+            onChanged: (_) => draft.follow(topics),
             hint: draft.session == null
                 ? 'What did you study?'
                 : 'Deleted topic',

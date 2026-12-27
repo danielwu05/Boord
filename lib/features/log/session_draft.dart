@@ -47,9 +47,10 @@ class SessionDraft {
   /// 1 to 4, or null for a session without a review.
   int? grade;
 
-  /// The topic that was picked, and its name then. They count while the field
-  /// holds that name, also when the topic is renamed or deleted meanwhile.
-  String? _pickedId, _pickedName;
+  /// The topic that was picked or typed in full, with its name and the text of
+  /// the field then. It counts while the field holds that text, also when the
+  /// topic is renamed or deleted meanwhile.
+  String? _pickedId, _pickedName, _pickedText;
 
   (String, String, String, int?) _start = ('', '', '', null);
   (String, String, String, int?) get _typed =>
@@ -59,20 +60,31 @@ class SessionDraft {
 
   void pick(Topic picked) {
     _pickedId = picked.id;
-    topic.text = _pickedName = picked.name;
+    topic.text = _pickedName = _pickedText = picked.name;
   }
 
   void _forget() {
-    if (topic.text != _pickedName) _pickedId = _pickedName = null;
+    if (topic.text != _pickedText) {
+      _pickedId = _pickedName = _pickedText = null;
+    }
   }
 
-  /// Shows the name that the picked topic has now. That is nothing typed.
+  /// Keeps up with [topics]: a name typed in full counts as picked, and a
+  /// picked topic shows the name that it has now. Neither is typing.
   void follow(List<Topic> topics) {
+    if (!isPicked) {
+      if (topicIn(topics) case final named?) {
+        _pickedId = named.id;
+        _pickedName = named.name;
+        _pickedText = topic.text;
+      }
+      return;
+    }
     final picked = topics.byId(_pickedId);
     if (picked == null || picked.name == _pickedName) return;
     final (name, minutes, notes, grade) = _start;
-    if (name == _pickedName) _start = (picked.name, minutes, notes, grade);
-    topic.text = _pickedName = picked.name;
+    if (name == _pickedText) _start = (picked.name, minutes, notes, grade);
+    topic.text = _pickedName = _pickedText = picked.name;
   }
 
   /// The topic that is picked or named, or null when there is none like it.
@@ -165,7 +177,7 @@ class SessionDraft {
     for (final text in [topic, minutes, notes]) {
       text.clear();
     }
-    grade = _pickedId = _pickedName = null;
+    grade = _pickedId = _pickedName = _pickedText = null;
   }
 
   void dispose() {

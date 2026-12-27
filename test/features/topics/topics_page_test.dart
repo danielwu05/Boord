@@ -401,6 +401,25 @@ void main() {
       expect(find.text('"Waves" $kept'), findsOneWidget);
     });
 
+    testWidgets('come back under the name given while typing', (tester) async {
+      final a = topic('Optics'), other = topic('Waves');
+      await pumpAt(tester, page(a));
+      await tester.enterText(input, 'Lenses');
+      repos
+          .of(RecordTypes.topic)
+          .save(
+            a.copyWith(name: 'Light', buildsOn: [other.id]),
+            message: 'elsewhere',
+          );
+      await tester.pump();
+      deleteElsewhere(a);
+      await tester.pumpAndSettle();
+      await press(tester, 'Bring back the topic');
+      expect(get(a).name, 'Light');
+      expect(get(a).buildsOn, [other.id]);
+      expect(get(a).notes, 'Lenses');
+    });
+
     testWidgets('are saved back when the app closes', (tester) async {
       final a = topic('Optics');
       await pumpAt(tester, page());

@@ -312,6 +312,35 @@ void main() {
     });
   }
 
+  testWidgets('a name typed in full stays with its topic through a rename', (
+    tester,
+  ) async {
+    final optics = topic('Optics');
+    await pumpAt(tester, page());
+    await tester.enterText(input('Topic'), 'optics');
+    await tester.pump();
+    expect(typed(tester, 'Topic'), 'optics'); // Not rewritten while typing.
+    await tester.enterText(input('Minutes'), '10');
+    rename(optics, 'Light');
+    await tester.pumpAndSettle();
+    expect(typed(tester, 'Topic'), 'Light');
+    await press(tester, 'Save session');
+    expect(sessions().single.topicId, optics.id);
+    expect(topics(), hasLength(1));
+  });
+
+  testWidgets('typing on past a topic name makes a new topic', (tester) async {
+    final optics = topic('Optics');
+    await pumpAt(tester, page());
+    await tester.enterText(input('Topic'), 'Optics');
+    await tester.pump();
+    await tester.enterText(input('Topic'), 'Optics lab');
+    await tester.enterText(input('Minutes'), '10');
+    await press(tester, 'Save session');
+    expect(topics(), hasLength(2));
+    expect(sessions().single.topicId, isNot(optics.id));
+  });
+
   testWidgets('a grade is not recorded for a topic that is gone', (
     tester,
   ) async {

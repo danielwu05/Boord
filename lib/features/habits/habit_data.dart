@@ -98,11 +98,14 @@ List<HabitCheck> deleteHabit(Repos repos, Habit habit) {
   return checks;
 }
 
+/// Leaves alone what came back meanwhile, such as through another device.
 void restoreHabit(Repos repos, Habit habit, List<HabitCheck> checks) =>
     repos.commit('Restored the habit "${habit.name}"', (batch) {
-      batch.save(habit);
+      if (repos.of(RecordTypes.habit).get(habit.id) == null) batch.save(habit);
       for (final check in checks) {
-        batch.save(check);
+        if (repos.of(RecordTypes.habitCheck).get(check.id) == null) {
+          batch.save(check);
+        }
       }
     });
 

@@ -218,6 +218,19 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  test('undo leaves a habit that returned meanwhile, and adds its ticks', () {
+    final habit = add('Read', [0, 1]);
+    final checks = deleteHabit(repos, habit);
+    repos
+        .of(RecordTypes.habit)
+        .save(habit.copyWith(name: 'Read more'), message: 'elsewhere');
+    tickHabit(repos, habit, today, done: false, today: today, dayText: '');
+    restoreHabit(repos, habit, checks);
+    expect(names(), ['Read more']);
+    expect(done(habit, today), isFalse);
+    expect(done(habit, today.addDays(-1)), isTrue);
+  });
+
   testWidgets('saving a habit deleted elsewhere does not bring it back', (
     tester,
   ) async {
