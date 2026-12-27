@@ -85,9 +85,16 @@ class _Search extends ConsumerStatefulWidget {
 
 class _SearchState extends ConsumerState<_Search> {
   final _selectedKey = GlobalKey();
+  final _focus = FocusNode();
   String _query = '';
   int _selected = 0;
   bool _done = false;
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
 
   List<SearchHit> get _hits => [
     for (final group in ref.read(searchGroupsProvider(_query))) ...group.hits,
@@ -123,7 +130,8 @@ class _SearchState extends ConsumerState<_Search> {
 
   void _submit() {
     final hits = _hits;
-    if (hits.isNotEmpty) _open(hits[min(_selected, hits.length - 1)]);
+    if (hits.isEmpty) return _focus.requestFocus(); // Enter took it away.
+    _open(hits[min(_selected, hits.length - 1)]);
   }
 
   @override
@@ -158,6 +166,7 @@ class _SearchState extends ConsumerState<_Search> {
           child: Semantics(
             label: 'Search everything',
             child: TextInput(
+              focusNode: _focus,
               autofocus: true,
               hint: 'Pages, topics, cards, tasks…',
               onChanged: (text) => setState(() {

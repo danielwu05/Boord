@@ -33,7 +33,6 @@ class _ShellState extends ConsumerState<Shell> {
   /// Badges and pages may need the review queue, which takes a moment to build
   /// with a long history, so the first frame goes without them.
   bool _started = false;
-  bool _searching = false;
 
   @override
   void initState() {
@@ -50,11 +49,12 @@ class _ShellState extends ConsumerState<Shell> {
     super.dispose();
   }
 
-  Future<void> _search() async {
-    if (_searching) return;
-    _searching = true;
-    await openSearch(context);
-    _searching = false;
+  /// Not above a dialog, which may hold text that is not saved: the result would
+  /// close it.
+  bool _search() {
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    openSearch(context);
+    return true;
   }
 
   /// Not a Shortcuts widget, since those only work while something below them
@@ -70,17 +70,9 @@ class _ShellState extends ConsumerState<Shell> {
         !keys.isAltPressed &&
         !keys.isShiftPressed &&
         event.logicalKey == LogicalKeyboardKey.keyK) {
-      _search();
-      return true;
+      return _search();
     }
-    if (!command &&
-        event.character == '/' &&
-        (ModalRoute.of(context)?.isCurrent ?? true) &&
-        !isTyping()) {
-      _search();
-      return true;
-    }
-    return false;
+    return !command && event.character == '/' && !isTyping() && _search();
   }
 
   /// Dialogs are routes above this one, so the system closes those first.
@@ -138,23 +130,42 @@ class _ShellState extends ConsumerState<Shell> {
       },
       child: Padding(
         padding: EdgeInsets.only(bottom: keyboard),
-        child: Column(
-          children: [
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (sidebar) Sidebar(showBadges: _started),
-                  Expanded(child: area),
-                ],
+        child: FocusTraversalGroup(
+          policy: OrderedTraversalPolicy(),
+          child: Column(
+            children: [
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (sidebar)
+                      _TabPart(1, child: Sidebar(showBadges: _started)),
+                    Expanded(child: area),
+                  ],
+                ),
               ),
-            ),
-            if (tabs) TabsBar(showBadges: _started),
-          ],
+              if (tabs) _TabPart(5, child: TabsBar(showBadges: _started)),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// A part of the window that Tab goes through before it enters the next one, in
+/// the order of [place].
+class _TabPart extends StatelessWidget {
+  const _TabPart(this.place, {required this.child});
+
+  final double place;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => FocusTraversalOrder(
+    order: NumericFocusOrder(place),
+    child: FocusTraversalGroup(child: child),
+  );
 }
 
 /// One page as the shell shows it: with its margins and scrolling, and with the
@@ -233,7 +244,13 @@ class PageHost extends ConsumerWidget {
         );
       },
     );
-    return Stack(fit: StackFit.expand, children: [layout, const UndoHost()]);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _TabPart(2, child: layout),
+        const _TabPart(3, child: UndoHost()),
+      ],
+    );
   }
 }
 
@@ -254,44 +271,47 @@ class _Floating extends ConsumerWidget {
     final right = (narrow ? 10.0 : 14.0) + insets.right;
     final hidden = ref.watch(sidebarHiddenProvider);
     return Positioned.fill(
-      child: Stack(
-        children: [
-          Positioned(
-            top: 14 + insets.top,
-            right: right,
-            child: Row(
-              spacing: 8,
-              children: [
-                if (!narrow)
-                  _RoundButton(
-                    hidden ? Icons.view_sidebar_outlined : Icons.view_sidebar,
-                    label: hidden ? 'Show side menu' : 'Hide side menu',
-                    size: 48,
-                    mirrored: true,
-                    onTap: ref.read(sidebarHiddenProvider.notifier).toggle,
-                  ),
-                _RoundButton(
-                  Icons.search,
-                  label: 'Search',
-                  size: narrow ? 44 : 48,
-                  onTap: onSearch,
-                ),
-              ],
-            ),
-          ),
-          if (showCapture)
+      child: _TabPart(
+        4,
+        child: Stack(
+          children: [
             Positioned(
-              bottom: 14 + insets.bottom,
+              top: 14 + insets.top,
               right: right,
-              child: _RoundButton(
-                Icons.add,
-                label: 'Quick capture',
-                size: narrow ? 44 : 48,
-                primary: true,
-                onTap: () => openQuickCapture(context),
+              child: Row(
+                spacing: 8,
+                children: [
+                  if (!narrow)
+                    _RoundButton(
+                      hidden ? Icons.view_sidebar_outlined : Icons.view_sidebar,
+                      label: hidden ? 'Show side menu' : 'Hide side menu',
+                      size: 48,
+                      mirrored: true,
+                      onTap: ref.read(sidebarHiddenProvider.notifier).toggle,
+                    ),
+                  _RoundButton(
+                    Icons.search,
+                    label: 'Search',
+                    size: narrow ? 44 : 48,
+                    onTap: onSearch,
+                  ),
+                ],
               ),
             ),
-        ],
+            if (showCapture)
+              Positioned(
+                bottom: 14 + insets.bottom,
+                right: right,
+                child: _RoundButton(
+                  Icons.add,
+                  label: 'Quick capture',
+                  size: narrow ? 44 : 48,
+                  primary: true,
+                  onTap: () => openQuickCapture(context),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
