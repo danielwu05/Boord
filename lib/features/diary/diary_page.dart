@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
@@ -41,8 +42,9 @@ class _DiaryPageState extends ConsumerState<DiaryPage> {
   @override
   void initState() {
     super.initState();
-    // Adds a note that a crash left behind.
-    ref.read(quickNoteProvider);
+    // A note that a crash or a lock left behind. Not at once, since providers
+    // must not change while widgets are built.
+    scheduleMicrotask(ref.read(quickNoteProvider.notifier).addIfLeft);
   }
 
   @override

@@ -9,6 +9,7 @@ import '../../core/day.dart';
 import '../../data/providers.dart';
 import '../../data/store.dart';
 import '../../shell/app_message.dart';
+import '../../shell/registry.dart';
 import 'diary_drafts.dart';
 
 /// [day] is the entry the note goes to, or went to when [added].
@@ -18,7 +19,9 @@ typedef NoteView = ({DraftStatus status, Day? day, bool added, int edition});
 ///
 /// It is kept on the device like other diary text, and added to the entry of
 /// the day it was begun on: when the user presses Add, when they leave Today,
-/// or, after a crash, once the diary is opened and no quick note is on screen.
+/// or, after a crash or a lock, once the diary is opened and no quick note is on
+/// screen. Locking the diary removes the block too, but the note stays a draft
+/// then, so that it is still there after unlocking.
 final quickNoteProvider = NotifierProvider<QuickNote, NoteView>(QuickNote.new);
 
 class QuickNote extends Notifier<NoteView> {
@@ -54,7 +57,7 @@ class QuickNote extends Notifier<NoteView> {
       _pause?.cancel();
       _writeJournal();
     });
-    if (_text.isNotEmpty) scheduleMicrotask(_addIfLeft);
+    if (_text.isNotEmpty) scheduleMicrotask(addIfLeft);
     return _view(DraftStatus.saved);
   }
 
@@ -65,7 +68,7 @@ class QuickNote extends Notifier<NoteView> {
   void detach() {
     _blocks--;
     _writeJournal();
-    scheduleMicrotask(_addIfLeft);
+    scheduleMicrotask(addIfLeft);
   }
 
   void type(String value) {
@@ -94,8 +97,9 @@ class QuickNote extends Notifier<NoteView> {
     return true;
   }
 
-  void _addIfLeft() {
-    if (ref.mounted && _blocks <= 0) add();
+  /// Adds a note that no block shows, unless the diary is locked.
+  void addIfLeft() {
+    if (ref.mounted && _blocks <= 0 && !ref.read(privateHiddenProvider)) add();
   }
 
   bool _keep() {

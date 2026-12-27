@@ -8,12 +8,16 @@ import 'package:borrd/features/diary/diary_module.dart';
 import 'package:borrd/features/diary/diary_search.dart';
 import 'package:borrd/features/diary/diary_today.dart';
 import 'package:borrd/features/diary/quick_note.dart';
+import 'package:borrd/shell/lock.dart';
 import 'package:borrd/shell/module.dart';
 import 'package:borrd/shell/registry.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/lock.dart';
 import '../../helpers/pump.dart';
+import '../../helpers/shell.dart';
 import 'helpers.dart';
 
 Widget _scroll(Widget child) =>
@@ -96,6 +100,69 @@ void main() {
       shown.value = false;
       await tester.pump();
       expect(committed(store), 'Unfinished');
+    });
+
+    group('while the diary is locked', () {
+      late ProviderContainer container;
+      late ValueNotifier<String> page;
+
+      Future<void> half(WidgetTester tester) async {
+        page = ValueNotifier('today');
+        addTearDown(page.dispose);
+        await pumpAt(
+          tester,
+          ValueListenableBuilder(
+            valueListenable: page,
+            builder: (_, page, _) => appPage(page),
+          ),
+          store: store,
+          clock: clock,
+          overrides: [lockedPages, ...FakeSystem(clock).overrides()],
+        );
+        container = containerOf(tester);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(noteField);
+        await tester.enterText(noteField, 'Half a');
+      }
+
+      Future<void> lock(WidgetTester tester, bool on) async {
+        container.read(privateHiddenProvider.notifier).set(on);
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('stays a draft, however often', (tester) async {
+        await half(tester);
+        for (var i = 0; i < 3; i++) {
+          await lock(tester, true);
+          expect(find.textContaining('Half a'), findsNothing);
+          expect(noteField, findsNothing);
+          expect(committed(store), isNull);
+          // Safe if the app is killed now.
+          expect(store.deviceValue(QuickNote.journalKey), contains('Half a'));
+          await lock(tester, false);
+          expect(
+            tester.widget<EditableText>(noteField).controller.text,
+            'Half a',
+          );
+        }
+        await tester.ensureVisible(find.text('Add'));
+        await tester.tap(find.text('Add'));
+        await tester.pump();
+        expect(committed(store), 'Half a');
+      });
+
+      testWidgets('is in the entry when the diary is opened next', (
+        tester,
+      ) async {
+        await half(tester);
+        await lock(tester, true);
+        page.value = 'diary';
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Half a'), findsNothing);
+        await lock(tester, false);
+        expect(shownText(tester), 'Half a');
+        expect(committed(store), 'Half a');
+      });
     });
 
     testWidgets('comes back after a crash', (tester) async {
