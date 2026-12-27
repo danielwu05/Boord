@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/providers.dart';
 import '../../data/settings.dart';
 import '../../shell/registry.dart';
+import '../../shell/undo.dart';
 import '../../theme/styles.dart';
 import '../../ui/ui.dart';
 import 'accent_input.dart';
@@ -28,15 +29,7 @@ class AppearanceSection extends ConsumerWidget {
           ? Btn(
               'Reset style',
               small: true,
-              onPressed: () => ref.changeSettings(
-                'Reset the style',
-                (s) => s.copyWith(
-                  style: StyleId.classic,
-                  accent: null,
-                  font: null,
-                  corners: 1,
-                ),
-              ),
+              onPressed: () => _reset(context, ref),
             )
           : null,
       child: Column(
@@ -112,6 +105,37 @@ class AppearanceSection extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Goes back to the look of a new install, and offers to undo that.
+void _reset(BuildContext context, WidgetRef ref) {
+  // `ref` may be gone when the user presses Undo.
+  final repo = ref.read(settingsRepoProvider);
+  final old = repo.get(Settings.recordId) ?? const Settings();
+  final done = ref.changeSettings(
+    'Reset the style',
+    (s) => s.copyWith(
+      style: StyleId.classic,
+      accent: null,
+      font: null,
+      corners: 1,
+    ),
+  );
+  if (!done) return;
+  showUndo(
+    context,
+    'Reset the style.',
+    () => saveSettings(
+      repo,
+      'Brought back the style from before the reset',
+      (s) => s.copyWith(
+        style: old.style,
+        accent: old.accent,
+        font: old.font,
+        corners: old.corners,
+      ),
+    ),
+  );
 }
 
 class _StartPage extends ConsumerWidget {

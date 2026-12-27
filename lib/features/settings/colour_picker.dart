@@ -33,7 +33,12 @@ class ColourPicker extends ConsumerStatefulWidget {
 }
 
 class _ColourPickerState extends ConsumerState<ColourPicker> {
-  final _saveSoon = SaveSoon();
+  late final _saveSoon = SaveSoon(
+    onProblem: (problem) {
+      if (mounted && problem != _problem) setState(() => _problem = problem);
+    },
+  );
+  Object? _problem;
   late final Repo<Settings> _repo;
   late final TextEditingController _code;
   late HSLColor _colour;
@@ -159,6 +164,7 @@ class _ColourPickerState extends ConsumerState<ColourPicker> {
             style: body(context, size: 13.6),
           ),
         AccentWarning(_custom ? now : null),
+        if (_problem != null) NotSaved(_problem),
       ],
     );
   }

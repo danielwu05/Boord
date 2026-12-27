@@ -11,6 +11,7 @@ import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import '../calendar/day_plan.dart';
 import 'todo_list.dart';
+import 'try_write.dart';
 
 /// `45 min`, `1 h 20 min`
 String formatMinutes(int minutes) => [
@@ -41,6 +42,7 @@ class _TodoBlockState extends ConsumerState<TodoBlock> {
       tasks: ref.watch(tasksProvider),
       queue: queue,
       topics: ref.watch(topicsProvider),
+      habitsLeft: ref.watch(habitsLeftProvider),
     );
     bool isLater(TodoItem item) => !item.done && later.contains(item.id);
     final putOff = items.where(isLater).length;
@@ -68,7 +70,10 @@ class _TodoBlockState extends ConsumerState<TodoBlock> {
             child: Seg(
               options: TimeBudget.options,
               value: budget,
-              onChanged: ref.read(timeBudgetProvider.notifier).choose,
+              onChanged: (minutes) => tryWrite(
+                context,
+                () => ref.read(timeBudgetProvider.notifier).choose(minutes),
+              ),
             ),
           ),
           if (shown.isNotEmpty)
@@ -108,7 +113,10 @@ class _TodoBlockState extends ConsumerState<TodoBlock> {
               child: Btn(
                 'Bring back ${full(putOff)} moved to tomorrow',
                 small: true,
-                onPressed: ref.read(notTodayProvider.notifier).bringBack,
+                onPressed: () => tryWrite(
+                  context,
+                  ref.read(notTodayProvider.notifier).bringBack,
+                ),
               ),
             ),
         ],
@@ -199,7 +207,8 @@ class _TodoRow extends ConsumerWidget {
           strike: true,
           text: title,
           sub: late ? '$time · due ${formatShortDay(task.due!, order)}' : time,
-          onChanged: (done) => setTaskDone(ref, task, done),
+          onChanged: (done) =>
+              tryWrite(context, () => setTaskDone(ref, task, done)),
           onTap: () => goTo(context, 'planner', args: task),
           trailing: _Side('Task', title: title, id: item.done ? null : item.id),
         );
@@ -207,7 +216,7 @@ class _TodoRow extends ConsumerWidget {
         final title =
             'Review ${full(count)} ${count == 1 ? 'flashcard' : 'flashcards'}';
         return ListRow(
-          leading: const _ReviewIcon(),
+          leading: const _RowIcon(Icons.replay_outlined),
           text: title,
           sub: time,
           onTap: () => goTo(context, 'review', args: ItemKind.card),
@@ -216,19 +225,32 @@ class _TodoRow extends ConsumerWidget {
       case TopicTodo(:final topic, :final method):
         final title = 'Revisit ${topic.name}';
         return ListRow(
-          leading: const _ReviewIcon(),
+          leading: const _RowIcon(Icons.replay_outlined),
           text: title,
           sub: [time, ?_methodNames[method]].join(' · '),
           onTap: () => goTo(context, 'review', args: [topic]),
           trailing: _Side('Review', title: title, id: item.id),
         );
+      case HabitsTodo(:final count):
+        final title =
+            '${full(count)} ${count == 1 ? 'habit' : 'habits'} left today';
+        return ListRow(
+          leading: const _RowIcon(Icons.repeat_outlined),
+          text: title,
+          sub: time,
+          onTap: () => goTo(context, 'habits'),
+          trailing: _Side('Habit', title: title, id: item.id),
+        );
     }
   }
 }
 
-/// Stands where tasks have their checkbox: a review is done by reviewing.
-class _ReviewIcon extends StatelessWidget {
-  const _ReviewIcon();
+/// Stands where tasks have their checkbox: what this row is about is done on
+/// another page.
+class _RowIcon extends StatelessWidget {
+  const _RowIcon(this.icon);
+
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -237,11 +259,7 @@ class _ReviewIcon extends StatelessWidget {
       alignment: Alignment.centerLeft,
       widthFactor: 1,
       heightFactor: 1,
-      child: Icon(
-        Icons.replay_outlined,
-        size: 20,
-        color: BorrdTheme.of(context).mute,
-      ),
+      child: Icon(icon, size: 20, color: BorrdTheme.of(context).mute),
     ),
   );
 }
@@ -258,7 +276,10 @@ class _Side extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final id = this.id;
-    void putOff() => ref.read(notTodayProvider.notifier).putOff(id!);
+    void putOff() => tryWrite(
+      context,
+      () => ref.read(notTodayProvider.notifier).putOff(id!),
+    );
     return Wrap(
       spacing: 8,
       runSpacing: 4,

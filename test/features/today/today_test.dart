@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/pump.dart';
+import '../diary/helpers.dart' show FailingStore;
 import '../settings/pump_app.dart';
 
 final today = Day(2026, 12, 26);
@@ -90,6 +91,7 @@ void main() {
         fakePage('diary', 'Diary', private: true),
         fakePage('calendar', 'Calendar'),
         fakePage('gym', 'Gym'),
+        fakePage('habits', 'Habits'),
       ],
     ),
   ];
@@ -256,6 +258,112 @@ void main() {
       await tap(tester, find.text('Show 4 more'));
       expect(find.text('Task 11'), findsOneWidget);
     });
+  });
+
+  group('the habits that are left', () {
+    late List<Habit> habits;
+
+    setUp(() {
+      habits = [
+        for (final name in ['Run', 'Read', 'Water'])
+          repos
+              .of(RecordTypes.habit)
+              .save(
+                Habit(id: '', name: name),
+                message: 'h',
+              ),
+      ];
+    });
+
+    void tick(Habit habit, {Day? day, bool done = true}) => repos
+        .of(RecordTypes.habitCheck)
+        .save(
+          HabitCheck(habitId: habit.id, day: day ?? today, done: done),
+          message: 'Ticked',
+        );
+
+    testWidgets('are one row that opens their page, gone when all are ticked', (
+      tester,
+    ) async {
+      addTask('Read', due: today);
+      tick(habits[0]);
+      tick(habits[1], day: today.addDays(-1));
+      tick(habits[2], done: false);
+      final container = await show(tester, const TodoBlock());
+      final row = find.text('2 habits left today');
+      expect(inRow('2 habits left today', '10 min'), findsOneWidget);
+      expect(inRow('2 habits left today', 'Habit'), findsOneWidget);
+      expect(find.text('25 min left'), findsOneWidget);
+      expect(
+        tester.getTopLeft(row).dy,
+        greaterThan(tester.getTopLeft(find.text('Read')).dy),
+      );
+      await tap(tester, row);
+      expect(container.read(navProvider).page, 'habits');
+
+      container
+          .read(habitCheckRepoProvider)
+          .save(
+            HabitCheck(habitId: habits[1].id, day: today),
+            message: 't',
+          );
+      await tester.pumpAndSettle();
+      expect(find.text('1 habit left today'), findsOneWidget);
+      container
+          .read(habitCheckRepoProvider)
+          .save(
+            HabitCheck(habitId: habits[2].id, day: today),
+            message: 't',
+          );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('left today'), findsNothing);
+    });
+
+    testWidgets('count against the time there is, and can wait', (
+      tester,
+    ) async {
+      addTask('Long', due: today, minutes: 20);
+      await show(tester, const TodoBlock());
+      await tap(tester, find.text('30 min'));
+      // 20 + 15
+      expect(find.textContaining('habits left'), findsNothing);
+      expect(find.textContaining("1 more doesn't fit in 30 min"), findsOne);
+      await tap(tester, find.text('1 h'));
+      expect(find.text('3 habits left today'), findsOneWidget);
+      await tap(tester, find.text('Not today').last);
+      expect(find.textContaining('habits left'), findsNothing);
+      expect(find.text('Bring back 1 moved to tomorrow'), findsOneWidget);
+    });
+  });
+
+  testWidgets('what cannot be stored is said, and nothing changes', (
+    tester,
+  ) async {
+    final task = addTask('Read', due: today);
+    final broken = FailingStore(store);
+    await pumpWith(
+      tester,
+      const Column(children: [TodoBlock(), QuickAccess()]),
+      store: broken,
+      clock: clock,
+      modules: pages,
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Edit'));
+    broken.failing = true;
+    for (final press in [
+      find.byType(CheckBox),
+      find.text('Not today'),
+      find.text('30 min'),
+      find.text('Gym'),
+    ]) {
+      await tap(tester, press);
+      expect(find.textContaining('disk full'), findsOneWidget);
+      await tap(tester, find.text('Close'));
+    }
+    expect(find.text('Read'), findsOneWidget);
+    expect(repos.of(RecordTypes.task).get(task.id)!.doneAt, isNull);
+    expect(tester.takeException(), isNull);
   });
 
   group('not today', () {
@@ -442,6 +550,12 @@ void main() {
       for (var i = 0; i < 9; i++) {
         addTask('$long$i', due: today.addDays(-i), minutes: 125);
       }
+      repos
+          .of(RecordTypes.habit)
+          .save(
+            const Habit(id: '', name: 'Run'),
+            message: 'h',
+          );
       addTopic('Donaudampfschifffahrtsgesellschaftskapitän $long', cards: 30);
       repos
           .of(RecordTypes.calEvent)

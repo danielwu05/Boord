@@ -52,13 +52,25 @@ final class TaskTodo extends TodoItem {
   bool get done => task.doneAt != null;
 }
 
-/// What is to do on [today]: reviews, then the tasks that are due or late.
-/// Tasks that were finished today stay on the list.
+/// All habits that are not ticked yet.
+final class HabitsTodo extends TodoItem {
+  const HabitsTodo(this.count);
+
+  final int count;
+  @override
+  int get minutes => count * 5;
+  @override
+  String get id => 'habits';
+}
+
+/// What is to do on [today]: reviews, then the tasks that are due or late, then
+/// the habits. Tasks that were finished today stay on the list.
 List<TodoItem> todoItems({
   required Day today,
   required List<Task> tasks,
   required ReviewQueue? queue,
   required List<Topic> topics,
+  required int habitsLeft,
 }) {
   int whole(double minutes) => minutes <= 1 ? 1 : (minutes - 1e-6).ceil();
   final cards = queue?.dueCards ?? const [];
@@ -77,8 +89,22 @@ List<TodoItem> todoItems({
           when due.compareTo(today) <= 0 &&
               (task.doneAt == null || Day.of(task.doneAt!) == today))
         TaskTodo(task),
+    if (habitsLeft > 0) HabitsTodo(habitsLeft),
   ];
 }
+
+/// How many habits are not ticked today.
+final habitsLeftProvider = Provider.autoDispose<int>((ref) {
+  final today = ref.watch(todayProvider);
+  final ticked = {
+    for (final check in ref.watch(habitChecksProvider))
+      if (check.done && check.day == today) check.habitId,
+  };
+  return ref
+      .watch(habitsProvider)
+      .where((habit) => !ticked.contains(habit.id))
+      .length;
+});
 
 /// What fits in the time the user has.
 class FittedTodo {

@@ -78,7 +78,12 @@ class _NameInputState extends ConsumerState<_NameInput> {
     text: ref.read(settingsProvider).userName,
   );
   final _focus = FocusNode();
-  final _saveSoon = SaveSoon();
+  late final _saveSoon = SaveSoon(
+    onProblem: (problem) {
+      if (mounted && problem != _problem) setState(() => _problem = problem);
+    },
+  );
+  Object? _problem;
 
   @override
   void initState() {
@@ -112,14 +117,21 @@ class _NameInputState extends ConsumerState<_NameInput> {
   Widget build(BuildContext context) {
     // Follows changes from elsewhere, such as a restore, while not typing.
     ref.listen(settingsProvider.select((s) => s.userName), (_, name) {
-      if (!_focus.hasFocus && _text.text.trim() != name) _text.text = name;
+      final isEditing = _focus.hasFocus || _saveSoon.isWaiting;
+      if (!isEditing && _text.text.trim() != name) _text.text = name;
     });
-    return TextInput(
-      controller: _text,
-      focusNode: _focus,
-      hint: 'For the greeting on Today',
-      onChanged: _changed,
-      onSubmitted: (_) => _saveSoon.flush(),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextInput(
+          controller: _text,
+          focusNode: _focus,
+          hint: 'For the greeting on Today',
+          onChanged: _changed,
+          onSubmitted: (_) => _saveSoon.flush(),
+        ),
+        NotSaved(_problem),
+      ],
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:borrd/core/clock.dart';
+import 'package:borrd/data/models.dart';
 import 'package:borrd/data/providers.dart';
 import 'package:borrd/data/repo.dart';
 import 'package:borrd/data/settings.dart';
@@ -11,6 +12,7 @@ import 'package:borrd/shell/module.dart';
 import 'package:borrd/shell/nav.dart';
 import 'package:borrd/shell/page_blocks.dart';
 import 'package:borrd/shell/registry.dart';
+import 'package:borrd/shell/undo.dart';
 import 'package:borrd/theme/styles.dart';
 import 'package:borrd/ui/ui.dart';
 import 'package:flutter/material.dart';
@@ -18,6 +20,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/pump.dart';
+import '../diary/helpers.dart' show FailingStore;
 import 'pump_app.dart';
 
 void main() {
@@ -155,6 +158,103 @@ void main() {
     expect(find.text('Reset style'), findsNothing);
   });
 
+  testWidgets('resetting the style can be undone, also after leaving', (
+    tester,
+  ) async {
+    final old = const Settings().copyWith(
+      style: StyleId.tech,
+      accent: const Color(0xff112233),
+      font: 'Inter',
+      corners: 0,
+    );
+    save(old);
+    final shown = ValueNotifier(true);
+    addTearDown(shown.dispose);
+    await pumpWith(
+      tester,
+      Column(
+        children: [
+          ValueListenableBuilder(
+            valueListenable: shown,
+            builder: (_, on, _) => on ? const SettingsPage() : const SizedBox(),
+          ),
+          const UndoHost(),
+        ],
+      ),
+      store: store,
+      clock: clock,
+    );
+    await tap(tester, find.text('Reset style'));
+    expect(stored(), const Settings());
+    expect(find.text('Reset the style.'), findsOneWidget);
+    // Changed after the reset, so undoing leaves it alone.
+    await tap(tester, find.text('Dark'));
+    shown.value = false;
+    await tester.pump();
+    await tap(tester, find.text('Undo'));
+    expect(stored(), old.copyWith(theme: ThemeMode.dark));
+  });
+
+  group('what cannot be stored', () {
+    late FailingStore broken;
+
+    Future<void> showBroken(WidgetTester tester) async {
+      broken = FailingStore(store);
+      await pumpWith(
+        tester,
+        const Column(children: [SettingsPage(), UndoHost()]),
+        store: broken,
+        clock: clock,
+      );
+    }
+
+    testWidgets('is said, and the old choice stays', (tester) async {
+      save(const Settings().copyWith(corners: 0));
+      await showBroken(tester);
+      broken.failing = true;
+      for (final choice in ['Dark', 'Tech', 'List', '95%', 'Reset style']) {
+        await tap(tester, find.text(choice));
+        expect(find.textContaining('disk full'), findsOneWidget);
+        await tap(tester, find.text('Close'));
+      }
+      expect(find.text('Undo'), findsNothing);
+      expect(stored(), const Settings().copyWith(corners: 0));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('keeps the typed name, and saves it later', (tester) async {
+      await showBroken(tester);
+      broken.failing = true;
+      await tester.enterText(find.byType(TextField), 'Ana');
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('disk full'), findsOneWidget);
+      expect(find.text('Ana'), findsOneWidget);
+      broken.failing = false;
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('disk full'), findsNothing);
+      expect(stored().userName, 'Ana');
+    });
+
+    testWidgets('keeps the chosen colour, and saves it on closing', (
+      tester,
+    ) async {
+      await showBroken(tester);
+      await tap(tester, find.text('Choose a colour'));
+      broken.failing = true;
+      final code = find.descendant(
+        of: find.byKey(const Key('dialog')),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(code, '006400');
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('disk full'), findsOneWidget);
+      broken.failing = false;
+      await tap(tester, find.text('Close'));
+      expect(stored().accent, const Color(0xff006400));
+    });
+  });
+
   group('the name', () {
     testWidgets('is stored once typing rests', (tester) async {
       await show(tester);
@@ -169,11 +269,33 @@ void main() {
       expect(store.history(), hasLength(before + 1));
     });
 
+    for (final leave in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.detached,
+    ]) {
+      testWidgets('is stored when the app is ${leave.name} at once', (
+        tester,
+      ) async {
+        await show(tester);
+        await tester.enterText(find.byType(TextField), 'Ana');
+        if (leave == AppLifecycleState.detached) {
+          await tester.binding.handleRequestAppExit();
+        } else {
+          tester.binding.handleAppLifecycleStateChanged(leave);
+          addTearDown(
+            () => tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.resumed,
+            ),
+          );
+        }
+        expect(stored().userName, 'Ana');
+      });
+    }
+
     testWidgets('is stored when the page closes at once', (tester) async {
       await show(tester);
       await tester.enterText(find.byType(TextField), 'Ana');
       await tester.pumpWidget(const SizedBox());
-      await tester.pump();
       expect(stored().userName, 'Ana');
     });
   });
@@ -287,6 +409,43 @@ void main() {
       await tap(tester, find.text('Timeline'));
       expect(shown(), ['agenda', 'gym', 'habits']);
       expect(store.history(), hasLength(before + 3));
+    });
+
+    testWidgets('leaves the list where the user put it', (tester) async {
+      final container = await pumpWith(
+        tester,
+        const SettingsPage(),
+        store: store,
+        clock: clock,
+        modules: modules,
+      );
+      List<String> shown() => [
+        for (final b in container.read(pageBlocksProvider('today')).shown)
+          b.key,
+      ];
+      void arrange(PageLayout Function(PageBlocks) change) => container
+          .read(pageLayoutRepoProvider)
+          .save(
+            change(container.read(pageBlocksProvider('today'))),
+            message: 'Arranged',
+          );
+      await tap(tester, find.text('Both'));
+      arrange((view) => view.moveTo('todo', 'gym'));
+      expect(shown(), ['agenda', 'habits', 'gym', 'todo']);
+      await tap(tester, find.text('List'));
+      expect(shown(), ['habits', 'gym', 'todo']);
+      await tap(tester, find.text('Timeline'));
+      await tap(tester, find.text('Both'));
+      expect(shown(), ['agenda', 'habits', 'gym', 'todo']);
+
+      // Pressing the current style brings back what was hidden by hand.
+      arrange((view) => view.hide('todo'));
+      final before = store.history().length;
+      await tap(tester, find.text('Both'));
+      expect(shown(), ['agenda', 'habits', 'gym', 'todo']);
+      expect(store.history(), hasLength(before + 1));
+      await tap(tester, find.text('Both'));
+      expect(store.history(), hasLength(before + 1));
     });
 
     testWidgets('leads to Today', (tester) async {

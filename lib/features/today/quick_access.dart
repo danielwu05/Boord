@@ -9,6 +9,7 @@ import '../../shell/nav.dart';
 import '../../shell/registry.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
+import 'try_write.dart';
 
 /// Shortcuts to the pages the user opens most.
 class QuickAccess extends ConsumerStatefulWidget {
@@ -66,7 +67,7 @@ class _QuickAccessState extends ConsumerState<QuickAccess> {
                       TagPill(
                         page.title,
                         selected: chosen.contains(page.id),
-                        onTap: () => _toggle(page),
+                        onTap: () => tryWrite(context, () => _toggle(page)),
                       ),
                   ],
                 ),
