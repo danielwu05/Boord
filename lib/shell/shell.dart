@@ -17,6 +17,8 @@ import 'quick_capture.dart';
 import 'search.dart';
 import 'sidebar.dart';
 import 'tabs_bar.dart';
+import 'typing.dart';
+import 'undo.dart';
 
 /// The app's frame: the navigation, the page that is open, and the buttons for
 /// search and quick capture that float over it.
@@ -74,18 +76,11 @@ class _ShellState extends ConsumerState<Shell> {
     if (!command &&
         event.character == '/' &&
         (ModalRoute.of(context)?.isCurrent ?? true) &&
-        !_isTyping()) {
+        !isTyping()) {
       _search();
       return true;
     }
     return false;
-  }
-
-  static bool _isTyping() {
-    final focused = FocusManager.instance.primaryFocus?.context;
-    return focused != null &&
-        (focused.widget is EditableText ||
-            focused.findAncestorWidgetOfExactType<EditableText>() != null);
   }
 
   /// Dialogs are routes above this one, so the system closes those first.
@@ -163,7 +158,7 @@ class _ShellState extends ConsumerState<Shell> {
 }
 
 /// One page as the shell shows it: with its margins and scrolling, and with the
-/// brand above it where there is no sidebar.
+/// brand above it where there is no sidebar. The Undo bar floats over it.
 class PageHost extends ConsumerWidget {
   const PageHost({super.key, required this.visit, this.showBrand = false});
 
@@ -199,7 +194,7 @@ class PageHost extends ConsumerWidget {
           )
         : null;
 
-    return LayoutBuilder(
+    final layout = LayoutBuilder(
       builder: (context, box) {
         final side = max(margin, (box.maxWidth - 1600) / 2);
         final around = EdgeInsets.fromLTRB(
@@ -238,6 +233,7 @@ class PageHost extends ConsumerWidget {
         );
       },
     );
+    return Stack(fit: StackFit.expand, children: [layout, const UndoHost()]);
   }
 }
 
