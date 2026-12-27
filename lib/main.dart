@@ -9,11 +9,12 @@ import 'app.dart';
 import 'core/clock.dart';
 import 'data/providers.dart';
 import 'data/store.dart';
+import 'exit_binding.dart';
 import 'shell/lock.dart';
 import 'start_error.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  BorrdBinding();
   await start();
 }
 
@@ -37,6 +38,9 @@ Future<Widget> openApp({
     path = '${folder.path}${Platform.pathSeparator}borrd.db';
     folder.createSync(recursive: true);
     final store = Store.open(path, clock: clock);
+    if (WidgetsBinding.instance case final ExitBinding binding) {
+      binding.onExit = store.close;
+    }
     return ProviderScope(
       overrides: [
         storeProvider.overrideWithValue(store),
