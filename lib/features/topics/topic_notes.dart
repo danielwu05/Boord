@@ -49,8 +49,7 @@ class TopicNotesState extends ConsumerState<TopicNotes> {
   void initState() {
     super.initState();
     _repo = ref.read(topicRepoProvider);
-    // Before the listener below, so that this one hears of closing first and
-    // saves back what it then holds.
+    // Taken now for dispose, where `ref` cannot be used.
     _held = ref.read(heldNotesProvider.notifier);
     _base = widget.topic;
     _text = TextEditingController(text: _base.notes);
