@@ -1,6 +1,23 @@
 # borrd
 
-An offline-first planner and study app.
+An offline-first planner and study app for Android and Linux: tasks, calendar,
+flashcards with spaced reviews, study log, diary, habits and gym in one place.
+
+There is no account and no server. Your data stays on your device, and the
+Android app does not even have the permission to use the internet.
+
+## Installing
+
+Download the newest files from the project's releases.
+
+- **Android 7 or newer:** open `borrd-<version>.apk` on the phone and allow the
+  install.
+- **Linux (x64):** unpack `borrd-<version>-linux-x64.tar.gz` and run
+  `./install.sh`. `./install.sh --remove` takes it away again and keeps your
+  data. It needs GTK 3, `libsecret` and `xdg-desktop-portal`, and a system about
+  as new as the one it was built on.
+
+There is no sync between devices yet. A backup, in Settings, moves your data.
 
 ## Building
 
@@ -22,9 +39,33 @@ flutter build apk --release      # Android
 flutter build linux --release    # Linux, in build/linux/x64/release/bundle
 ```
 
-An APK built this way is signed with the debug key of the computer that built
-it, so another computer cannot update it in place. Make a backup in Settings
-before moving to an APK from elsewhere.
+## Releasing
+
+Android only updates an app when the new version has the same key. Make the key
+once, keep a copy of it and its password outside this computer, and never put it
+in git. Without it, nobody can ever update an installed borrd.
+
+```
+keytool -genkeypair -v -keystore ~/borrd-release.jks -alias borrd \
+  -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Then write `android/key.properties`, which git ignores:
+
+```
+storeFile=/home/you/borrd-release.jks
+storePassword=...
+keyAlias=borrd
+keyPassword=...
+```
+
+For each release: raise `version` in `pubspec.yaml` (the number after `+` must
+grow each time), describe it in `CHANGELOG.md`, commit, and run
+`tool/release.sh`. It runs all checks and puts the files in `dist/`.
+
+Without `key.properties`, `flutter build apk` signs with this computer's debug
+key. An app from such a build has to be removed, and its data with it, before a
+release can be installed: make a backup first.
 
 ## Testing
 

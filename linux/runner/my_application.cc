@@ -1,9 +1,8 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
-#ifdef GDK_WINDOWING_X11
-#include <gdk/gdkx.h>
-#endif
+
+#include <initializer_list>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -19,29 +18,31 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
+// Whether the session runs one of the desktops in |names|.
+static gboolean is_desktop(std::initializer_list<const gchar*> names) {
+  const gchar* current = g_getenv("XDG_CURRENT_DESKTOP");
+  if (current == nullptr) return FALSE;
+  g_auto(GStrv) parts = g_strsplit(current, ":", -1);
+  for (gchar** part = parts; *part != nullptr; part++) {
+    for (const gchar* name : names) {
+      if (g_ascii_strcasecmp(*part, name) == 0) return TRUE;
+    }
+  }
+  return FALSE;
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
-  // Use a header bar when running in GNOME as this is the common style used
-  // by applications and is the setup most users will be using (e.g. Ubuntu
-  // desktop).
-  // If running on X and not using GNOME then just use a traditional title bar
-  // in case the window manager does more exotic layout, e.g. tiling.
-  // If running on Wayland assume the header bar will work (may need changing
-  // if future cases occur).
-  gboolean use_header_bar = TRUE;
-#ifdef GDK_WINDOWING_X11
-  GdkScreen* screen = gtk_window_get_screen(window);
-  if (GDK_IS_X11_SCREEN(screen)) {
-    const gchar* wm_name = gdk_x11_screen_get_window_manager_name(screen);
-    if (g_strcmp0(wm_name, "GNOME Shell") != 0) {
-      use_header_bar = FALSE;
-    }
+  // GNOME gives windows no title bar of its own, so there the app brings one.
+  // Other desktops draw their own, and tiling ones want none at all.
+  const gboolean use_header_bar = is_desktop({"GNOME"});
+  if (is_desktop({"Hyprland", "sway", "niri", "river", "i3"})) {
+    gtk_window_set_decorated(window, FALSE);
   }
-#endif
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));

@@ -203,16 +203,6 @@ class _LifePageState extends ConsumerState<LifePage> {
             onSelected: select,
             describe: (cell) => describeWeek(life, cell, order),
           ),
-          Text(
-            'One row per year of age (two rows of 26 weeks on phones), one '
-            'square per week. Filled squares are lived, the accent one is this '
-            'week. Tap a square, or use the arrow keys, to see its date.',
-            style: body(
-              context,
-              size: 13.6,
-              color: BorrdTheme.of(context).mute,
-            ),
-          ),
         ],
       ),
     );
