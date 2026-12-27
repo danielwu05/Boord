@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../shell/undo.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'exercise_rows.dart';
@@ -147,7 +148,6 @@ class _SessionFormState extends ConsumerState<SessionForm> {
               : 'Changed a session: $name',
         );
     ref.read(gymDraftsProvider.notifier).drop(_key);
-    ref.read(gymUndoProvider.notifier).clear();
     Navigator.pop(context);
   }
 
@@ -157,12 +157,11 @@ class _SessionFormState extends ConsumerState<SessionForm> {
     if (session != null) {
       final name = workoutName(session.name);
       repo.delete(session.id, message: 'Deleted a session: $name');
-      ref
-          .read(gymUndoProvider.notifier)
-          .offer(
-            'Deleted a $name session.',
-            () => repo.save(session, message: 'Restored a session: $name'),
-          );
+      showUndo(
+        context,
+        'Deleted a $name session.',
+        () => repo.save(session, message: 'Restored a session: $name'),
+      );
     }
     ref.read(gymDraftsProvider.notifier).drop(_key);
     Navigator.pop(context);

@@ -119,19 +119,3 @@ class GymDrafts extends Notifier<Map<String, Draft>> {
     state = next;
   }
 }
-
-/// The last change that can be taken back from the Gym page.
-final gymUndoProvider =
-    NotifierProvider<GymUndo, ({String text, void Function() undo})?>(
-      GymUndo.new,
-    );
-
-class GymUndo extends Notifier<({String text, void Function() undo})?> {
-  @override
-  ({String text, void Function() undo})? build() => null;
-
-  void offer(String text, void Function() undo) =>
-      state = (text: text, undo: undo);
-
-  void clear() => state = null;
-}

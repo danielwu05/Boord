@@ -4,6 +4,7 @@ import 'package:borrd/data/settings.dart';
 import 'package:borrd/data/store.dart';
 import 'package:borrd/features/life/life_grid.dart';
 import 'package:borrd/features/life/life_page.dart';
+import 'package:borrd/features/life/life_weeks.dart';
 import 'package:borrd/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -30,8 +31,9 @@ void main() {
 
   Settings settings() =>
       repos.of(RecordTypes.settings).get(Settings.recordId) ?? const Settings();
-  void seed({Day? born, int years = 90}) =>
-      repos.of(RecordTypes.settings).save(
+  void seed({Day? born, int years = 90}) => repos
+      .of(RecordTypes.settings)
+      .save(
         const Settings().copyWith(birthDate: born ?? birth, lifeYears: years),
         message: 'seed',
       );
@@ -44,12 +46,7 @@ void main() {
     matching: find.byType(TextField),
   );
 
-  Future<void> enter(
-    WidgetTester tester,
-    String d,
-    String m,
-    String y,
-  ) async {
+  Future<void> enter(WidgetTester tester, String d, String m, String y) async {
     await tester.enterText(input('Day'), d);
     await tester.enterText(input('Month'), m);
     await tester.enterText(input('Year'), y);
@@ -74,7 +71,10 @@ void main() {
   ) async {
     await pump(tester);
     await enter(tester, '27', '12', '2026');
-    expect(find.text('Your birth date cannot be in the future.'), findsOneWidget);
+    expect(
+      find.text('Your birth date cannot be in the future.'),
+      findsOneWidget,
+    );
     await enter(tester, '31', '2', '2000');
     expect(find.text('There is no such date.'), findsOneWidget);
     expect(settings().birthDate, isNull);
@@ -90,10 +90,12 @@ void main() {
     await tester.ensureVisible(find.byType(LifeGrid));
     Focus.of(
       tester.element(
-        find.descendant(
-          of: find.byType(LifeGrid),
-          matching: find.byType(CustomPaint),
-        ).first,
+        find
+            .descendant(
+              of: find.byType(LifeGrid),
+              matching: find.byType(CustomPaint),
+            )
+            .first,
       ),
     ).requestFocus();
     await tester.pumpAndSettle();
@@ -119,9 +121,7 @@ void main() {
     expect(find.textContaining('Week 2 · '), findsOneWidget);
   });
 
-  testWidgets('a new birth date goes back to the current week', (
-    tester,
-  ) async {
+  testWidgets('a new birth date goes back to the current week', (tester) async {
     seed();
     await pump(tester);
     final back = find.byWidgetPredicate(
@@ -167,9 +167,60 @@ void main() {
     final handle = tester.ensureSemantics();
     seed();
     await pump(tester);
-    final node = tester.getSemantics(find.bySemanticsLabel(RegExp('^Life in weeks, ')));
+    final node = tester.getSemantics(
+      find.bySemanticsLabel(RegExp('^Life in weeks, ')),
+    );
     expect(node.value, contains('Week 1,398'));
     handle.dispose();
+  });
+
+  testWidgets('the grid is its own layer and repaints for new text sizes', (
+    tester,
+  ) async {
+    final life = LifeWeeks.compute(
+      birth: birth,
+      today: Day(2026, 12, 26),
+      years: 90,
+    );
+    final scale = ValueNotifier(1.0);
+    addTearDown(scale.dispose);
+    await pumpAt(
+      tester,
+      scrolled(
+        ValueListenableBuilder(
+          valueListenable: scale,
+          builder: (context, value, _) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(value)),
+            child: LifeGrid(
+              life: life,
+              selected: 0,
+              onSelected: (_) {},
+              describe: (cell) => '$cell',
+            ),
+          ),
+        ),
+      ),
+      size: desktop,
+    );
+    final paint = find.byWidgetPredicate(
+      (w) => w is CustomPaint && '${w.painter.runtimeType}' == '_GridPainter',
+    );
+    expect(
+      tester
+          .widget<RepaintBoundary>(
+            find
+                .ancestor(of: paint, matching: find.byType(RepaintBoundary))
+                .first,
+          )
+          .child,
+      isA<CustomPaint>(),
+    );
+    final before = tester.widget<CustomPaint>(paint).painter!;
+    scale.value = 1.6;
+    await tester.pumpAndSettle();
+    final after = tester.widget<CustomPaint>(paint).painter!;
+    expect(after.shouldRepaint(before), isTrue);
   });
 
   group('fits', () {

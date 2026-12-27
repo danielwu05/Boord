@@ -109,7 +109,6 @@ class _DayFormState extends ConsumerState<DayForm> {
           message: 'Changed the ${weekdayNames[widget.weekday]} workout',
         );
     ref.read(gymDraftsProvider.notifier).drop(_key);
-    ref.read(gymUndoProvider.notifier).clear();
     Navigator.pop(context);
   }
 

@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/pump.dart';
+import '../../helpers/shell.dart';
 import 'support.dart';
 
 void main() {
@@ -36,8 +37,13 @@ void main() {
   String lastMessage() => store.history().first.message;
 
   const bench = Exercise(name: 'Bench press', sets: 4, reps: 8, kg: 60);
-  void saveDay(int k, String name, [List<Exercise> exercises = const [bench]]) =>
-      repos.of(RecordTypes.gymDay).save(
+  void saveDay(
+    int k,
+    String name, [
+    List<Exercise> exercises = const [bench],
+  ]) => repos
+      .of(RecordTypes.gymDay)
+      .save(
         GymDay(day: k, name: name, exercises: exercises),
         message: 'seed',
       );
@@ -45,10 +51,12 @@ void main() {
     Day d, {
     String name = 'Push',
     List<Exercise> exercises = const [bench],
-  }) => repos.of(RecordTypes.gymSession).save(
-    GymSession(id: '', at: d.at(18), name: name, exercises: exercises),
-    message: 'seed',
-  );
+  }) => repos
+      .of(RecordTypes.gymSession)
+      .save(
+        GymSession(id: '', at: d.at(18), name: name, exercises: exercises),
+        message: 'seed',
+      );
 
   Future<void> pump(
     WidgetTester tester, {
@@ -204,10 +212,14 @@ void main() {
     saveSession(today, name: 'Upper body');
     await pump(tester, child: const GymTodayBlock());
     final mine = const GymModule().pages.single.id;
-    final found = (await hits(tester, 'upper'))
-        .singleWhere((h) => h.pageId == mine);
-    final log = (await hits(tester, ''))
-        .singleWhere((h) => h.title == 'Log gym session');
+    final found = (await hits(
+      tester,
+      'upper',
+    )).singleWhere((h) => h.pageId == mine);
+    final log = (await hits(
+      tester,
+      '',
+    )).singleWhere((h) => h.title == 'Log gym session');
 
     log.onOpen!(tester.element(find.byType(GymTodayBlock)));
     await tester.pumpAndSettle();
@@ -229,7 +241,7 @@ void main() {
     tester,
   ) async {
     saveDay(0, 'Push');
-    await pump(tester);
+    await pumpGymPage(tester, store, clock);
     await tapText(tester, 'Edit program');
     expect(
       find.text(
@@ -261,12 +273,13 @@ void main() {
     await pump(tester);
     await tapText(tester, 'Edit program');
     expect(
-      find.text(
-        'Every day already has a workout. Remove one to add another.',
-      ),
+      find.text('Every day already has a workout. Remove one to add another.'),
       findsOneWidget,
     );
-    expect(tester.widget<Btn>(find.widgetWithText(Btn, 'Arms')).onPressed, isNull);
+    expect(
+      tester.widget<Btn>(find.widgetWithText(Btn, 'Arms')).onPressed,
+      isNull,
+    );
   });
 
   testWidgets('seven days share one row on desktop', (tester) async {
@@ -322,5 +335,97 @@ void main() {
     await tapText(tester, 'Edit program');
     await tapLabel(tester, 'Move Upper to Tuesday');
     expect(lastMessage(), 'Swapped Monday (Upper) and Tuesday (Pull)');
+  });
+
+  Finder undoBar() => find.byKey(const Key('undo'));
+
+  testWidgets('Undo floats over the page', (tester) async {
+    saveDay(0, 'Push');
+    await pumpGymPage(tester, store, clock, size: phone);
+    await tapText(tester, 'Edit program');
+    await tapText(tester, 'Make rest day');
+    expect(
+      find.descendant(
+        of: undoBar(),
+        matching: find.text('Made Monday a rest day.'),
+      ),
+      findsOneWidget,
+    );
+    await tapText(tester, 'Undo');
+    expect(day(0)!.exercises, [bench]);
+  });
+
+  testWidgets('an old Undo does not overwrite a newer workout', (tester) async {
+    saveDay(0, 'Push');
+    await pumpGymPage(tester, store, clock);
+    await tapText(tester, 'Edit program');
+    await tapText(tester, 'Make rest day');
+    saveDay(0, 'Legs');
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Undo');
+    expect(day(0)!.name, 'Legs');
+    expect(find.textContaining('Monday was changed since'), findsOneWidget);
+  });
+
+  testWidgets('an old Undo does not remove an edited type', (tester) async {
+    await pumpGymPage(tester, store, clock);
+    await tapText(tester, 'Edit program');
+    await tapText(tester, 'Upper');
+    saveDay(0, 'Chest');
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Undo');
+    expect(day(0)!.name, 'Chest');
+    expect(find.textContaining('Monday was changed since'), findsOneWidget);
+  });
+
+  testWidgets('seven days share one row beside the sidebar', (tester) async {
+    for (var k = 0; k < 7; k++) {
+      saveDay(k, 'Push');
+    }
+    await pumpAt(
+      tester,
+      Row(
+        children: [
+          const SizedBox(width: 220),
+          Expanded(child: appPage('gym')),
+        ],
+      ),
+      size: const Size(1001, 800),
+      store: store,
+      clock: clock,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Sunday')).dy,
+      tester.getTopLeft(find.text('Monday')).dy,
+    );
+  });
+
+  testWidgets('an unsaved new session is said below Log session', (
+    tester,
+  ) async {
+    saveDay(5, 'Push');
+    await pumpGymPage(tester, store, clock, size: phone);
+    await tapText(tester, 'Log session');
+    await tester.enterText(input('kg'), '70');
+    await tapText(tester, 'Close');
+    final notice = find.text('You have a session that is not saved.');
+    final button = tester.getBottomLeft(
+      find.widgetWithText(Btn, 'Log session'),
+    );
+    expect(tester.getTopLeft(notice).dy, greaterThan(button.dy));
+    expect(
+      tester.getTopLeft(notice).dy,
+      lessThan(tester.getTopLeft(find.text('Compare sessions')).dy),
+    );
+    await tapText(tester, 'Continue');
+    expect(find.text('70'), findsOneWidget);
+  });
+
+  testWidgets('the volume text does not name a colour', (tester) async {
+    saveSession(today);
+    await pump(tester);
+    expect(find.textContaining('the latest on the right'), findsOneWidget);
+    expect(find.textContaining('dark'), findsNothing);
   });
 }

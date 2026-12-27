@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -158,4 +159,31 @@ void swapDays(Repos repos, GymDay a, GymDay b) {
     batch.save(moved(b, a.day));
     batch.save(moved(a, b.day));
   });
+}
+
+/// Why an Undo was refused.
+class Outdated implements Exception {
+  const Outdated(this.what);
+
+  final String what;
+
+  @override
+  String toString() => '$what was changed since.';
+}
+
+/// Puts [old] back over [left], unless the day holds something else by now,
+/// which an Undo must not overwrite.
+void restoreDay(
+  Repo<GymDay> repo,
+  GymDay left,
+  GymDay old, {
+  required String message,
+}) {
+  final now = repo.get(gymDayId(left.day));
+  if (now == null ||
+      now.name != left.name ||
+      !listEquals(now.exercises, left.exercises)) {
+    throw Outdated(weekdayNames[left.day]);
+  }
+  repo.save(old, message: message);
 }

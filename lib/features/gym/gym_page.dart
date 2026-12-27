@@ -39,7 +39,6 @@ class _GymPageState extends ConsumerState<GymPage> {
 
   @override
   Widget build(BuildContext context) {
-    final undo = ref.watch(gymUndoProvider);
     final drafts = ref.watch(gymDraftsProvider);
     final sessions = ref.watch(gymSessionsProvider);
     return Column(
@@ -62,17 +61,6 @@ class _GymPageState extends ConsumerState<GymPage> {
             ),
           ],
         ),
-        if (undo != null)
-          _Notice(
-            text: undo.text,
-            action: 'Undo',
-            onAction: () {
-              undo.undo();
-              ref.read(gymUndoProvider.notifier).clear();
-            },
-            dismiss: 'Dismiss',
-            onDismiss: () => ref.read(gymUndoProvider.notifier).clear(),
-          ),
         // Other drafts show on their day or session. A session that was
         // deleted meanwhile has no row left.
         for (final MapEntry(:key, value: draft) in drafts.entries)
@@ -82,11 +70,9 @@ class _GymPageState extends ConsumerState<GymPage> {
               text: key == 'session:'
                   ? 'You have a session that is not saved.'
                   : 'Your changes to a session are not saved.',
-              action: 'Continue',
-              onAction: () =>
+              onContinue: () =>
                   showSessionDialog(context, draft.base as GymSession?),
-              dismiss: 'Discard',
-              onDismiss: () => ref.read(gymDraftsProvider.notifier).drop(key),
+              onDiscard: () => ref.read(gymDraftsProvider.notifier).drop(key),
             ),
         const TwoCol(first: CompareBlock(), second: VolumeBlock()),
         const SizedBox(height: 16),
@@ -96,17 +82,16 @@ class _GymPageState extends ConsumerState<GymPage> {
   }
 }
 
+/// Says below "Log session" that a session without a row is not saved.
 class _Notice extends StatelessWidget {
   const _Notice({
     required this.text,
-    required this.action,
-    required this.onAction,
-    required this.dismiss,
-    required this.onDismiss,
+    required this.onContinue,
+    required this.onDiscard,
   });
 
-  final String text, action, dismiss;
-  final VoidCallback onAction, onDismiss;
+  final String text;
+  final VoidCallback onContinue, onDiscard;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -118,8 +103,8 @@ class _Notice extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Semantics(liveRegion: true, child: Text(text, style: body(context))),
-          Btn(action, small: true, onPressed: onAction),
-          Btn(dismiss, small: true, onPressed: onDismiss),
+          Btn('Continue', small: true, onPressed: onContinue),
+          Btn('Discard', small: true, onPressed: onDiscard),
         ],
       ),
     ),

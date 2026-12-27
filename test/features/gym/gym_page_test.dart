@@ -32,8 +32,9 @@ void main() {
 
   List<GymSession> sessions() => repos.of(RecordTypes.gymSession).all();
   GymDay? day(int k) => repos.of(RecordTypes.gymDay).get('gym:$k');
-  void saveDay(int k, String name, [List<Exercise>? exercises]) =>
-      repos.of(RecordTypes.gymDay).save(
+  void saveDay(int k, String name, [List<Exercise>? exercises]) => repos
+      .of(RecordTypes.gymDay)
+      .save(
         GymDay(
           day: k,
           name: name,
@@ -43,8 +44,9 @@ void main() {
         ),
         message: 'seed',
       );
-  void saveSession(Day d, double kg, {String name = 'Push'}) =>
-      repos.of(RecordTypes.gymSession).save(
+  void saveSession(Day d, double kg, {String name = 'Push'}) => repos
+      .of(RecordTypes.gymSession)
+      .save(
         GymSession(
           id: '',
           at: d.at(18),
@@ -164,10 +166,12 @@ void main() {
   });
 
   testWidgets('the week starts on the day set', (tester) async {
-    repos.of(RecordTypes.settings).save(
-      const Settings().copyWith(weekStart: WeekStart.sunday),
-      message: 'seed',
-    );
+    repos
+        .of(RecordTypes.settings)
+        .save(
+          const Settings().copyWith(weekStart: WeekStart.sunday),
+          message: 'seed',
+        );
     await pump(tester, size: phone);
     expect(
       tester.getTopLeft(find.text('Sunday')).dy,
@@ -192,7 +196,7 @@ void main() {
     tester,
   ) async {
     saveDay(0, 'Push');
-    await pump(tester);
+    await pumpGymPage(tester, store, clock);
     await tapText(tester, 'Edit program');
     await tapText(tester, 'Make rest day');
     expect(day(0)!.exercises, isEmpty);
@@ -259,7 +263,7 @@ void main() {
 
   testWidgets('a deleted session comes back with Undo', (tester) async {
     saveSession(today, 60);
-    await pump(tester);
+    await pumpGymPage(tester, store, clock);
     expect(find.textContaining('1,920 kg'), findsWidgets);
     await tapText(tester, 'Sat 26 Dec 2026 · 1,920 kg');
     await tapText(tester, 'Delete session');

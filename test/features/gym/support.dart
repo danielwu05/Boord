@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/pump.dart';
+import '../../helpers/shell.dart';
 
 /// A Saturday, 26 December 2026.
 FakeClock testClock() => FakeClock(DateTime(2026, 12, 26, 12));
@@ -18,20 +19,23 @@ Future<void> pumpGym(
   Widget child, {
   Size size = phone,
 }) async {
-  await pumpAt(
-    tester,
-    scrolled(child),
-    size: size,
-    store: store,
-    clock: clock,
-  );
+  await pumpAt(tester, scrolled(child), size: size, store: store, clock: clock);
   await tester.pumpAndSettle();
 }
 
-Widget scrolled(Widget child) => SingleChildScrollView(
-  padding: const EdgeInsets.all(14),
-  child: child,
-);
+/// The Gym page as the app shows it, where the Undo bar is.
+Future<void> pumpGymPage(
+  WidgetTester tester,
+  Store store,
+  Clock clock, {
+  Size size = desktop,
+}) async {
+  await pumpAt(tester, appPage('gym'), size: size, store: store, clock: clock);
+  await tester.pumpAndSettle();
+}
+
+Widget scrolled(Widget child) =>
+    SingleChildScrollView(padding: const EdgeInsets.all(14), child: child);
 
 /// [expectNoOverflowEverywhere] for a widget that needs the store.
 Widget scoped(Store store, Clock clock, Widget child) => ProviderScope(

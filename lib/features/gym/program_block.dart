@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../shell/undo.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'day_dialog.dart';
@@ -37,7 +38,7 @@ class ProgramBlock extends ConsumerWidget {
           // On desktop the week is one row, as long as the cards stay usable.
           final oneRow =
               !ScreenSize.of(context).isNarrow &&
-              box.maxWidth >= 7 * scaler.scale(104) + 6 * gap;
+              box.maxWidth >= 7 * scaler.scale(92) + 6 * gap;
           final columns = oneRow
               ? 7
               : max(1, (box.maxWidth + gap) ~/ (scaler.scale(180) + gap));
@@ -79,20 +80,17 @@ class _Types extends ConsumerWidget {
 
   final List<GymDay> week;
 
-  void _add(WidgetRef ref, GymDay rest, String type) {
+  void _add(BuildContext context, WidgetRef ref, GymDay rest, String type) {
     final (name, exercises) = workoutTypes[type]!;
     final repo = ref.read(gymDayRepoProvider);
     final weekday = weekdayNames[rest.day];
-    repo.save(
-      GymDay(day: rest.day, name: name, exercises: exercises),
-      message: 'Added the workout $name on $weekday',
+    final added = GymDay(day: rest.day, name: name, exercises: exercises);
+    repo.save(added, message: 'Added the workout $name on $weekday');
+    showUndo(
+      context,
+      'Added $name on $weekday.',
+      () => restoreDay(repo, added, rest, message: 'Removed the workout $name'),
     );
-    ref
-        .read(gymUndoProvider.notifier)
-        .offer(
-          'Added $name on $weekday.',
-          () => repo.save(rest, message: 'Removed the workout $name'),
-        );
   }
 
   @override
@@ -111,7 +109,9 @@ class _Types extends ConsumerWidget {
                 type,
                 icon: Icons.add,
                 small: true,
-                onPressed: rest == null ? null : () => _add(ref, rest, type),
+                onPressed: rest == null
+                    ? null
+                    : () => _add(context, ref, rest, type),
               ),
           ],
         ),
@@ -144,20 +144,19 @@ class _DayCard extends ConsumerWidget {
     final other = program[(day.day + by) % 7];
     swapDays(ref.read(reposProvider), day, other);
     ref.read(gymDraftsProvider.notifier).swapDays(day.day, other.day);
-    ref.read(gymUndoProvider.notifier).clear();
   }
 
-  void _rest(WidgetRef ref) {
+  void _rest(BuildContext context, WidgetRef ref) {
     final repo = ref.read(gymDayRepoProvider);
     final old = day;
     final name = weekdayNames[old.day];
-    repo.save(GymDay(day: old.day), message: 'Made $name a rest day');
-    ref
-        .read(gymUndoProvider.notifier)
-        .offer(
-          'Made $name a rest day.',
-          () => repo.save(old, message: 'Restored the $name workout'),
-        );
+    final rest = GymDay(day: old.day);
+    repo.save(rest, message: 'Made $name a rest day');
+    showUndo(
+      context,
+      'Made $name a rest day.',
+      () => restoreDay(repo, rest, old, message: 'Restored the $name workout'),
+    );
   }
 
   @override
@@ -224,7 +223,11 @@ class _DayCard extends ConsumerWidget {
                 small: true,
                 onPressed: () => showDayDialog(context, day.day),
               ),
-              Btn('Make rest day', small: true, onPressed: () => _rest(ref)),
+              Btn(
+                'Make rest day',
+                small: true,
+                onPressed: () => _rest(context, ref),
+              ),
             ] else
               Btn(
                 'Make training day',
