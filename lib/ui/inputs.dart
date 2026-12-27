@@ -12,6 +12,53 @@ import 'pressable.dart';
 final _lineBreaks = RegExp(r'[\n\r\v\f\u0085\u2028\u2029]+');
 final _lineBreakAtEnd = RegExp(r'[\n\r\v\f\u0085\u2028\u2029]$');
 
+/// How a line of text is drawn in the inputs: like any other text, without what
+/// Material adds to text fields.
+TextStyle _lineStyle(BuildContext context, {Color? color}) =>
+    DefaultTextStyle.of(context).style
+        .merge(body(context, color: color))
+        .copyWith(
+          inherit: false,
+          letterSpacing: 0,
+          textBaseline: TextBaseline.alphabetic,
+        );
+
+double _lineHeight(BuildContext context) {
+  final painter = TextPainter(
+    text: TextSpan(text: ' ', style: _lineStyle(context)),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+  );
+  final height = painter.preferredLineHeight;
+  painter.dispose();
+  return height;
+}
+
+/// The space above and below the one line of a [TextInput], border included. It
+/// is what puts the text in the middle, at the height of the other inputs.
+double _lineSpace(BuildContext context) {
+  final line = _lineHeight(context);
+  final border = max(1.0, BorrdTheme.of(context).borderWidth);
+  return max(8 + border, (44 - line) / 2);
+}
+
+/// Puts a button beside an input of one line at the same height as the input,
+/// where the two are lined up by their ends.
+class BesideInput extends StatelessWidget {
+  const BesideInput({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = _lineHeight(context);
+    return SizedBox(
+      height: line + 2 * _lineSpace(context),
+      child: Center(widthFactor: 1, child: child),
+    );
+  }
+}
+
 /// A text box. Use [controller] or [initialValue], not both. With [maxLines]
 /// above 1 it starts at that height and grows with its text. With one line,
 /// line breaks in pasted text become spaces.
@@ -118,8 +165,9 @@ class _TextInputState extends State<TextInput> {
       gapPadding: 0,
     );
     // Text fields add Material's letter spacing unless told otherwise.
-    TextStyle text(Color color) =>
-        body(context, color: color).copyWith(letterSpacing: 0);
+    TextStyle text(Color color) => oneLine
+        ? _lineStyle(context, color: color)
+        : body(context, color: color).copyWith(letterSpacing: 0);
     return ListenableBuilder(
       listenable: focus,
       builder: (context, child) =>
@@ -155,6 +203,8 @@ class _TextInputState extends State<TextInput> {
                 cursorColor: tokens.accent,
                 decoration: InputDecoration(
                   isDense: true,
+                  // Computers get a tighter one, which moves the text up.
+                  visualDensity: VisualDensity.standard,
                   filled: true,
                   fillColor: tokens.fill,
                   hoverColor: Colors.transparent,
@@ -164,7 +214,7 @@ class _TextInputState extends State<TextInput> {
                   constraints: const BoxConstraints(minHeight: 44),
                   contentPadding: EdgeInsets.symmetric(
                     horizontal: 12 + max(1, tokens.borderWidth),
-                    vertical: 10,
+                    vertical: oneLine ? _lineSpace(context) : 10,
                   ),
                   enabledBorder: border(tokens.line),
                   focusedBorder: border(tokens.ink),
@@ -311,7 +361,7 @@ class _IconAtEnd extends StatelessWidget {
     children: [
       Expanded(child: Text(text, style: style)),
       if (icon != null)
-        Icon(icon, size: 20, color: iconColor, applyTextScaling: true),
+        Icon(icon, size: 18, color: iconColor, applyTextScaling: true),
     ],
   );
 }

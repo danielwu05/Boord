@@ -271,7 +271,8 @@ void main() {
       expect(find.text('Discard your changes?'), findsOneWidget);
       await press(tester, 'Cancel');
       expect(find.text('Exam'), findsOneWidget);
-      await press(tester, 'Cancel');
+      await tester.tap(find.bySemanticsLabel('Cancel'));
+      await tester.pumpAndSettle();
       expect(find.text('+ Tag'), findsOneWidget);
       await press(tester, 'Close');
       expect(find.text('Discard your changes?'), findsNothing);

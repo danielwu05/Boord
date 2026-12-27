@@ -291,7 +291,7 @@ class _Filters extends StatelessWidget {
       for (final tag in tags)
         TagPill(
           tag.name,
-          dotColor: tagColor(context, tag),
+          dotColor: tagColor(tag),
           selected: !off.contains(tag.id),
           onTap: () => onToggle(tag.id),
         ),

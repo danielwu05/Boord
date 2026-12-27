@@ -29,7 +29,8 @@ class ChipLabel extends StatelessWidget {
       text,
       style: body(context, size: 12, color: color),
       frame: (text) => Framed(
-        borderColor: accent || dot == null ? color : tokens.line,
+        color: dot?.withValues(alpha: 0.14),
+        borderColor: dot ?? color,
         borderWidth: 1.5,
         dashed: !accent && dot == null,
         radius: tokens.r1,

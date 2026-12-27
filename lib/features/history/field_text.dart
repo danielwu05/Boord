@@ -5,6 +5,7 @@ import '../../data/record.dart';
 import '../../data/settings.dart';
 import '../../data/store.dart';
 import '../../shell/format.dart';
+import '../../shell/tags.dart';
 
 const _typeNames = {
   Task.typeName: 'Task',
@@ -45,6 +46,7 @@ const _fieldNames = {
   'userName': 'Your name',
   'lifeYears': 'Years in weeks of life',
   'accent': 'Accent colour',
+  'colorIndex': 'Colour',
   'weekStart': 'Week starts on',
   'startPage': 'Open the app on',
   'useWindows': 'Reviews in review windows',
@@ -65,11 +67,9 @@ const _fieldNames = {
 String fieldName(String field) => _fieldNames[field] ?? _words(field);
 
 /// Whether a field only serves the app itself, so that showing it would say
-/// nothing: places in a list, and colours that the user does not pick.
+/// nothing, such as places in a list.
 bool isInternal(String type, String field) => switch ((type, field)) {
-  (Habit.typeName, 'order') ||
-  (Tag.typeName, 'colorIndex') ||
-  (PageLayout.typeName, 'page') => true,
+  (Habit.typeName, 'order') || (PageLayout.typeName, 'page') => true,
   _ => false,
 };
 
@@ -219,6 +219,7 @@ class FieldText {
     }
     if (value is bool) return value ? 'Yes' : 'No';
     return switch ((type, field)) {
+      (Tag.typeName, 'colorIndex') when value is int => tagColorName(value),
       (_, 'due') ||
       (DiaryEntry.typeName, 'day') ||
       (_, 'birthDate') => switch (_day(value)) {

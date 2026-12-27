@@ -46,6 +46,8 @@ const settingsSections = [
       'Light mode',
       'Text size',
       'Start page',
+      'Open when the computer starts',
+      'Autostart',
       'Accent colour',
       'Font',
       'Corners',

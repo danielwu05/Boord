@@ -52,15 +52,17 @@ class ExerciseRows extends StatelessWidget {
                   Expanded(child: box('kg', row.kg, (t) => row.kg = t)),
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: IconBtn(
-                      Icons.close,
-                      label: row.name.trim().isEmpty
-                          ? 'Remove exercise'
-                          : 'Remove ${row.name}',
-                      onPressed: () {
-                        rows.remove(row);
-                        onChanged();
-                      },
+                    child: BesideInput(
+                      child: IconBtn(
+                        Icons.close,
+                        label: row.name.trim().isEmpty
+                            ? 'Remove exercise'
+                            : 'Remove ${row.name}',
+                        onPressed: () {
+                          rows.remove(row);
+                          onChanged();
+                        },
+                      ),
                     ),
                   ),
                 ],

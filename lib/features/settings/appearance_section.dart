@@ -8,6 +8,7 @@ import '../../shell/undo.dart';
 import '../../theme/styles.dart';
 import '../../ui/ui.dart';
 import 'accent_input.dart';
+import 'autostart_row.dart';
 import 'save_settings.dart';
 import 'setting_seg.dart';
 import 'style_grid.dart';
@@ -67,6 +68,7 @@ class AppearanceSection extends ConsumerWidget {
             ),
             Field(label: 'Open the app on', child: _StartPage(s.startPage)),
           ]),
+          const AutostartRow(),
           const Field(label: 'Style', child: StyleGrid()),
           _Fields([
             const Field(label: 'Accent colour', child: AccentInput()),

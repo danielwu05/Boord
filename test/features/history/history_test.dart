@@ -869,7 +869,7 @@ void main() {
       expect(find.text('Nothing'), findsNothing);
     });
 
-    testWidgets('leave out places and colours, but say what moved', (
+    testWidgets('leave out places, but say what moved and which colour', (
       tester,
     ) async {
       final habits = repos.of(RecordTypes.habit);
@@ -898,7 +898,8 @@ void main() {
       await tap(tester, find.text('Close'));
       await tap(tester, find.text('Added a tag'));
       expect(find.text('Exam'), findsWidgets);
-      expect(find.textContaining('Colour'), findsNothing);
+      expect(find.text('Colour'), findsOneWidget);
+      expect(find.text('Pink'), findsOneWidget);
     });
 
     testWidgets('of layouts name the blocks', (tester) async {

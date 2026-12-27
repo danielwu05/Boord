@@ -37,7 +37,7 @@ class TagsBlock extends ConsumerWidget {
               for (final tag in ref.watch(tagsProvider))
                 TagPill(
                   tag.name,
-                  dotColor: tagColor(context, tag),
+                  dotColor: tagColor(tag),
                   count: counts[tag.id] ?? 0,
                   selected: tag.id == selected,
                   onTap: () => onSelect(tag.id == selected ? null : tag.id),

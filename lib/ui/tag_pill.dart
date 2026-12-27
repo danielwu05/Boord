@@ -38,8 +38,13 @@ class TagPill extends StatelessWidget {
       minSize: 40,
       radius: radius,
       builder: (_, active) => Framed(
-        color: selected ? tokens.ink : (active ? tokens.fill2 : tokens.card),
-        borderColor: selected ? tokens.ink : tokens.line,
+        color: selected
+            ? tokens.ink
+            : Color.alphaBlend(
+                dotColor?.withValues(alpha: 0.14) ?? const Color(0x00000000),
+                active ? tokens.fill2 : tokens.card,
+              ),
+        borderColor: selected ? tokens.ink : (dotColor ?? tokens.line),
         borderWidth: max(1, tokens.borderWidth),
         dashed: dashed,
         radius: radius,
@@ -49,14 +54,7 @@ class TagPill extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           spacing: 6,
           children: [
-            if (dotColor != null)
-              Dot(
-                // One in the colour of the pill would not be seen.
-                color: selected && dotColor == tokens.ink
-                    ? tokens.card
-                    : dotColor!,
-                size: em * 0.6,
-              ),
+            if (dotColor != null) Dot(color: dotColor!, size: em * 0.6),
             Flexible(
               child: Text(
                 text,

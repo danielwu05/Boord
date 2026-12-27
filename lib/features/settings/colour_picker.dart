@@ -156,11 +156,13 @@ class _ColourPickerState extends ConsumerState<ColourPicker> {
             ),
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: Framed(
-                color: now,
-                borderColor: tokens.line,
-                radius: tokens.r2,
-                child: const SizedBox.square(dimension: 42),
+              child: BesideInput(
+                child: Framed(
+                  color: now,
+                  borderColor: tokens.line,
+                  radius: tokens.r2,
+                  child: const SizedBox.square(dimension: 42),
+                ),
               ),
             ),
           ],

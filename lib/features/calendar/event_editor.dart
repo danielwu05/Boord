@@ -216,7 +216,7 @@ class _EditorState extends State<_Editor> {
                 for (final tag in ref.watch(tagsProvider))
                   TagPill(
                     tag.name,
-                    dotColor: tagColor(context, tag),
+                    dotColor: tagColor(tag),
                     selected: draft.tags.contains(tag.id),
                     onTap: () => setState(() {
                       if (!draft.tags.remove(tag.id)) draft.tags.add(tag.id);

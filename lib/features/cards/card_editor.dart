@@ -187,7 +187,7 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
     final all = ref.read(tagsProvider);
     final tag =
         tagNamed(all, name) ??
-        batch.save(Tag(id: '', name: name, colorIndex: all.length));
+        batch.save(Tag(id: '', name: name, colorIndex: nextTagColor(all)));
     return {..._draft.tags, tag.id}.toList();
   }
 
@@ -349,7 +349,7 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
               for (final tag in tags)
                 TagPill(
                   tag.name,
-                  dotColor: tagColor(context, tag),
+                  dotColor: tagColor(tag),
                   selected: _draft.tags.contains(tag.id),
                   onTap: () => _change(() => _toggle(tag.id)),
                 ),

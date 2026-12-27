@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,6 +6,7 @@ import '../data/models.dart';
 import '../data/providers.dart';
 import '../ui/ui.dart';
 import 'problem.dart';
+import 'tags.dart';
 
 /// How many letters the name of a tag can have.
 const longestTag = 40;
@@ -65,7 +67,7 @@ class _NewTagState extends ConsumerState<NewTag> {
           ref
               .read(tagRepoProvider)
               .save(
-                Tag(id: '', name: name, colorIndex: tags.length),
+                Tag(id: '', name: name, colorIndex: nextTagColor(tags)),
                 message: 'Added the tag "$name"',
               );
     } catch (e) {
@@ -93,33 +95,32 @@ class _NewTagState extends ConsumerState<NewTag> {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 6,
           children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SizedBox(
-                  width: 220,
-                  child: Semantics(
-                    label: 'New tag name',
-                    child: TextInput(
-                      controller: _name,
-                      hint: 'New tag name',
-                      // Text from before leaves the focus to the first field.
-                      autofocus: widget.text.isEmpty,
-                      onChanged: widget.onTyped,
-                      onSubmitted: (_) => _add(),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      label: 'New tag name',
+                      child: TextInput(
+                        controller: _name,
+                        hint: 'New tag name',
+                        // Text from before leaves the focus to the first field.
+                        autofocus: widget.text.isEmpty,
+                        onChanged: widget.onTyped,
+                        onSubmitted: (_) => _add(),
+                      ),
                     ),
                   ),
-                ),
-                Btn(
-                  'Add',
-                  small: true,
-                  primary: true,
-                  onPressed: length == 0 || length > longestTag ? null : _add,
-                ),
-                Btn('Cancel', small: true, onPressed: _close),
-              ],
+                  Btn(
+                    'Add',
+                    primary: true,
+                    onPressed: length == 0 || length > longestTag ? null : _add,
+                  ),
+                  IconBtn(Icons.close, label: 'Cancel', onPressed: _close),
+                ],
+              ),
             ),
             if (length > longestTag)
               const Text('A tag can have up to $longestTag letters.'),

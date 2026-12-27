@@ -16,6 +16,7 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   local_auth: ^3.0.4
   crypto: ^3.0.8
+  ffi: ^2.1.0
   uuid: ^4.7.0
   intl: ^0.20.3
 

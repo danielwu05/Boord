@@ -6,11 +6,12 @@ id=io.github.danielwu05.borrd
 here=$(cd "$(dirname "$0")" && pwd)
 app="$HOME/.local/opt/borrd"
 menu="$HOME/.local/share/applications/$id.desktop"
+autostart="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/$id.desktop"
 icon="$HOME/.local/share/icons/hicolor/256x256/apps/$id.png"
 
 if [ "${1:-}" = --remove ]; then
   rm -rf "$app"
-  rm -f "$menu" "$icon"
+  rm -f "$menu" "$icon" "$autostart"
   echo "borrd is removed. Your data is still there."
   exit
 fi

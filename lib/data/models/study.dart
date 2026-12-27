@@ -114,7 +114,7 @@ class Tag extends Model {
   final String id;
   final String name;
 
-  /// Position in the style's tag colours. Take it modulo their number.
+  /// Position in `tagColors`. Take it modulo their number.
   final int colorIndex;
 
   @override
