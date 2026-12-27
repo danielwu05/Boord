@@ -77,6 +77,14 @@ void main() {
     expect(await opensWith('1234'), isTrue);
   });
 
+  testWidgets('says first what a forgotten PIN means', (tester) async {
+    await show(tester);
+    await tap(tester, 'App lock');
+    expect(find.textContaining('cannot be recovered'), findsOneWidget);
+    expect(find.textContaining('fingerprint or face'), findsOneWidget);
+    expect(find.textContaining('backup'), findsOneWidget);
+  });
+
   testWidgets('a PIN needs four digits, typed out of sight', (tester) async {
     await show(tester);
     await tap(tester, 'App lock');

@@ -129,8 +129,10 @@ class _PinFormState extends ConsumerState<_PinForm> {
               const Padding(
                 padding: EdgeInsets.only(bottom: 8),
                 child: Text(
-                  'Choose 4 digits that you will remember. borrd cannot show '
-                  'you a forgotten PIN.',
+                  'Choose 4 digits that you will remember. A forgotten PIN '
+                  'cannot be recovered, and borrd can only replace it after '
+                  'your fingerprint or face, where your device has that. Make '
+                  'a backup first, under Data in Settings.',
                 ),
               ),
             if (_asksCurrent)
