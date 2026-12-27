@@ -51,9 +51,9 @@ extension StoreHistory on Store {
     // Commits are never removed, so later ones have higher row ids.
     for (final row in _db.rows(
       'SELECT id, body FROM commits c WHERE rowid > ? '
-      '${types.isEmpty ? '' : 'AND EXISTS (SELECT 1 FROM touched '
-                'WHERE commit_id = c.id '
-                'AND type IN (${List.filled(types.length, '?').join(', ')})) '}'
+      '${types.isEmpty ? '' : 'AND EXISTS (SELECT 1 FROM typed '
+                'WHERE type IN (${List.filled(types.length, '?').join(', ')}) '
+                'AND hlc = c.hlc AND commit_id = c.id) '}'
       'ORDER BY rowid LIMIT ?',
       [mark, ...types, limit],
     ))
@@ -93,9 +93,12 @@ extension StoreHistory on Store {
         final (type, id) = record;
         final now = get(type, id);
         final draft = before[record]!;
+        // The commit may also have made what it deleted. Nothing was here then.
+        final wasHere =
+            !draft.deleted && draft.fields.values.any((json) => json != null);
         if (now != null &&
             now.deleted &&
-            !draft.deleted &&
+            wasHere &&
             _holds(now, after[record]!)) {
           drafts[record] = draft;
         }

@@ -5,12 +5,17 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/confirm.dart';
 import '../../shell/nav.dart';
+import '../../shell/unsaved.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 
 /// Names a new topic, or renames [topic]. Returns what was saved.
 Future<Topic?> openTopicDialog(BuildContext context, [Topic? topic]) async {
   final name = TextEditingController(text: topic?.name);
+  final unwatch = watchUnsaved(
+    context,
+    () => name.text.trim() != (topic?.name ?? ''),
+  );
   Topic? saved;
   while (true) {
     saved = await showBorrdDialog<Topic>(
@@ -30,6 +35,7 @@ Future<Topic?> openTopicDialog(BuildContext context, [Topic? topic]) async {
     );
     if (discard || !context.mounted) break;
   }
+  unwatch();
   // The dialog still shows the text while it closes.
   Future.delayed(const Duration(seconds: 1), name.dispose);
   return saved;

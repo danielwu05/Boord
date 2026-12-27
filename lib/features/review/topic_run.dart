@@ -273,11 +273,13 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
                       _prompt(method, material, topic),
                     if (grading) _grades(id, method),
                   ],
-                  ValueListenableBuilder(
-                    valueListenable: _drafts.problem,
-                    builder: (context, notStored, _) {
+                  // Also when the first letter of another text is typed.
+                  ListenableBuilder(
+                    listenable: Listenable.merge([_drafts.problem, _text]),
+                    builder: (context, _) {
                       final text =
-                          _problem ?? (_drafts.has(id) ? notStored : null);
+                          _problem ??
+                          (_drafts.has(id) ? _drafts.problem.value : null);
                       return text == null ? const SizedBox() : Problem(text);
                     },
                   ),
@@ -421,8 +423,11 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const Text(
-                  'Your written text is not used here. Grading deletes it.',
+                Semantics(
+                  liveRegion: true,
+                  child: const Text(
+                    'Your written text is not used here. Grading deletes it.',
+                  ),
                 ),
                 Btn(
                   'Back to writing',

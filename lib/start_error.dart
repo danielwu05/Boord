@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sqlite3/common.dart' show SqliteException;
 
 import 'shell/app_frame.dart';
 import 'theme/borrd_theme.dart';
@@ -37,6 +38,9 @@ class StartError extends StatelessWidget {
   Widget _page(BuildContext context) {
     final reason = switch (error) {
       FormatException(:final message) => message,
+      SqliteException(resultCode: 13) =>
+        'The device has no free space left. Free some and try again.',
+      SqliteException(:final message) => message,
       _ => '$error',
     };
     return SafeArea(

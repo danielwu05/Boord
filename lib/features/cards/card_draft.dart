@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../shell/unsaved.dart';
 import '../review/kept_texts.dart';
 
 /// What was typed into the card editor and not saved, by card id. A new card
@@ -12,7 +13,9 @@ final cardDraftsProvider = Provider<KeptTexts>((ref) {
     ..dropGone(
       (id) => id.isEmpty || ref.read(flashcardRepoProvider).get(id) != null,
     );
-  ref.onDispose(kept.close);
+  ref
+    ..onDispose(ref.read(unsavedProvider).watch(kept.isUnsaved))
+    ..onDispose(kept.close);
   return kept;
 });
 
@@ -41,6 +44,8 @@ class CardDraft {
     }
     if (entry['was'] case final Map<String, Object?> was) _was.addAll(was);
     isFromLastTime = !isClean;
+    // The card has caught up with it, so it is no longer unsaved.
+    if (isClean) forget();
     guessesTopic = !isFromLastTime;
   }
 

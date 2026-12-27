@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
-import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
@@ -17,6 +16,7 @@ import 'confirm.dart';
 import 'problem.dart';
 import 'registry.dart';
 import 'sort_dialog.dart';
+import 'unsaved.dart';
 
 /// The names of the kinds, in the order they are offered.
 const captureKinds = [
@@ -72,10 +72,12 @@ class CaptureDrafts extends Notifier<CaptureDraft> {
       onInactive: _keep,
       onHide: _keep,
       onDetach: _keep,
-      onExitRequested: () async {
-        _keep();
-        return AppExitResponse.exit;
-      },
+    );
+    ref.onDispose(
+      ref.read(unsavedProvider).watch(() {
+        final isKept = _keep();
+        return !isKept && (_withheld + state.text).trim().isNotEmpty;
+      }),
     );
     ref.onDispose(() {
       lifecycle.dispose();
@@ -158,7 +160,8 @@ class CaptureDrafts extends Notifier<CaptureDraft> {
     };
   }
 
-  void _keep() {
+  /// Whether the device has it now.
+  bool _keep() {
     _pause?.cancel();
     final json = {
       if (state.text.trim().isNotEmpty) ...{
@@ -168,12 +171,14 @@ class CaptureDrafts extends Notifier<CaptureDraft> {
       if (_withheld.isNotEmpty) 'withheld': _withheld,
     };
     final value = json.isEmpty ? null : jsonEncode(json);
-    if (value == _kept) return;
+    if (value == _kept) return true;
     try {
       _store.setDeviceValue(deviceKey, value);
       _kept = value;
+      return true;
     } catch (_) {
       // The text is still on screen, and the next key tries again.
+      return false;
     }
   }
 

@@ -15,6 +15,7 @@ import 'format.dart';
 import 'problem.dart';
 import 'quick_capture.dart';
 import 'registry.dart';
+import 'unsaved.dart';
 
 /// Lets the user turn an inbox item into what it is meant to be. The item
 /// leaves the inbox in the same commit, and stays in it when they close this.
@@ -81,15 +82,18 @@ class _SortState extends ConsumerState<_Sort> {
   final _added = <({_Part part, Object value, String text})>[];
   String? _problem;
   bool _done = false;
+  late final VoidCallback _unwatch;
 
   @override
   void initState() {
     super.initState();
     _choose(_kind);
+    _unwatch = ref.read(unsavedProvider).watch(() => _edited && !_done);
   }
 
   @override
   void dispose() {
+    _unwatch();
     for (final c in [_title, _back, _time, _minutes, _topicName]) {
       c.dispose();
     }

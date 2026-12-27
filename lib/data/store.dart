@@ -427,9 +427,6 @@ class Store {
       _db.run('INSERT INTO touched VALUES (?, ?, ?)', [type, id, commit.id]);
     }
     final hlc = commit.hlc.toString();
-    for (final type in {for (final op in commit.ops) op.type}) {
-      _db.run('INSERT INTO typed VALUES (?, ?, ?)', [type, hlc, commit.id]);
-    }
     for (final op in commit.ops) {
       for (final base in op.base) {
         final version = [op.type, op.id, op.field, base.toString()];

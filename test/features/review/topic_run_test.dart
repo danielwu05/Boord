@@ -337,6 +337,7 @@ void main() {
     await tester.enterText(find.byType(TextInput), 'Half a thought');
     await tester.choose('Just rate it');
     expect(line, findsOneWidget);
+    expectAnnounced(tester, 'Your written text is not used here.');
     await tester.choose('Back to writing');
     expect(find.text('Half a thought'), findsOneWidget);
     expect(find.text('Compare with my notes'), findsOneWidget);
@@ -387,6 +388,23 @@ void main() {
     world.disk.failsDeviceValues = false;
     await tester.pump(const Duration(seconds: 6));
     expect(drafts(), contains('Another thought'));
+  });
+
+  testWidgets('says it about the next topic too', (tester) async {
+    studied('Entropy', notes: 'N');
+    studied('Waves', notes: 'N');
+    await open(tester, args: ItemKind.topic);
+    world.disk.failsDeviceValues = true;
+    await tester.enterText(find.byType(TextInput), 'One');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.choose('Compare with my notes');
+    await tester.choose('Good');
+    expect(find.textContaining('could not be saved'), findsNothing);
+    await tester.enterText(find.byType(TextInput), 'Two');
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('could not be saved'), findsOneWidget);
+    world.disk.failsDeviceValues = false;
+    await tester.pump(const Duration(seconds: 6));
   });
 
   testWidgets('texts of topics that are gone are dropped at a later start', (

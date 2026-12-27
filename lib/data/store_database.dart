@@ -164,6 +164,9 @@ class StoreDatabase {
   ''';
 
   /// The commits that touched a type, in the order of the history. Derived.
+  ///
+  /// The database fills it by itself, so that a window of an older borrd that
+  /// was open during the upgrade does so too.
   static const _typed = '''
     CREATE TABLE typed(
       type TEXT NOT NULL,
@@ -171,6 +174,10 @@ class StoreDatabase {
       commit_id TEXT NOT NULL,
       PRIMARY KEY(type, hlc, commit_id)
     ) WITHOUT ROWID;
+    CREATE TRIGGER touched_typed AFTER INSERT ON touched BEGIN
+      INSERT OR IGNORE INTO typed
+        SELECT new.type, hlc, id FROM commits WHERE id = new.commit_id;
+    END;
   ''';
 
   static const derivedTables = [

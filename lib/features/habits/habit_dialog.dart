@@ -5,6 +5,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/confirm.dart';
 import '../../shell/undo.dart';
+import '../../shell/unsaved.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'habit_data.dart';
@@ -13,6 +14,10 @@ import 'streak.dart';
 /// Adds a habit, or changes or deletes [habit].
 Future<void> openHabitDialog(BuildContext context, [Habit? habit]) async {
   final name = TextEditingController(text: habit?.name);
+  final unwatch = watchUnsaved(
+    context,
+    () => name.text.trim() != (habit?.name ?? ''),
+  );
   while (true) {
     final done = await showBorrdDialog<bool>(
       context,
@@ -30,6 +35,7 @@ Future<void> openHabitDialog(BuildContext context, [Habit? habit]) async {
     );
     if (discard || !context.mounted) break;
   }
+  unwatch();
   // The dialog still shows the text while it closes.
   Future.delayed(const Duration(seconds: 1), name.dispose);
 }

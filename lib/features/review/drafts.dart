@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers.dart';
 import '../../data/store.dart';
+import '../../shell/unsaved.dart';
 import 'kept_texts.dart';
 
 /// What was written down about topics that are not graded yet, by topic id.
@@ -11,7 +12,9 @@ import 'kept_texts.dart';
 final draftsProvider = Provider<TopicDrafts>((ref) {
   final drafts = TopicDrafts(ref.watch(storeProvider))
     ..dropGone((id) => ref.read(topicRepoProvider).get(id) != null);
-  ref.onDispose(drafts.dispose);
+  ref
+    ..onDispose(ref.read(unsavedProvider).watch(drafts._kept.isUnsaved))
+    ..onDispose(drafts.dispose);
   return drafts;
 });
 
@@ -53,7 +56,8 @@ class TopicDrafts {
     if (text.isEmpty) {
       _kept.entries.remove(topicId);
     } else {
-      _kept.entries[topicId] = {...?_kept.entries[topicId], 'text': text};
+      _kept.entries[topicId] = {...?_kept.entries[topicId], 'text': text}
+        ..remove(KeptTexts.goneMark);
     }
     _kept.saveSoon();
   }

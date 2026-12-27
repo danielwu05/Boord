@@ -32,7 +32,9 @@ class KeptTexts {
   /// Why the last change is not stored yet, or null when it is.
   final problem = ValueNotifier<String?>(null);
 
-  static const _gone = 'gone';
+  /// Set by [dropGone]. Whoever changes an entry removes it, since the item is
+  /// here again then.
+  static const goneMark = 'gone';
 
   Timer? _timer;
   bool _isStored = true, _isClosed = false;
@@ -44,14 +46,14 @@ class KeptTexts {
     var changed = false;
     for (final id in entries.keys.toList()) {
       final entry = entries[id]!;
-      final hasMark = entry.containsKey(_gone);
+      final hasMark = entry.containsKey(goneMark);
       if (exists(id)) {
         if (!hasMark) continue;
-        entries[id] = {...entry}..remove(_gone);
+        entries[id] = {...entry}..remove(goneMark);
       } else if (hasMark) {
         entries.remove(id);
       } else {
-        entries[id] = {...entry, _gone: true};
+        entries[id] = {...entry, goneMark: true};
       }
       changed = true;
     }
@@ -83,6 +85,13 @@ class KeptTexts {
           'This could not be saved. It is tried again by itself. $e';
       _tryIn(const Duration(seconds: 5));
     }
+  }
+
+  /// Stores what is typed. Whether that failed, so that closing the app would
+  /// lose it.
+  bool isUnsaved() {
+    flush();
+    return !_isStored && entries.isNotEmpty;
   }
 
   void close() {

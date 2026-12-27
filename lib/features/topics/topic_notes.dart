@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +7,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/repo.dart';
 import '../../data/store.dart';
+import '../../shell/unsaved.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'held_notes.dart';
@@ -29,6 +29,7 @@ class TopicNotesState extends ConsumerState<TopicNotes> {
   late final Repo<Topic> _repo;
   late final HeldNotes _held;
   late final AppLifecycleListener _lifecycle;
+  late final VoidCallback _unwatch;
   late final TextEditingController _text;
   final _focus = FocusNode();
   String? _problem;
@@ -61,11 +62,12 @@ class TopicNotesState extends ConsumerState<TopicNotes> {
       onHide: save,
       onPause: save,
       onDetach: _close,
-      onExitRequested: () async {
-        _close();
-        return AppExitResponse.exit;
-      },
     );
+    _unwatch = ref.read(unsavedProvider).watch(() {
+      _close();
+      // The notes of a deleted topic were saved back with it.
+      return _isTyped && _repo.get(_base.id)?.notes != _text.text;
+    });
   }
 
   @override
@@ -86,6 +88,7 @@ class TopicNotesState extends ConsumerState<TopicNotes> {
 
   @override
   void dispose() {
+    _unwatch();
     _stopTimers();
     _lifecycle.dispose();
     try {

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +7,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/repo.dart';
 import '../../shell/undo.dart';
+import '../../shell/unsaved.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 
@@ -24,14 +24,15 @@ final heldNotesProvider = NotifierProvider<HeldNotes, Map<String, Held>>(
 class HeldNotes extends Notifier<Map<String, Held>> {
   @override
   Map<String, Held> build() {
-    final lifecycle = AppLifecycleListener(
-      onDetach: saveBack,
-      onExitRequested: () async {
-        saveBack();
-        return AppExitResponse.exit;
-      },
-    );
-    ref.onDispose(lifecycle.dispose);
+    final lifecycle = AppLifecycleListener(onDetach: saveBack);
+    ref
+      ..onDispose(lifecycle.dispose)
+      ..onDispose(
+        ref.read(unsavedProvider).watch(() {
+          saveBack();
+          return state.isNotEmpty;
+        }),
+      );
     // A topic that returns by itself takes its notes at once.
     ref.listen(topicsProvider, (_, topics) {
       if (state.keys.any((id) => topics.byId(id) != null)) {

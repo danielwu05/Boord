@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/day.dart';
 import '../../data/models.dart';
+import '../../shell/unsaved.dart';
 import 'gym_data.dart';
 
 /// One exercise as typed.
@@ -91,7 +92,10 @@ final gymDraftsProvider = NotifierProvider<GymDrafts, Map<String, Draft>>(
 
 class GymDrafts extends Notifier<Map<String, Draft>> {
   @override
-  Map<String, Draft> build() => const {};
+  Map<String, Draft> build() {
+    ref.onDispose(ref.read(unsavedProvider).watch(() => state.isNotEmpty));
+    return const {};
+  }
 
   /// Keeps [draft] while it differs from what was filled in.
   void keep(String key, Draft draft) {

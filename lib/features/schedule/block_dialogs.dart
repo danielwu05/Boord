@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../shell/unsaved.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'schedule_edits.dart';
@@ -37,19 +38,24 @@ Future<void> editBlock(
     }
   }
 
-  while (above.mounted) {
-    final finished = await showBorrdDialog<bool>(
-      above,
-      title: block.id.isEmpty ? 'New block' : 'Edit block',
-      builder: (_) => _BlockEditor(
-        edited,
-        problem: problem,
-        onChanged: (b) => edited = b,
-        onAction: (action) => tryTo(action) ? null : problem,
-      ),
-    );
-    if (finished ?? false) return;
-    if (edited == block || tryTo(BlockAction.keep)) return;
+  final done = watchUnsaved(context, () => edited != block);
+  try {
+    while (above.mounted) {
+      final finished = await showBorrdDialog<bool>(
+        above,
+        title: block.id.isEmpty ? 'New block' : 'Edit block',
+        builder: (_) => _BlockEditor(
+          edited,
+          problem: problem,
+          onChanged: (b) => edited = b,
+          onAction: (action) => tryTo(action) ? null : problem,
+        ),
+      );
+      if (finished ?? false) return;
+      if (edited == block || tryTo(BlockAction.keep)) return;
+    }
+  } finally {
+    done();
   }
 }
 

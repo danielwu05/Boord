@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../shell/unsaved.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 
@@ -23,37 +24,42 @@ Future<void> showEditDialog(
   required WidgetBuilder builder,
 }) async {
   final root = Navigator.of(context, rootNavigator: true);
-  while (true) {
-    final finished = await showBorrdDialog<bool>(
-      root.context,
-      title: title,
-      builder: builder,
-    );
-    if ((finished ?? false) || !isChanged() || !root.mounted) return;
-    final discard = await showBorrdDialog<bool>(
-      root.context,
-      title: 'Discard your changes?',
-      builder: (context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 14,
-        children: [
-          const Text('They are not saved yet.'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              Btn(
-                'Keep editing',
-                primary: true,
-                onPressed: () => Navigator.pop(context, false),
-              ),
-              Btn('Discard', onPressed: () => Navigator.pop(context, true)),
-            ],
-          ),
-        ],
-      ),
-    );
-    if ((discard ?? false) || !root.mounted) return;
+  final done = watchUnsaved(context, isChanged);
+  try {
+    while (true) {
+      final finished = await showBorrdDialog<bool>(
+        root.context,
+        title: title,
+        builder: builder,
+      );
+      if ((finished ?? false) || !isChanged() || !root.mounted) return;
+      final discard = await showBorrdDialog<bool>(
+        root.context,
+        title: 'Discard your changes?',
+        builder: (context) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: [
+            const Text('They are not saved yet.'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Btn(
+                  'Keep editing',
+                  primary: true,
+                  onPressed: () => Navigator.pop(context, false),
+                ),
+                Btn('Discard', onPressed: () => Navigator.pop(context, true)),
+              ],
+            ),
+          ],
+        ),
+      );
+      if ((discard ?? false) || !root.mounted) return;
+    }
+  } finally {
+    done();
   }
 }
 

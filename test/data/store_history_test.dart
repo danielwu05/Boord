@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:borrd/core/clock.dart';
@@ -267,6 +268,16 @@ void main() {
       expect(store.get('task', '2')!.fields, {'n': 3});
       expect(store.get('settings', 'settings')!.deleted, isTrue);
     });
+
+    test('leaves what the same commit had made', () {
+      write('Both', [
+        set('1', {'a': 1}),
+        const Change.delete('task', '1'),
+      ]);
+      final both = store.history().first;
+      expect(store.bringBack(both.id), (back: 0, left: 1));
+      expect(store.all('task'), isEmpty);
+    });
   });
 
   group('pages', () {
@@ -332,6 +343,10 @@ void main() {
         'New',
       });
       expect(messages(store.arrivedSince(mark, types: {'goal'})), ['Old goal']);
+      expect(
+        messages(store.arrivedSince(mark, types: {'goal', 'task'})).toSet(),
+        {'Old', 'Old goal', 'New'},
+      );
       expect(store.arrivedSince(mark, limit: 2), hasLength(2));
       expect(store.arrivedSince(store.arrivals), isEmpty);
     });
@@ -383,6 +398,38 @@ void main() {
       ]);
       opened.rebuild();
       expect(opened.historyPage(types: {'task'}), hasLength(3));
+    });
+
+    test('lists what an old window that is still open writes', () {
+      write('Add', [
+        set('1', {'a': 1}),
+      ]);
+      final path = '${dir.path}/old.db';
+      writeVersion1(path, store);
+      final oldWindow = sqlite3.open(path);
+      addTearDown(oldWindow.close);
+      oldWindow.select('SELECT * FROM touched');
+      final opened = Store.open(path, clock: clock);
+      addTearDown(opened.close);
+      write('Later', [
+        set('2', {'a': 1}),
+      ]);
+      final later = store.history().first;
+      // The tables that version 1 knew are all that it fills.
+      oldWindow
+        ..execute('BEGIN')
+        ..execute('INSERT INTO commits VALUES (?, ?, ?)', [
+          later.id,
+          later.hlc.toString(),
+          jsonEncode(later.toJson()),
+        ])
+        ..execute('INSERT INTO touched VALUES (?, ?, ?)', [
+          'task',
+          '2',
+          later.id,
+        ])
+        ..execute('COMMIT');
+      expect(messages(opened.historyPage(types: {'task'})), ['Later', 'Add']);
     });
 
     test('stays as it was when the upgrade fails halfway', () {

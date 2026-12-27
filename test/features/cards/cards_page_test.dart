@@ -422,6 +422,24 @@ void main() {
       expect(cards().single.front, 'Theirs');
     });
 
+    testWidgets('is forgotten when the card has caught up with it', (
+      tester,
+    ) async {
+      final topic = world.topic('Physics');
+      final card = world.card(topic, 'Q1');
+      await open(tester, args: card);
+      await type(tester, 'Front', 'Mine');
+      await tester.pump(const Duration(seconds: 1));
+      world.save(card.copyWith(front: 'Mine'));
+      await open(tester, args: card);
+      expect(kept(), isNull);
+      await type(tester, 'Front', 'Mine, better');
+      await tester.pump(const Duration(seconds: 1));
+      await open(tester, args: card);
+      expect(find.textContaining('not saved last time'), findsOneWidget);
+      expect(find.textContaining('changed since'), findsNothing);
+    });
+
     testWidgets('says while it cannot be stored', (tester) async {
       await open(tester);
       await press(tester, 'Add card');

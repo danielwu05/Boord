@@ -6,6 +6,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/repo.dart';
 import '../../shell/day_input.dart';
+import '../../shell/unsaved.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'event_draft.dart';
@@ -49,38 +50,43 @@ Future<EventChange?> editEvent(BuildContext context, CalEvent event) async {
 
   var editing = open(event);
   EventChange? stored;
-  while (true) {
-    if (!above.mounted) return stored;
-    final draft = editing.draft;
-    var done = await showBorrdDialog<EventDone>(
-      above,
-      title: draft.isNew ? 'New event' : 'Edit event',
-      builder: (_) => _Editor(editing),
-    );
-    if (done == null) {
-      if (!draft.isChanged) return stored;
+  final done = watchUnsaved(context, () => editing.draft.isChanged);
+  try {
+    while (true) {
       if (!above.mounted) return stored;
-      switch (await _askAboutChanges(above, draft)) {
-        case _Choice.discard:
-          return stored;
-        case _Choice.save:
-          done = editing.save();
-        case null:
+      final draft = editing.draft;
+      var done = await showBorrdDialog<EventDone>(
+        above,
+        title: draft.isNew ? 'New event' : 'Edit event',
+        builder: (_) => _Editor(editing),
+      );
+      if (done == null) {
+        if (!draft.isChanged) return stored;
+        if (!above.mounted) return stored;
+        switch (await _askAboutChanges(above, draft)) {
+          case _Choice.discard:
+            return stored;
+          case _Choice.save:
+            done = editing.save();
+          case null:
+        }
+        // Back to the editor, which says what went wrong.
+        if (done == null) continue;
       }
-      // Back to the editor, which says what went wrong.
-      if (done == null) continue;
+      switch (done.change) {
+        case null:
+          return stored;
+        case EventDeleted():
+          return done.change;
+        case EventSaved(:final event):
+          stored = done.change;
+          // The notes may have been changed on another device meanwhile.
+          editing = open(event, saved: true);
+          if (editing.conflict == null) return stored;
+      }
     }
-    switch (done.change) {
-      case null:
-        return stored;
-      case EventDeleted():
-        return done.change;
-      case EventSaved(:final event):
-        stored = done.change;
-        // The notes may have been changed on another device meanwhile.
-        editing = open(event, saved: true);
-        if (editing.conflict == null) return stored;
-    }
+  } finally {
+    done();
   }
 }
 

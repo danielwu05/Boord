@@ -4,13 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models.dart';
 import '../../data/repo.dart';
 import '../../data/store.dart';
+import '../../shell/unsaved.dart';
 import '../../ui/ui.dart' show full;
 
 /// What is typed in the form for a new session. It is kept while the app runs,
 /// so that nothing is lost on a look at another page.
 final sessionDraftProvider = Provider<SessionDraft>((ref) {
   final draft = SessionDraft();
-  ref.onDispose(draft.dispose);
+  ref
+    ..onDispose(ref.read(unsavedProvider).watch(() => draft.isChanged))
+    ..onDispose(draft.dispose);
   return draft;
 });
 

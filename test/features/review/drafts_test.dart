@@ -31,6 +31,18 @@ void main() {
     drafts.dispose();
   });
 
+  testWidgets('typing takes back that the topic was gone', (tester) async {
+    final world = World();
+    final drafts = TopicDrafts(world.disk)..write('a', 'Half');
+    drafts.dropGone((_) => false);
+    expect(stored(world), contains('gone'));
+    drafts
+      ..write('a', 'Half a thought')
+      ..flush();
+    expect(stored(world), isNot(contains('gone')));
+    drafts.dispose();
+  });
+
   testWidgets('nothing is tried again once it is closed', (tester) async {
     final world = World();
     final drafts = TopicDrafts(world.disk)..write('a', 'Half');

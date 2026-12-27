@@ -4,12 +4,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/day.dart';
 import '../../data/providers.dart';
 import '../../data/settings.dart';
+import '../../shell/unsaved.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 
 /// What was typed into the form and is not saved yet, so that closing the
 /// dialog never loses it.
-final birthDraftProvider = Provider<Map<String, String>>((ref) => {});
+final birthDraftProvider = Provider<Map<String, String>>((ref) {
+  final typed = <String, String>{};
+  ref.onDispose(ref.read(unsavedProvider).watch(() => typed.isNotEmpty));
+  return typed;
+});
 
 /// Asks for the birth date, and with [withYears] also how many years to show.
 class BirthForm extends ConsumerStatefulWidget {

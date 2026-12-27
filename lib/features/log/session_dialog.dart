@@ -6,6 +6,7 @@ import '../../data/providers.dart';
 import '../../data/repo.dart';
 import '../../data/store.dart';
 import '../../shell/confirm.dart';
+import '../../shell/unsaved.dart';
 import '../../ui/ui.dart';
 import 'session_draft.dart';
 import 'session_form.dart';
@@ -28,6 +29,7 @@ Future<StudySession?> openSessionDialog(
     container.read(topicsProvider).byId(session.topicId),
     conflict: conflict,
   );
+  final unwatch = watchUnsaved(context, () => draft.isChanged);
   bool? deleted;
   while (true) {
     deleted = await showBorrdDialog<bool>(
@@ -44,6 +46,7 @@ Future<StudySession?> openSessionDialog(
     );
     if (discard || !context.mounted) break;
   }
+  unwatch();
   // The dialog still shows the text while it closes.
   Future.delayed(const Duration(seconds: 1), draft.dispose);
   return deleted == true ? draft.session : null;
