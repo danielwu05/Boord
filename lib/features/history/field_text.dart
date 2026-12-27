@@ -1,6 +1,7 @@
 import '../../core/day.dart';
 import '../../data/models.dart';
 import '../../data/models/model.dart';
+import '../../data/record.dart';
 import '../../data/settings.dart';
 import '../../data/store.dart';
 import '../../shell/format.dart';
@@ -37,7 +38,6 @@ const _fieldNames = {
   'hour': 'Starts at',
   'length': 'Hours',
   'buildsOn': 'Builds on',
-  'colorIndex': 'Colour',
   'answerMs': 'Time to answer',
   'time24': '24-hour time',
   'dailyCap': 'Most reviews a day',
@@ -54,9 +54,24 @@ const _fieldNames = {
   'tabs': 'Tab bar',
   'due': 'Due',
   'order': 'Order',
+  'sizes': 'Block sizes',
+  'hidden': 'Hidden blocks',
+  'quickAccess': 'Quick access',
+  'confidence': 'How sure you were',
+  'targetRecall': 'Target recall',
+  'planningStyle': 'Planning style',
 };
 
 String fieldName(String field) => _fieldNames[field] ?? _words(field);
+
+/// Whether a field only serves the app itself, so that showing it would say
+/// nothing: places in a list, and colours that the user does not pick.
+bool isInternal(String type, String field) => switch ((type, field)) {
+  (Habit.typeName, 'order') ||
+  (Tag.typeName, 'colorIndex') ||
+  (PageLayout.typeName, 'page') => true,
+  _ => false,
+};
 
 /// `highContrast` as `High contrast`.
 String _words(String name) {
@@ -79,6 +94,42 @@ const _weekdays = [
   'Sunday',
 ];
 const _grades = {1: 'Again', 2: 'Hard', 3: 'Good', 4: 'Easy'};
+const _confidences = {
+  25: 'Guessing',
+  50: 'Unsure',
+  75: 'Fairly sure',
+  95: 'Sure',
+};
+const _methods = {
+  'card': 'Flashcard',
+  'blurt': 'Write it down',
+  'quiz': 'Quiz',
+  'notes': 'Re-read notes',
+  'rate': 'Just rate it',
+  'session': 'Study session',
+};
+const _kinds = {
+  'task': 'Task',
+  'note': 'Note',
+  'card': 'Flashcard',
+  'event': 'Event',
+  'diary': 'Diary',
+  'session': 'Study session',
+  'topic': 'Topic',
+};
+const _categories = {
+  'classes': 'Class',
+  'study': 'Study',
+  'personal': 'Personal',
+  'review': 'Review',
+};
+final _corners = {
+  0.0: 'Square',
+  0.6: 'Small',
+  1.0: 'Style default',
+  1.6: 'Round',
+};
+const _sizes = {'S': 'small', 'M': 'medium', 'L': 'large'};
 const _moods = {
   1: '1 of 5',
   2: '2 of 5',
@@ -89,13 +140,23 @@ const _moods = {
 
 /// Turns stored values into words.
 class FieldText {
-  const FieldText(this._store, this._settings, this._pageTitles);
+  const FieldText(
+    this._store,
+    this._settings,
+    this._pageTitles, [
+    this._blockTitles = const {},
+  ]);
+
+  static final _defaults = const Settings().toFields();
 
   final Store _store;
   final Settings _settings;
 
   /// Page titles by id.
   final Map<String, String> _pageTitles;
+
+  /// Titles of the blocks on each page, by page id and block key.
+  final Map<String, Map<String, String>> _blockTitles;
 
   String day(Day day) =>
       '${formatLongDay(day, _settings.dateFormat)} ${day.year}';
@@ -112,6 +173,9 @@ class FieldText {
 
     String page(String id) => _pageTitles[id] ?? _words(id);
     Day? dayAt(int cut) => cut < 0 ? null : _day(id.substring(cut + 1));
+    // Its id says which habit and day it is about; the fields may not.
+    HabitCheck check() =>
+        HabitCheck.fromRecord(Record(type: type, id: id, fields: fields));
     return switch (type) {
       Task.typeName ||
       Goal.typeName ||
@@ -123,7 +187,7 @@ class FieldText {
         null => null,
       },
       HabitCheck.typeName => [
-        ?_nameOf(Habit.typeName, fields['habitId']),
+        ?_nameOf(Habit.typeName, check().habitId),
         if (dayAt(id.lastIndexOf(':')) case final d?) day(d),
       ].join(', '),
       Review.typeName =>
@@ -140,8 +204,15 @@ class FieldText {
     };
   }
 
-  /// [value] in words. Null when there is nothing in it.
-  String? value(String type, String field, Object? value) {
+  /// [value] in words. Null when there is nothing in it. A setting without a
+  /// value has its default. [id] is the record's, for the names of its blocks.
+  String? value(String type, String field, Object? value, {String id = ''}) {
+    if (type == Settings.typeName) {
+      value ??= _defaults[field];
+      if (value == null && field == 'accent') return "The style's colour";
+      if (value == null && field == 'font') return "The style's font";
+    }
+    if (type == PageLayout.typeName) return _layout(field, value, id);
     if (value == null || value == '') return null;
     if (value is List && value.isEmpty || value is Map && value.isEmpty) {
       return null;
@@ -168,7 +239,11 @@ class FieldText {
       (ScheduleBlock.typeName, 'hour') when value is int && value < 24 =>
         formatTime(DateTime(2000, 1, 1, value), time24: _settings.time24),
       (_, 'minutes') => '$value min',
-      (_, 'percent' || 'textSize' || 'confidence') => '$value%',
+      (_, 'percent' || 'textSize') => '$value%',
+      (_, 'confidence') => _confidences[value] ?? '$value%',
+      (_, 'corners') when value is num =>
+        _corners[value.toDouble()] ??
+            "${(value * 100).round()}% of the style's",
       (_, 'targetRecall') when value is num => '${(value * 100).round()}%',
       (_, 'answerMs') when value is num => '${(value / 1000).round()} s',
       (_, 'dailyCap') when value == 0 => 'No limit',
@@ -183,29 +258,46 @@ class FieldText {
             _gone,
       (Flashcard.typeName, 'tags') => _names(Tag.typeName, value),
       (Topic.typeName, 'buildsOn') => _names(Topic.typeName, value),
-      (_, 'tabs' || 'quickAccess' || 'startPage' || 'page') => [
+      (_, 'tabs' || 'quickAccess' || 'startPage') => [
         for (final id in value is List ? value : [value])
           _pageTitles['$id'] ?? _words('$id'),
-      ].join(', '),
-      (PageLayout.typeName, 'order' || 'hidden') when value is List =>
-        value.map((key) => _words('$key')).join(', '),
-      (PageLayout.typeName, 'sizes') when value is Map => [
-        for (final MapEntry(:key, :value) in value.entries)
-          '${_words('$key')} $value',
       ].join(', '),
       (_, 'exercises') when value is List => [
         for (final item in value)
           if (item is Map) _exercise(Exercise.fromJson(item)),
       ].join('\n'),
-      (_, 'category' || 'theme' || 'style' || 'planningStyle' || 'weekStart') =>
+      (_, 'category') => _categories[value] ?? _words('$value'),
+      (_, 'theme' || 'style' || 'planningStyle' || 'weekStart') =>
         value == 'ios' ? 'iOS style' : _words('$value'),
-      (_, 'method' || 'kind') => _words('$value'),
+      (_, 'method') => _methods[value] ?? _words('$value'),
+      (_, 'kind') => _kinds[value] ?? _words('$value'),
       (_, 'dateFormat') => switch (value) {
         'dmy' => 'Day, month, year',
         'mdy' => 'Month, day, year',
         _ => 'Year, month, day',
       },
       _ => '$value',
+    };
+  }
+
+  /// How the blocks of a page are arranged. Until the user changes that,
+  /// nothing is stored.
+  String? _layout(String field, Object? value, String id) {
+    final titles = _blockTitles[id.substring(id.indexOf(':') + 1)] ?? const {};
+    String title(Object? key) => titles[key] ?? _words('$key');
+    return switch ((field, value)) {
+      ('order', final List<Object?> keys) when keys.isNotEmpty =>
+        keys.map(title).join(', '),
+      ('order', _) => 'The usual order',
+      ('sizes', final Map<Object?, Object?> sizes) when sizes.isNotEmpty => [
+        for (final MapEntry(:key, :value) in sizes.entries)
+          '${title(key)}: ${_sizes[value] ?? value}',
+      ].join(', '),
+      ('sizes', _) => 'The usual sizes',
+      ('hidden', final List<Object?> keys) when keys.isNotEmpty =>
+        keys.map(title).join(', '),
+      ('hidden', _) => null,
+      _ => value == null ? null : '$value',
     };
   }
 

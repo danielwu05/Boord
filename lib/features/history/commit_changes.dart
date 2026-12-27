@@ -1,9 +1,12 @@
 import '../../core/hlc.dart';
 import '../../data/commit.dart';
+import '../../data/models.dart';
 import '../../data/record.dart';
+import '../../data/settings.dart';
 import '../../data/store.dart';
+import 'field_text.dart';
 
-enum ChangeAction { added, changed, deleted, broughtBack }
+enum ChangeAction { added, changed, moved, deleted, broughtBack }
 
 /// The value of a field before a commit.
 sealed class Before {
@@ -62,8 +65,19 @@ List<RecordChange> changesOf(Store store, Commit commit, {int limit = 20}) {
   ];
 }
 
-int recordCount(Commit commit) =>
-    {for (final op in commit.ops) (op.type, op.id)}.length;
+/// The type and id of each record that [commit] touched.
+Set<(String, String)> recordsOf(Commit commit) => {
+  for (final op in commit.ops) (op.type, op.id),
+};
+
+/// The ones that it deleted.
+Set<(String, String)> deletedBy(Commit commit) => {
+  for (final op in commit.ops)
+    if (op.field == deletedField && op.value == true) (op.type, op.id),
+};
+
+/// These always exist: before their first change they have their defaults.
+const _alwaysThere = {Settings.typeName, PageLayout.typeName};
 
 RecordChange _change(
   Store store,
@@ -119,6 +133,8 @@ RecordChange _change(
       ),
     );
   }
+  final isNew = previous == null && ops.every((op) => op.base.isEmpty);
+  final shown = _shown(type, fields);
   return RecordChange(
     record: Record(
       type: type,
@@ -130,14 +146,31 @@ RecordChange _change(
     ),
     action: deleted == true
         ? ChangeAction.deleted
-        : previous == null && ops.every((op) => op.base.isEmpty)
+        : isNew && !_alwaysThere.contains(type)
         ? ChangeAction.added
         : deleted == false
         ? ChangeAction.broughtBack
+        : shown.isEmpty && fields.any((field) => field.field == 'order')
+        ? ChangeAction.moved
         : ChangeAction.changed,
-    fields: fields,
+    fields: shown,
     previous: previous,
   );
+}
+
+/// Leaves out what says nothing to the user. The order of a page's blocks is
+/// written along with other changes to them, and only counts on its own.
+List<FieldChange> _shown(String type, List<FieldChange> fields) {
+  final shown = [
+    for (final field in fields)
+      if (!isInternal(type, field.field)) field,
+  ];
+  return type == PageLayout.typeName && shown.length > 1
+      ? [
+          for (final field in shown)
+            if (field.field != 'order') field,
+        ]
+      : shown;
 }
 
 Hlc _later(Hlc a, Hlc b) => a.compareTo(b) >= 0 ? a : b;

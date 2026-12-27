@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/commit.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/settings.dart';
 import '../../data/store.dart';
 import '../../shell/confirm.dart';
 import '../../shell/registry.dart';
@@ -12,6 +15,8 @@ import '../../ui/ui.dart';
 import 'commit_changes.dart';
 import 'diary_privacy.dart';
 import 'field_text.dart';
+import 'missing_parents.dart';
+import 'settings_restore.dart';
 
 /// Shows what [commit] changed, and offers to restore it.
 Future<void> showCommit(BuildContext context, Commit commit) =>
@@ -34,6 +39,8 @@ class _CommitViewState extends ConsumerState<_CommitView> {
   late Commit _commit;
   late List<RecordChange> _changes;
 
+  late final StreamSubscription<void> _changesHeard;
+
   /// How restoring went.
   String? _result;
 
@@ -41,6 +48,16 @@ class _CommitViewState extends ConsumerState<_CommitView> {
   void initState() {
     super.initState();
     _open(widget.commit);
+    // What arrives can turn a note into a part of the diary.
+    _changesHeard = ref.read(storeProvider).changes.listen((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _changesHeard.cancel();
+    super.dispose();
   }
 
   void _open(Commit commit) {
@@ -50,44 +67,114 @@ class _CommitViewState extends ConsumerState<_CommitView> {
   }
 
   Future<void> _restore(String when, String what) async {
+    final settings = settingsRestored(
+      ref.read(storeProvider),
+      _words(),
+      _commit,
+    );
+    final records = recordsOf(_commit);
+    final onlySettings = records.every((r) => r.$1 == Settings.typeName);
     final agreed = await confirm(
       context,
       title: 'Restore this version?',
-      text:
+      text: [
+        if (!onlySettings)
           'This puts $what back to how it was right after this change, on '
-          '$when. borrd writes that as a new change at the top of the history. '
-          'Nothing is erased, so you can come back to how it is now.',
+              '$when.',
+        if (settings.isNotEmpty) ...[
+          'These settings go back to how they were right after this change, '
+              'on $when. The others stay as they are.',
+          ...settings,
+        ] else if (onlySettings)
+          'The settings of this change already are as they were then, on '
+              '$when.',
+        'borrd writes that as a new change at the top of the history. '
+            'Nothing is erased, so you can come back to how it is now.',
+      ].join('\n\n'),
       action: 'Restore',
     );
-    if (!agreed || !mounted) return;
+    if (!agreed) return;
+    _write((store, instead) {
+      final mark = store.arrivals;
+      store.restoreWith(_commit.id, instead: instead);
+      return store.arrivals == mark
+          ? 'Everything already is as it was then, so nothing had to change.'
+          : missingParents(store, _words(), records) == null
+          ? 'Restored. It is now the newest change in the history.'
+          : 'This is back, but something it belongs to is not.';
+    }, records);
+  }
+
+  Future<void> _bringBack(String when, int count) async {
+    final agreed = await confirm(
+      context,
+      title: 'Bring these back?',
+      text:
+          'This brings back the ${full(count)} items that this change deleted, '
+          'as they were just before it, on $when. Items that are here again or '
+          'were changed since stay as they are.\n\n'
+          'borrd writes that as a new change at the top of the history.',
+      action: 'Bring them back',
+    );
+    if (!agreed) return;
+    _write((store, instead) {
+      final (:back, :left) = store.bringBack(_commit.id, instead: instead);
+      final stay = left == 1
+          ? '1 is here again or was changed since, so it stays as it is.'
+          : '${full(left)} are here again or were changed since, so they stay '
+                'as they are.';
+      return [
+        if (back == 0)
+          'Nothing had to come back.'
+        else
+          'Brought back ${full(back)} ${back == 1 ? 'item' : 'items'}.',
+        if (left > 0) stay,
+      ].join(' ');
+    }, deletedBy(_commit));
+  }
+
+  /// Runs [change] and shows what it says, and which of [records] still lack
+  /// what they belong to.
+  void _write(
+    String Function(Store store, RestoredFields instead) change,
+    Set<(String, String)> records,
+  ) {
+    if (!mounted) return;
     final store = ref.read(storeProvider);
     final privacy = _privacy(store);
     // It may have been locked while the question was open.
     if (privacy.locked && privacy.touchesDiary(_commit)) return;
-    String? newest() => store.history(limit: 1).firstOrNull?.id;
-    final before = newest();
     String result;
     try {
-      store.restoreWith(
-        _commit.id,
-        instead: privacy.asDiaryNotes({
-          for (final op in _commit.ops) (op.type, op.id),
-        }),
-      );
-      result = newest() == before
-          ? 'Everything already is as it was then, so nothing had to change.'
-          : 'Restored. It is now the newest change in the history.';
+      result = [
+        change(store, privacy.asDiaryNotes(records)),
+        ?missingParents(store, _words(), records),
+      ].join(' ');
     } on StateError {
       result =
           'Some earlier changes are not on this device, so borrd cannot tell '
           'exactly how this looked back then. Nothing was changed, and '
           'everything you have now is safe.';
-    } on Exception {
-      result =
-          'borrd could not write the change, perhaps because the device is '
-          'full. Nothing was changed.';
+    } catch (error) {
+      result = 'borrd could not write the change. Nothing was changed. $error';
     }
     setState(() => _result = result);
+  }
+
+  FieldText _words() {
+    final pages = ref.read(pagesProvider);
+    return FieldText(
+      ref.read(storeProvider),
+      ref.read(settingsProvider),
+      {for (final page in pages) page.id: page.title},
+      {
+        for (final page in pages)
+          page.id: {
+            for (final block in ref.read(blocksProvider(page.id)))
+              block.key: block.title,
+          },
+      },
+    );
   }
 
   DiaryPrivacy _privacy(Store store) => DiaryPrivacy(
@@ -99,19 +186,17 @@ class _CommitViewState extends ConsumerState<_CommitView> {
   @override
   Widget build(BuildContext context) {
     final store = ref.watch(storeProvider);
-    final settings = ref.watch(settingsProvider);
-    final privacy = DiaryPrivacy(
-      store,
-      locked: ref.watch(privateHiddenProvider),
-      texts: settings.diaryPreviews,
-    );
-    final words = FieldText(store, settings, {
-      for (final page in ref.watch(pagesProvider)) page.id: page.title,
-    });
+    ref
+      ..watch(settingsProvider)
+      ..watch(privateHiddenProvider)
+      ..watch(pagesProvider);
+    final privacy = _privacy(store);
+    final words = _words();
     final mute = BorrdTheme.of(context).mute;
-    final count = recordCount(_commit);
+    final count = recordsOf(_commit).length;
+    final deleted = deletedBy(_commit).length;
     final when = words.time(_commit.hlc.time);
-    final deletion = _changes.every((c) => c.action == ChangeAction.deleted);
+    final deletion = deleted == count;
     final diary = privacy.touchesDiary(_commit);
     final single = count == 1 ? _changes.single : null;
     final previous = single?.previous;
@@ -153,7 +238,13 @@ class _CommitViewState extends ConsumerState<_CommitView> {
         else if (diary && privacy.locked)
           Text('Unlock the diary to see or restore this change.', style: note)
         else ...[
-          if (deletion)
+          if (deletion && count > 1)
+            Text(
+              'To bring back only one of them, open the version before it was '
+              'deleted and restore that one.',
+              style: note,
+            )
+          else if (deletion)
             Text(
               _changes.every((c) => c.previous == null)
                   ? 'What was here before is not on this device.'
@@ -165,6 +256,12 @@ class _CommitViewState extends ConsumerState<_CommitView> {
             spacing: 8,
             runSpacing: 8,
             children: [
+              if (deleted > 1)
+                Btn(
+                  'Bring these back',
+                  primary: true,
+                  onPressed: () => _bringBack(when, deleted),
+                ),
               if (previous != null)
                 Btn(
                   'Version before',
@@ -174,7 +271,7 @@ class _CommitViewState extends ConsumerState<_CommitView> {
               if (!deletion)
                 Btn(
                   'Restore this version',
-                  primary: true,
+                  primary: deleted < 2,
                   onPressed: () => _restore(
                     when,
                     count == 1 ? 'this item' : 'these ${full(count)} items',
@@ -218,6 +315,7 @@ class _RecordView extends StatelessWidget {
     final action = switch (change.action) {
       ChangeAction.added => 'added',
       ChangeAction.changed => 'changed',
+      ChangeAction.moved => 'moved',
       ChangeAction.deleted => 'deleted',
       ChangeAction.broughtBack => 'brought back',
     };
@@ -266,7 +364,13 @@ class _RecordView extends StatelessWidget {
   /// An item that is new has no "before", and its empty fields say nothing.
   bool _shows(FieldChange field) =>
       change.action != ChangeAction.added ||
-      words.value(change.record.type, field.field, field.after) != null;
+      words.value(
+            change.record.type,
+            field.field,
+            field.after,
+            id: change.record.id,
+          ) !=
+          null;
 
   /// Null leaves "before" out.
   String? _before(FieldChange field, bool hidesText) {
@@ -278,7 +382,12 @@ class _RecordView extends StatelessWidget {
   }
 
   String _value(FieldChange field, Object? value, bool hidesText) {
-    final text = words.value(change.record.type, field.field, value);
+    final text = words.value(
+      change.record.type,
+      field.field,
+      value,
+      id: change.record.id,
+    );
     if (text == null) return 'Nothing';
     return hidesText && DiaryPrivacy.isText(field.field) ? 'Hidden' : text;
   }
