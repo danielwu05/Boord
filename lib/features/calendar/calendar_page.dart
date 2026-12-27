@@ -9,9 +9,11 @@ import '../../data/providers.dart';
 import '../../shell/format.dart';
 import '../../shell/nav.dart';
 import '../../shell/page_top.dart';
+import '../../shell/try_write.dart';
 import '../../shell/undo.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
+import 'calendar_size.dart';
 import 'calendar_text.dart';
 import 'day_plan.dart';
 import 'day_view.dart';
@@ -189,28 +191,30 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               : () => setState(() => _chosen = null),
         ),
         const SizedBox(height: 10),
-        switch (view) {
-          CalendarView.day => DayView(
-            key: ValueKey(first),
-            day: first,
-            off: off,
-            onEvent: _edit,
-            onAdd: _add,
-          ),
-          CalendarView.week when phone => AgendaView(
-            first: first,
-            off: off,
-            onEvent: _edit,
-            onDay: _open,
-          ),
-          CalendarView.week => WeekView(
-            first: first,
-            off: off,
-            onEvent: _edit,
-            onDay: _open,
-          ),
-          CalendarView.month => MonthView(day: first, off: off, onDay: _open),
-        },
+        CalendarScale(
+          child: switch (view) {
+            CalendarView.day => DayView(
+              key: ValueKey(first),
+              day: first,
+              off: off,
+              onEvent: _edit,
+              onAdd: _add,
+            ),
+            CalendarView.week when phone => AgendaView(
+              first: first,
+              off: off,
+              onEvent: _edit,
+              onDay: _open,
+            ),
+            CalendarView.week => WeekView(
+              first: first,
+              off: off,
+              onEvent: _edit,
+              onDay: _open,
+            ),
+            CalendarView.month => MonthView(day: first, off: off, onDay: _open),
+          },
+        ),
         const SizedBox(height: 12),
         _Legend(dots: phone && view == CalendarView.month),
       ],
@@ -338,6 +342,44 @@ class _Period extends StatelessWidget {
           ),
         ),
         if (back != null) Btn('Back to today', small: true, onPressed: back),
+        const _Size(),
+      ],
+    );
+  }
+}
+
+/// Makes the calendar larger or smaller.
+class _Size extends ConsumerWidget {
+  const _Size();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final size = ref.watch(calendarSizeProvider);
+    final change = ref.read(calendarSizeProvider.notifier);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        IconBtn(
+          Icons.zoom_out,
+          label: 'Smaller calendar',
+          onPressed: change.canShrink
+              ? () => tryWrite(context, change.shrink)
+              : null,
+        ),
+        Semantics(
+          liveRegion: true,
+          label: 'Calendar size $size%',
+          excludeSemantics: true,
+          child: Text('$size%', style: body(context, size: 14.4)),
+        ),
+        IconBtn(
+          Icons.zoom_in,
+          label: 'Larger calendar',
+          onPressed: change.canGrow
+              ? () => tryWrite(context, change.grow)
+              : null,
+        ),
       ],
     );
   }

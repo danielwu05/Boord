@@ -74,6 +74,7 @@ class Brand extends StatelessWidget {
   Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
     maxScaleFactor: maxNavTextScale,
     child: Row(
+      mainAxisSize: MainAxisSize.min,
       spacing: 8,
       children: [
         ExcludeSemantics(

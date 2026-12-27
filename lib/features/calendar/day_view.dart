@@ -10,6 +10,7 @@ import '../../data/providers.dart';
 import '../../shell/format.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
+import 'calendar_size.dart';
 import 'calendar_text.dart';
 import 'day_plan.dart';
 import 'plan_chips.dart';
@@ -90,7 +91,7 @@ class DayView extends ConsumerWidget {
   }
 }
 
-class _Slot extends StatelessWidget {
+class _Slot extends ConsumerWidget {
   const _Slot({super.key, required this.time, required this.onAdd, this.child});
 
   final String time;
@@ -98,15 +99,16 @@ class _Slot extends StatelessWidget {
   final Widget? child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = BorrdTheme.of(context);
+    final size = ref.watch(calendarSizeProvider) / 100;
     final width = MediaQuery.textScalerOf(context).scale(66);
     Widget button(Widget Function(bool active) content) => Pressable(
       onTap: onAdd,
       label: 'Add an event at $time',
       radius: tokens.r1,
       ringInside: true,
-      minSize: 44,
+      minSize: max(36, 44 * size),
       builder: (_, active) => ColoredBox(
         color: active ? tokens.fill : const Color(0x00000000),
         child: content(active),

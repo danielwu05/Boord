@@ -29,6 +29,39 @@ class SidebarHidden extends Notifier<bool> {
   }
 }
 
+/// Hides the sidebar, or brings it back. It is beside the logo in both cases.
+class SidebarButton extends ConsumerWidget {
+  const SidebarButton({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = BorrdTheme.of(context);
+    final hidden = ref.watch(sidebarHiddenProvider);
+    return Pressable(
+      onTap: ref.read(sidebarHiddenProvider.notifier).toggle,
+      label: hidden ? 'Show side menu' : 'Hide side menu',
+      minSize: 44,
+      radius: tokens.r2,
+      ringInside: true,
+      builder: (_, active) => Framed(
+        color: active ? tokens.fill2 : null,
+        radius: tokens.r2,
+        child: SizedBox.square(
+          dimension: 44,
+          child: Transform.flip(
+            flipX: true,
+            child: Icon(
+              hidden ? Icons.view_sidebar_outlined : Icons.view_sidebar,
+              size: 22,
+              color: tokens.ink,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The navigation of wide windows. One group is open at a time.
 class Sidebar extends ConsumerStatefulWidget {
   const Sidebar({super.key, required this.showBadges});
@@ -99,8 +132,15 @@ class _SidebarState extends ConsumerState<Sidebar> {
             primary: false,
             slivers: [
               const SliverPadding(
-                padding: EdgeInsets.fromLTRB(18, 20, 10, 14),
-                sliver: SliverToBoxAdapter(child: Brand(large: false)),
+                padding: EdgeInsets.fromLTRB(18, 16, 10, 10),
+                sliver: SliverToBoxAdapter(
+                  child: Row(
+                    children: [
+                      Expanded(child: Brand(large: false)),
+                      SidebarButton(),
+                    ],
+                  ),
+                ),
               ),
               SliverPadding(
                 padding: edges,

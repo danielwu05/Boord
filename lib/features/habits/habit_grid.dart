@@ -1,6 +1,6 @@
 import 'dart:math';
-import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -17,7 +17,8 @@ import 'streak.dart';
 
 const _cell = 36.0;
 
-/// The last days of every habit up to today: 30, 14 on tablets and 7 on phones.
+/// The last days of every habit up to today: 7 on phones, and elsewhere as many
+/// as fit, up to 30.
 class HabitGrid extends ConsumerWidget {
   const HabitGrid({super.key});
 
@@ -25,16 +26,27 @@ class HabitGrid extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final habits = ref.watch(habitsProvider);
     final today = ref.watch(todayProvider);
-    final size = ScreenSize.of(context);
-    final count = switch (size) {
-      ScreenSize.phone => 7,
-      ScreenSize.tablet => 14,
-      _ => 30,
-    };
-    final days = [for (var i = count - 1; i >= 0; i--) today.addDays(-i)];
-    return size == ScreenSize.phone
-        ? _Stacked(habits, days)
-        : _Table(habits, days);
+    List<Day> last(int count) => [
+      for (var i = count - 1; i >= 0; i--) today.addDays(-i),
+    ];
+    if (ScreenSize.of(context) == ScreenSize.phone) {
+      return _Stacked(habits, last(7));
+    }
+    final scaler = MediaQuery.textScalerOf(context);
+    final streak = scaler.scale(52);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth - streak;
+        final least = min(scaler.scale(150), width * 0.3);
+        final count = ((width - least) ~/ _cell).clamp(7, 30);
+        return _Table(
+          habits,
+          last(count),
+          name: max(least, min(260, width - _cell * count)),
+          streak: streak,
+        );
+      },
+    );
   }
 }
 
@@ -74,120 +86,67 @@ class _Stacked extends StatelessWidget {
   );
 }
 
-/// Names and streaks stay in place while the days between them scroll, when
-/// the window is too narrow for all of them.
-class _Table extends StatefulWidget {
-  const _Table(this.habits, this.days);
+/// Each habit in one row: its name, its days and its streak.
+class _Table extends StatelessWidget {
+  const _Table(
+    this.habits,
+    this.days, {
+    required this.name,
+    required this.streak,
+  });
 
   final List<Habit> habits;
   final List<Day> days;
 
-  @override
-  State<_Table> createState() => _TableState();
-}
-
-class _TableState extends State<_Table> {
-  final _scroll = ScrollController();
+  /// The widths of the first and the last column.
+  final double name, streak;
 
   @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    Widget row(double height, Widget? first, Widget middle, Widget last) =>
+        SizedBox(
+          height: height,
+          child: Row(
+            children: [
+              SizedBox(width: name, child: first),
+              Expanded(child: middle),
+              SizedBox(
+                width: streak,
+                child: Align(alignment: Alignment.centerRight, child: last),
+              ),
+            ],
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row(
+          scaler.scale(22),
+          null,
+          Row(
+            children: [
+              for (final day in days) Expanded(child: _Date(day, days)),
+            ],
+          ),
+          Text(
+            'Streak',
+            style: body(context, size: 12, color: BorrdTheme.of(context).mute),
+          ),
+        ),
+        for (final habit in habits)
+          KeyedSubtree(
+            key: ValueKey(habit.id),
+            child: row(
+              max(_cell + 4, scaler.scale(44)),
+              _Name(habit, fixed: true),
+              _Ticks(habit, days),
+              _Streak(habit),
+            ),
+          ),
+      ],
+    );
   }
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final tokens = BorrdTheme.of(context);
-      final scaler = MediaQuery.textScalerOf(context);
-      final width = constraints.maxWidth;
-      final headHeight = scaler.scale(22);
-      final rowHeight = max(_cell + 4, scaler.scale(44));
-      final streak = scaler.scale(52);
-      final needed = _cell * widget.days.length;
-      final name = max(
-        min(scaler.scale(130), width * 0.28),
-        min(260.0, width - streak - needed),
-      );
-      final shown = width - streak - name;
-      final scrolls = needed > shown;
-      final inner = max(needed, shown);
-
-      Widget column(Widget? head, Widget Function(Habit) cell) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(height: headHeight, child: head),
-          for (final habit in widget.habits)
-            SizedBox(
-              key: ValueKey(habit.id),
-              height: rowHeight,
-              child: cell(habit),
-            ),
-        ],
-      );
-
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: name,
-            child: column(null, (habit) => _Name(habit, fixed: true)),
-          ),
-          SizedBox(
-            width: shown,
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(context).copyWith(
-                scrollbars: false,
-                dragDevices: PointerDeviceKind.values.toSet(),
-              ),
-              child: RawScrollbar(
-                controller: _scroll,
-                thumbVisibility: scrolls,
-                thumbColor: tokens.mute,
-                radius: Radius.circular(tokens.r1),
-                thickness: 6,
-                child: SingleChildScrollView(
-                  controller: _scroll,
-                  scrollDirection: Axis.horizontal,
-                  // Starts at today.
-                  reverse: true,
-                  padding: EdgeInsets.only(bottom: scrolls ? 12 : 0),
-                  child: SizedBox(
-                    width: inner,
-                    child: column(
-                      Row(
-                        children: [
-                          for (final day in widget.days)
-                            Expanded(child: _Date(day, widget.days)),
-                        ],
-                      ),
-                      (habit) => _Ticks(habit, widget.days),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SizedBox(
-            width: streak,
-            child: column(
-              Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  'Streak',
-                  style: body(context, size: 12, color: tokens.mute),
-                ),
-              ),
-              (habit) => Align(
-                alignment: Alignment.centerRight,
-                child: _Streak(habit),
-              ),
-            ),
-          ),
-        ],
-      );
-    },
-  );
 }
 
 /// The date above a column. The last one is today.
@@ -242,7 +201,19 @@ class _Name extends StatelessWidget {
         heightFactor: fixed ? null : 1,
         child: Padding(
           padding: const EdgeInsets.only(right: 8),
-          child: fixed ? OpensInFull(child: text) : text,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              Flexible(child: fixed ? OpensInFull(child: text) : text),
+              Icon(
+                Icons.edit_outlined,
+                size: 16,
+                color: BorrdTheme.of(context).mute,
+                semanticLabel: 'Edit or delete',
+              ),
+            ],
+          ),
         ),
       ),
     );

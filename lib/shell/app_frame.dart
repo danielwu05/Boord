@@ -27,7 +27,9 @@ class AppFrame extends StatelessWidget {
     final dark = tokens.background.computeLuminance() < 0.5;
     final icons = dark ? Brightness.light : Brightness.dark;
     return MediaQuery(
-      data: media.copyWith(textScaler: _Multiplied(media.textScaler, textSize)),
+      data: media.copyWith(
+        textScaler: MultipliedScaler(media.textScaler, textSize),
+      ),
       child: BorrdTheme(
         tokens: tokens,
         child: Theme(
@@ -73,8 +75,8 @@ ThemeData _materialTheme(StyleTokens tokens, bool dark) {
   );
 }
 
-class _Multiplied extends TextScaler {
-  const _Multiplied(this.system, this.factor);
+class MultipliedScaler extends TextScaler {
+  const MultipliedScaler(this.system, this.factor);
 
   final TextScaler system;
   final double factor;
@@ -88,7 +90,9 @@ class _Multiplied extends TextScaler {
 
   @override
   bool operator ==(Object other) =>
-      other is _Multiplied && other.system == system && other.factor == factor;
+      other is MultipliedScaler &&
+      other.system == system &&
+      other.factor == factor;
 
   @override
   int get hashCode => Object.hash(system, factor);

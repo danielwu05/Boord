@@ -11,6 +11,7 @@ import '../../shell/format.dart';
 import '../../shell/nav.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
+import 'calendar_size.dart';
 import 'calendar_text.dart';
 import 'day_plan.dart';
 import 'plan_chips.dart';
@@ -84,6 +85,7 @@ class _DayCard extends ConsumerWidget {
     final isToday = day == ref.watch(todayProvider);
     final order = ref.watch(settingsProvider.select((s) => s.dateFormat));
     final width = max(1.0, tokens.borderWidth);
+    final size = ref.watch(calendarSizeProvider) / 100;
     return Framed(
       color: tokens.card,
       borderColor: isToday ? tokens.ink : tokens.line,
@@ -91,7 +93,7 @@ class _DayCard extends ConsumerWidget {
       radius: tokens.r3,
       padding: EdgeInsets.all(isToday ? 7 : 8),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 160),
+        constraints: BoxConstraints(minHeight: 160 * size),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 6,

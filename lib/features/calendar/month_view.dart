@@ -9,6 +9,7 @@ import '../../data/providers.dart';
 import '../../shell/format.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
+import 'calendar_size.dart';
 import 'calendar_text.dart';
 import 'day_plan.dart';
 import 'plan_chips.dart';
@@ -122,6 +123,8 @@ class _DayCell extends ConsumerWidget {
     ];
     final hasReviews = plan.reviewCount > 0 && !off.contains(Category.review);
     final width = max(1.0, tokens.borderWidth);
+    final size = ref.watch(calendarSizeProvider) / 100;
+    final named = max(2, (2 * size).ceil());
 
     Widget line(String text, {bool review = false, bool weekly = false}) =>
         Framed(
@@ -169,7 +172,9 @@ class _DayCell extends ConsumerWidget {
           radius: tokens.r3,
           padding: EdgeInsets.all((phone ? 3 : 6) - (isToday ? 1 : 0)),
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: phone ? 44 : 88),
+            constraints: BoxConstraints(
+              minHeight: phone ? max(44, 44 * size) : 88 * size,
+            ),
             child: phone
                 ? Column(
                     children: [
@@ -191,11 +196,11 @@ class _DayCell extends ConsumerWidget {
                     children: [
                       number,
                       if (hasReviews) line('Reviews', review: true),
-                      for (final item in items.take(2))
+                      for (final item in items.take(named))
                         line(itemName(item), weekly: item is PlannedBlock),
-                      if (items.length > 2)
+                      if (items.length > named)
                         Text(
-                          '+ ${full(items.length - 2)}',
+                          '+ ${full(items.length - named)}',
                           style: body(context, size: 12, color: tokens.mute),
                         ),
                     ],

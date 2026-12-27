@@ -8,6 +8,7 @@ import 'package:borrd/shell/registry.dart';
 import 'package:borrd/shell/shell.dart';
 import 'package:borrd/shell/sidebar.dart';
 import 'package:borrd/shell/tabs_bar.dart';
+import 'package:borrd/ui/ui.dart' show BorrdLogo;
 import 'package:borrd/theme/borrd_theme.dart';
 import 'package:borrd/ui/ui.dart' show Wordmark, cap;
 import 'package:flutter/material.dart' show TextField;
@@ -127,10 +128,19 @@ void main() {
 
     testWidgets('the sidebar can be hidden, and stays so', (tester) async {
       await show(tester);
+      void besideTheLogo(String label) {
+        final logo = tester.getRect(find.byType(BorrdLogo));
+        final button = tester.getRect(find.bySemanticsLabel(label));
+        expect(button.left, inInclusiveRange(logo.right, 220));
+        expect((button.center.dy - logo.center.dy).abs(), lessThan(4));
+      }
+
+      besideTheLogo('Hide side menu');
       await tapLabel(tester, 'Hide side menu');
       expect(find.byType(Sidebar), findsNothing);
       await show(tester);
       expect(find.byType(Sidebar), findsNothing);
+      besideTheLogo('Show side menu');
       await tapLabel(tester, 'Show side menu');
       expect(find.byType(Sidebar), findsOneWidget);
     });

@@ -5,8 +5,11 @@ import 'package:borrd/data/repo.dart';
 import 'package:borrd/data/store.dart';
 import 'package:borrd/features/habits/habit_data.dart';
 import 'package:borrd/features/habits/habit_dialog.dart';
+import 'package:borrd/features/habits/habit_grid.dart';
 import 'package:borrd/features/habits/habits_page.dart';
 import 'package:borrd/features/habits/habits_today.dart';
+import 'package:borrd/shell/nav.dart';
+import 'package:borrd/shell/shell.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -137,9 +140,9 @@ void main() {
     expect(find.text('2 d'), findsOneWidget);
   });
 
-  testWidgets('shows 7, 14 or 30 days and none after today', (tester) async {
+  testWidgets('shows the days that fit and none after today', (tester) async {
     add('Read');
-    for (final (size, count) in [(phone, 7), (tablet, 14), (desktop, 30)]) {
+    for (final (size, count) in [(phone, 7), (tablet, 15), (desktop, 29)]) {
       await show(tester, size);
       expect(find.bySemanticsLabel(RegExp('^Read, ')), findsNWidgets(count));
       expect(labelled('Read, Sun 27 Dec'), findsNothing);
@@ -150,24 +153,28 @@ void main() {
     }
   });
 
-  testWidgets('beside the sidebar the older days scroll, today shows first', (
-    tester,
-  ) async {
-    final habit = add('Read');
-    await pumpAt(
-      tester,
-      Center(child: SizedBox(width: 1000, child: page())),
-      size: desktop,
-    );
-    await tester.tap(labelled('Read, Sat 26 Dec'));
-    final first = labelled('Read, Fri 27 Nov');
-    expect(tester.getSize(first).width, greaterThanOrEqualTo(36));
-    await tester.ensureVisible(first);
-    await tester.pumpAndSettle();
-    await tester.tap(first);
-    await tester.pump();
-    expect(done(habit, today), isTrue);
-    expect(done(habit, today.addDays(-29)), isTrue);
+  testWidgets('never needs scrolling sideways, at any width', (tester) async {
+    add('Read');
+    for (var width = 1001.0; width < 1500; width += 37) {
+      await pumpAt(tester, const Shell(), size: Size(width, 800));
+      goTo(tester.element(find.byType(Shell)), 'habits');
+      await tester.pumpAndSettle();
+      final ticks = find.bySemanticsLabel(RegExp('^Read, '));
+      expect(ticks.evaluate().length, inInclusiveRange(7, 30));
+      expect(tester.getSize(ticks.first).width, greaterThanOrEqualTo(36));
+      expect(tester.getRect(ticks.first).left, greaterThan(220));
+      expect(tester.getRect(ticks.last).right, lessThan(width));
+      expect(labelled('Read, Sat 26 Dec'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      for (final scroll in tester.widgetList<Scrollable>(
+        find.descendant(
+          of: find.byType(HabitGrid),
+          matching: find.byType(Scrollable),
+        ),
+      )) {
+        expect(scroll.axis, Axis.vertical);
+      }
+    }
   });
 
   test('a day after today cannot be ticked', () {

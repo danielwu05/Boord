@@ -7,6 +7,7 @@ import 'package:borrd/data/settings.dart';
 import 'package:borrd/features/calendar/agenda_block.dart';
 import 'package:borrd/features/calendar/calendar_module.dart';
 import 'package:borrd/features/calendar/calendar_page.dart';
+import 'package:borrd/features/calendar/calendar_size.dart';
 import 'package:borrd/features/calendar/plan_chips.dart';
 import 'package:borrd/features/calendar/week_view.dart';
 import 'package:borrd/shell/registry.dart';
@@ -38,6 +39,35 @@ void main() {
 
   void setWeekStart(TestData data, WeekStart start) =>
       data.save(const Settings().copyWith(weekStart: start));
+
+  testWidgets('can be made larger and smaller, and stays so', (tester) async {
+    TestData();
+    Finder button(String label) => find.bySemanticsLabel(label);
+    for (final size in [phone, tablet, desktop]) {
+      await show(tester, size: size);
+      for (final view in ['Day', 'Week', 'Month']) {
+        await press(tester, find.text(view));
+        double height() => tester.getSize(find.byType(CalendarScale)).height;
+        final normal = height();
+        for (var i = 0; i < 3; i++) {
+          await press(tester, button('Larger calendar'));
+          expect(tester.takeException(), isNull);
+        }
+        expect(find.text('200%'), findsOneWidget);
+        expect(height(), greaterThan(normal));
+        await show(tester, size: size);
+        expect(find.text('200%'), findsOneWidget);
+        await press(tester, find.text(view));
+        for (var i = 0; i < 4; i++) {
+          await press(tester, button('Smaller calendar'));
+          expect(tester.takeException(), isNull);
+        }
+        expect(find.text('75%'), findsOneWidget);
+        expect(height(), lessThan(normal));
+        await press(tester, button('Larger calendar'));
+      }
+    }
+  });
 
   testWidgets('adds an event as one commit', (tester) async {
     final data = TestData();

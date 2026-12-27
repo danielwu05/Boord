@@ -198,10 +198,16 @@ class PageHost extends ConsumerWidget {
             constraints: const BoxConstraints(minHeight: 48),
             // Beside the buttons that float there.
             padding: EdgeInsets.only(
-              right: ScreenSize.of(context).isNarrow ? 48 : 104,
+              right: ScreenSize.of(context).isNarrow ? 48 : 56,
             ),
             margin: const EdgeInsets.only(bottom: 16),
-            child: const Brand(),
+            child: Row(
+              spacing: 8,
+              children: [
+                const Flexible(child: Brand()),
+                if (!ScreenSize.of(context).isNarrow) const SidebarButton(),
+              ],
+            ),
           )
         : null;
 
@@ -268,7 +274,7 @@ class PageHost extends ConsumerWidget {
 }
 
 /// The round buttons over the page. They stay in place while it scrolls.
-class _Floating extends ConsumerWidget {
+class _Floating extends StatelessWidget {
   const _Floating({
     required this.narrow,
     required this.showCapture,
@@ -279,10 +285,9 @@ class _Floating extends ConsumerWidget {
   final VoidCallback onSearch;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final insets = MediaQuery.paddingOf(context);
     final right = (narrow ? 10.0 : 14.0) + insets.right;
-    final hidden = ref.watch(sidebarHiddenProvider);
     return Positioned.fill(
       child: _TabPart(
         4,
@@ -291,24 +296,11 @@ class _Floating extends ConsumerWidget {
             Positioned(
               top: 14 + insets.top,
               right: right,
-              child: Row(
-                spacing: 8,
-                children: [
-                  if (!narrow)
-                    _RoundButton(
-                      hidden ? Icons.view_sidebar_outlined : Icons.view_sidebar,
-                      label: hidden ? 'Show side menu' : 'Hide side menu',
-                      size: 48,
-                      mirrored: true,
-                      onTap: ref.read(sidebarHiddenProvider.notifier).toggle,
-                    ),
-                  _RoundButton(
-                    Icons.search,
-                    label: 'Search',
-                    size: narrow ? 44 : 48,
-                    onTap: onSearch,
-                  ),
-                ],
+              child: _RoundButton(
+                Icons.search,
+                label: 'Search',
+                size: narrow ? 44 : 48,
+                onTap: onSearch,
               ),
             ),
             if (showCapture)
@@ -337,14 +329,13 @@ class _RoundButton extends StatelessWidget {
     required this.size,
     required this.onTap,
     this.primary = false,
-    this.mirrored = false,
   });
 
   final IconData icon;
   final String label;
   final double size;
   final VoidCallback onTap;
-  final bool primary, mirrored;
+  final bool primary;
 
   @override
   Widget build(BuildContext context) {
@@ -370,13 +361,10 @@ class _RoundButton extends StatelessWidget {
         ],
         child: SizedBox.square(
           dimension: size - 3,
-          child: Transform.flip(
-            flipX: mirrored,
-            child: Icon(
-              icon,
-              size: primary ? 26 : 22,
-              color: primary ? tokens.onAccent : tokens.ink,
-            ),
+          child: Icon(
+            icon,
+            size: primary ? 26 : 22,
+            color: primary ? tokens.onAccent : tokens.ink,
           ),
         ),
       ),
