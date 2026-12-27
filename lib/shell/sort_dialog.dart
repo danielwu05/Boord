@@ -5,6 +5,7 @@ import '../core/day.dart';
 import '../data/models.dart';
 import '../data/providers.dart';
 import '../data/repo.dart';
+import '../data/settings.dart';
 import '../theme/borrd_theme.dart';
 import '../ui/ui.dart';
 import 'capture_parser.dart';
@@ -147,9 +148,17 @@ class _SortState extends ConsumerState<_Sort> {
     };
     // One that was changed inside the title is part of the title from now on.
     for (final added in _added.reversed) {
-      if (!title.endsWith(added.text)) break;
-      title = title.substring(0, title.length - added.text.length);
+      final start = _placeOf(added, title);
+      if (start == null) continue;
+      title = title.replaceRange(start, start + added.text.length, '');
       parts[added.part] = added.value;
+    }
+    // The parser does not know dates, and would take today for a lone time.
+    if (!parts.containsKey(_Part.day) && !fields.contains(_Part.day)) {
+      if (_dateIn(title) case final date?) {
+        title = title.replaceRange(date.start, date.end, '');
+        parts[_Part.day] = date.day;
+      }
     }
     // The title may also hold parts that the last kind had no field for. They
     // stay there when that would leave two values for one part.
@@ -164,6 +173,44 @@ class _SortState extends ConsumerState<_Sort> {
       }
     }
     _show(kind, title, parts);
+  }
+
+  /// Where the title still holds [added] as it was, or null.
+  static int? _placeOf(
+    ({_Part part, Object value, String text}) added,
+    String title,
+  ) {
+    if (title.endsWith(added.text)) return title.length - added.text.length;
+    // Everything after the mark is the back of a card.
+    if (added.part == _Part.back) return null;
+    final found = RegExp(
+      // Not when it became a part of something longer, such as a range.
+      '${RegExp.escape(added.text)}(?=[\\s,;)]|[.!?](?:\\s|\$))'
+      '(?!\\s*[-–]|\\s+to\\s)',
+    ).allMatches(title);
+    return found.length == 1 ? found.single.start : null;
+  }
+
+  /// The only date in [title], written in the order that the user chose, with
+  /// the comma before it.
+  ({Day day, int start, int end})? _dateIn(String title) {
+    final order = ref.read(settingsProvider).dateFormat;
+    final found = RegExp(
+      order == DateOrder.ymd
+          ? r'(?:, )?(?<!\d|[-/])(\d{4})-(\d{2})-(\d{2})(?!\d|[-/])'
+          : r'(?:, )?(?<!\d|[-/])(\d{1,2})/(\d{1,2})/(\d{4})(?!\d|[-/])',
+    ).allMatches(title);
+    if (found.length != 1) return null;
+    final match = found.single;
+    final [a, b, c] = [for (var i = 1; i < 4; i++) int.parse(match[i]!)];
+    final (year, month, date) = switch (order) {
+      DateOrder.dmy => (c, b, a),
+      DateOrder.mdy => (c, a, b),
+      DateOrder.ymd => (a, b, c),
+    };
+    final real = DateTime.utc(year, month, date);
+    if (real.month != month || real.day != date) return null;
+    return (day: Day(year, month, date), start: match.start, end: match.end);
   }
 
   Object? _valueOf(_Part part) {

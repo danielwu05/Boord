@@ -138,29 +138,25 @@ void main() {
     await leave(tester);
   });
 
-  testWidgets('closes it when the app is detached, after the last save', (
+  testWidgets('leaves the store open when the app is only detached', (
     tester,
   ) async {
     final container = await start(tester);
-    final last = AppLifecycleListener(
-      onDetach: () =>
-          container.read(taskRepoProvider).save(task('Last'), message: 'Test'),
-    );
-    addTearDown(last.dispose);
     for (final state in [
       AppLifecycleState.inactive,
       AppLifecycleState.hidden,
       AppLifecycleState.paused,
+      AppLifecycleState.detached,
     ]) {
       binding.handleAppLifecycleStateChanged(state);
     }
-    await tester.pump();
-    container.read(taskRepoProvider).save(task('Paused'), message: 'Test');
-    binding.handleAppLifecycleStateChanged(AppLifecycleState.detached);
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(() => container.read(storeProvider).conflicts(), isClosed());
-    expect(stored((c) => c.read(tasksProvider).length), 2);
-    await leave(tester);
+    await tester.pump(const Duration(milliseconds: 200));
+    // A phone can show the same app again.
     binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    container.read(taskRepoProvider).save(task('Back'), message: 'Test');
+    expect(container.read(tasksProvider).single.title, 'Back');
+    expect(await exit(tester), AppExitResponse.exit);
+    await leave(tester);
   });
 }

@@ -128,11 +128,12 @@ void _reset(BuildContext context, WidgetRef ref) {
     () => saveSettings(
       repo,
       'Brought back the style from before the reset',
+      // What was chosen since the reset stays.
       (s) => s.copyWith(
-        style: old.style,
-        accent: old.accent,
-        font: old.font,
-        corners: old.corners,
+        style: s.style == StyleId.classic ? old.style : s.style,
+        accent: s.accent ?? old.accent,
+        font: s.font ?? old.font,
+        corners: s.corners == 1 ? old.corners : s.corners,
       ),
     ),
   );

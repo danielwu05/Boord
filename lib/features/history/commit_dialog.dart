@@ -66,14 +66,22 @@ class _CommitViewState extends ConsumerState<_CommitView> {
     _result = null;
   }
 
-  Future<void> _restore(String when, String what) async {
+  Future<void> _restore(String when) async {
     final settings = settingsRestored(
       ref.read(storeProvider),
       _words(),
       _commit,
     );
     final records = recordsOf(_commit);
-    final onlySettings = records.every((r) => r.$1 == Settings.typeName);
+    final items = records.where((r) => r.$1 != Settings.typeName).toList();
+    final onlySettings = items.isEmpty;
+    final what = switch (items) {
+      [(PageLayout.typeName, final id)] =>
+        'the blocks of the page '
+            '${_words().title(PageLayout.typeName, id, const {})}',
+      [_] => 'this item',
+      _ => 'these ${full(items.length)} items',
+    };
     final agreed = await confirm(
       context,
       title: 'Restore this version?',
@@ -83,7 +91,7 @@ class _CommitViewState extends ConsumerState<_CommitView> {
               '$when.',
         if (settings.isNotEmpty) ...[
           'These settings go back to how they were right after this change, '
-              'on $when. The others stay as they are.',
+              'on $when. Other settings stay as they are.',
           ...settings,
         ] else if (onlySettings)
           'The settings of this change already are as they were then, on '
@@ -161,6 +169,11 @@ class _CommitViewState extends ConsumerState<_CommitView> {
     setState(() => _result = result);
   }
 
+  /// All settings are one record, so the commit before may be about another
+  /// setting, and restoring it would not take this change back.
+  Commit? _previousOf(RecordChange change) =>
+      change.record.type == Settings.typeName ? null : change.previous;
+
   FieldText _words() {
     final pages = ref.read(pagesProvider);
     return FieldText(
@@ -199,7 +212,7 @@ class _CommitViewState extends ConsumerState<_CommitView> {
     final deletion = deleted == count;
     final diary = privacy.touchesDiary(_commit);
     final single = count == 1 ? _changes.single : null;
-    final previous = single?.previous;
+    final previous = single == null ? null : _previousOf(single);
     final note = body(context, size: 13.6, color: mute);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -228,15 +241,15 @@ class _CommitViewState extends ConsumerState<_CommitView> {
             privacy: privacy,
             isDiary: privacy.isDiary(change.record.type, change.record.id),
             // With one record the button is below, beside the other one.
-            onPrevious: count == 1 || change.previous == null
+            onPrevious: count == 1 || _previousOf(change) == null
                 ? null
-                : () => setState(() => _open(change.previous!)),
+                : () => setState(() => _open(_previousOf(change)!)),
           ),
         MoreLine(count - _changes.length),
-        if (_result case final result?)
-          Semantics(liveRegion: true, child: Text(result))
-        else if (diary && privacy.locked)
+        if (diary && privacy.locked)
           Text('Unlock the diary to see or restore this change.', style: note)
+        else if (_result case final result?)
+          Semantics(liveRegion: true, child: Text(result))
         else ...[
           if (deletion && count > 1)
             Text(
@@ -272,10 +285,7 @@ class _CommitViewState extends ConsumerState<_CommitView> {
                 Btn(
                   'Restore this version',
                   primary: deleted < 2,
-                  onPressed: () => _restore(
-                    when,
-                    count == 1 ? 'this item' : 'these ${full(count)} items',
-                  ),
+                  onPressed: () => _restore(when),
                 ),
             ],
           ),

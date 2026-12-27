@@ -195,6 +195,23 @@ void main() {
     expect(stored(), old.copyWith(theme: ThemeMode.dark));
   });
 
+  testWidgets('undoing a reset leaves a style chosen since alone', (
+    tester,
+  ) async {
+    save(const Settings().copyWith(style: StyleId.tech, corners: 0));
+    await pumpWith(
+      tester,
+      const Column(children: [SettingsPage(), UndoHost()]),
+      store: store,
+      clock: clock,
+    );
+    await tap(tester, find.text('Reset style'));
+    save(stored().copyWith(style: StyleId.ios));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Undo'));
+    expect(stored(), const Settings().copyWith(style: StyleId.ios, corners: 0));
+  });
+
   group('what cannot be stored', () {
     late FailingStore broken;
 

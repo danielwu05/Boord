@@ -322,6 +322,21 @@ void main() {
         throwsA(isA<SqliteException>()),
       );
       expect(store.rebuild, throwsA(isA<SqliteException>()));
+      // Screens show these errors, so they must not quote what was written.
+      expect(
+        () => store.commit('Edit', [
+          set('1', {'a': 'SECRET'}),
+        ]),
+        throwsA(
+          predicate(
+            (e) =>
+                '$e'.contains('broken') &&
+                !'$e'.contains('SECRET') &&
+                !'$e'.contains('INSERT') &&
+                !'$e'.contains('parameters'),
+          ),
+        ),
+      );
       await pumpEventQueue();
       expect(events, isEmpty);
       expect(dump(store), before);

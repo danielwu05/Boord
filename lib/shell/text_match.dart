@@ -9,6 +9,9 @@ final _plainOf = {
 
 /// [text] in lower case and without accents. Every code unit stays in its
 /// place, so positions in the result apply to [text].
+///
+/// Search calls this for thousands of texts per letter, so it works on code
+/// units and makes no string per letter.
 String _fold(String text) {
   final lower = _lower(text);
   List<int>? units;

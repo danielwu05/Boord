@@ -468,7 +468,8 @@ void main() {
       expect(t.start, DateTime(2026, 12, 31, 15));
       final s = parse('Physics 15:00-16:00', CaptureType.session);
       expect(s.minutes, 60);
-      expect(s.title, 'Physics');
+      // A session has no field for its start, so the words stay.
+      expect(s.title, 'Physics 15:00-16:00');
       expect(s.start, null);
       final d = parse('Physics 15:00-16:00', CaptureType.diary);
       expect(d.title, 'Physics 15:00-16:00');

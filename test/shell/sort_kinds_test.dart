@@ -170,6 +170,60 @@ void main() {
     expect(written(tester, 'Task'), 'Lab 3, 16:00, bring paper');
   });
 
+  for (final (kind, button) in [
+    ('Event', 'Create event'),
+    ('Task', 'Create task'),
+  ]) {
+    testWidgets('words added to a note keep the day of the $kind', (
+      tester,
+    ) async {
+      final container = await sort(
+        tester,
+        'Lab tomorrow 15:00',
+        CaptureKind.event,
+      );
+      await write(tester, 'Event', 'Lab 3');
+      await press(tester, 'Note');
+      await write(tester, 'Note', 'Lab 3, 27/12/2026, 15:00, bring paper');
+      await press(tester, kind);
+      await press(tester, button);
+      if (kind == 'Task') {
+        final task = container.read(tasksProvider).single;
+        expect(task.title, 'Lab 3, bring paper, 15:00');
+        expect(task.due, Day(2026, 12, 27));
+      } else {
+        final event = container.read(calEventsProvider).single;
+        expect(event.title, 'Lab 3, bring paper');
+        expect(event.start.toLocal(), DateTime(2026, 12, 27, 15));
+      }
+    });
+  }
+
+  testWidgets('a date that was changed inside the note counts', (tester) async {
+    final container = await sort(
+      tester,
+      'Lab tomorrow 15:00',
+      CaptureKind.event,
+    );
+    await write(tester, 'Event', 'Lab 3');
+    await press(tester, 'Note');
+    await write(tester, 'Note', 'Lab 3, 29/12/2026, 15:00');
+    await press(tester, 'Event');
+    await press(tester, 'Create event');
+    final event = container.read(calEventsProvider).single;
+    expect(event.title, 'Lab 3');
+    expect(event.start.toLocal(), DateTime(2026, 12, 29, 15));
+  });
+
+  testWidgets('a time that became a range is not cut in half', (tester) async {
+    await sort(tester, 'Lab tomorrow 15:00', CaptureKind.event);
+    await write(tester, 'Event', 'Lab 3');
+    await press(tester, 'Note');
+    await write(tester, 'Note', 'Lab 3, 27/12/2026, 15:00 - 16:30');
+    await press(tester, 'Event');
+    expect(written(tester, 'Event'), 'Lab 3, 15:00 - 16:30');
+  });
+
   testWidgets('words written into a note are read for another kind', (
     tester,
   ) async {

@@ -216,7 +216,8 @@ CaptureGuess parseCapture(
     title: _without(input, [
       if (usesWhen && dayMatch != null)
         (start: dayMatch.start, end: dayMatch.end),
-      if (usesTime) time.span,
+      // A study session has no start time, so there the words stay.
+      if (usesTime && type != CaptureType.session) time.span,
       if (usesDuration) duration.span,
     ]),
     start: start,

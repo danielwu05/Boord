@@ -198,8 +198,24 @@ class StoreDatabase {
 
   /// Runs one statement. A transaction already holds the file, and part of it
   /// must not be repeated.
-  T _whenFree<T>(T Function() statement) =>
-      _db.autocommit ? _retryWhileBusy(statement) : statement();
+  ///
+  /// Its errors leave out the statement and its values. Screens show errors,
+  /// and the values can be private, such as the text of the diary.
+  T _whenFree<T>(T Function() statement) {
+    try {
+      return _db.autocommit ? _retryWhileBusy(statement) : statement();
+    } on SqliteException catch (e, stack) {
+      Error.throwWithStackTrace(
+        SqliteException(
+          extendedResultCode: e.extendedResultCode,
+          message: e.message,
+          explanation: e.explanation,
+          operation: e.operation,
+        ),
+        stack,
+      );
+    }
+  }
 
   /// Runs [body] so that either all of its writes happen or none.
   T transaction<T>(T Function() body) {

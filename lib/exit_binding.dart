@@ -8,6 +8,9 @@ import 'package:flutter/widgets.dart';
 ///
 /// A listener cannot do this: it does not know what others answer, and editors
 /// that opened later are asked after it.
+///
+/// A phone never asks. There the store stays open until the system ends the
+/// app, since an app that was only detached can be shown again.
 mixin ExitBinding on WidgetsBinding {
   /// For saves that listeners put off for a moment, and for what follows a save.
   static const _settles = Duration(milliseconds: 50);
@@ -28,20 +31,6 @@ mixin ExitBinding on WidgetsBinding {
       _exit();
     }
     return response;
-  }
-
-  @override
-  void handleAppLifecycleStateChanged(AppLifecycleState state) {
-    final before = lifecycleState;
-    super.handleAppLifecycleStateChanged(state);
-    // Before the app is first shown it can be detached as well.
-    if (state == AppLifecycleState.detached &&
-        before != null &&
-        before != AppLifecycleState.detached) {
-      Timer(_settles, () {
-        if (lifecycleState == AppLifecycleState.detached) _exit();
-      });
-    }
   }
 
   void _exit() {

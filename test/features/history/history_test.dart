@@ -418,6 +418,8 @@ void main() {
       );
       await show(tester);
       await tap(tester, find.text('Dark'));
+      // The version before may have changed another setting.
+      expect(find.text('Version before'), findsNothing);
       await tap(tester, find.text('Restore this version'));
       expect(
         find.textContaining('Theme: now Light, after that Dark.'),
@@ -430,6 +432,30 @@ void main() {
         stored(),
         const Settings().copyWith(theme: ThemeMode.dark, textSize: 130),
       );
+    });
+
+    testWidgets('names a page that goes back with them', (tester) async {
+      repos.commit('Changed the planning style', (batch) {
+        batch
+          ..save(
+            const Settings().copyWith(theme: ThemeMode.dark),
+            base: const Settings(),
+          )
+          ..save(
+            const PageLayout(page: 'today', hidden: ['todo']),
+            base: const PageLayout(page: 'today'),
+          );
+      });
+      change('Light', (s) => s.copyWith(theme: ThemeMode.light));
+      await show(tester);
+      await tap(tester, find.text('Changed the planning style'));
+      await tap(tester, find.text('Restore this version'));
+      expect(
+        find.textContaining('This puts the blocks of the page Today back'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('2 items'), findsNothing);
+      expect(find.textContaining('Other settings stay'), findsOneWidget);
     });
 
     testWidgets('always says that diary text will show again', (tester) async {
@@ -643,6 +669,50 @@ void main() {
       await tap(tester, find.text('Close'));
       expect(find.text('Diary'), findsNothing);
       expect(find.text('Changed the diary'), findsNWidgets(2));
+    });
+
+    testWidgets('a failed restore quotes nothing and goes when locked', (
+      tester,
+    ) async {
+      final path = '${Directory.systemTemp.createTempSync('borrd').path}/x.db';
+      final file = Store.open(path, clock: clock);
+      final theirs = Repos(file, clock: clock);
+      addTearDown(() {
+        theirs.dispose();
+        file.close();
+        File(path).parent.deleteSync(recursive: true);
+      });
+      final day = DiaryEntry(day: Day(2026, 12, 25));
+      theirs.commit('First', (batch) {
+        batch.save(
+          DiaryEntry(day: day.day, text: 'SECRET first'),
+          base: day,
+        );
+      });
+      theirs.commit('Second', (batch) {
+        batch.save(
+          DiaryEntry(day: day.day, text: 'SECRET second'),
+          base: DiaryEntry(day: day.day, text: 'SECRET first'),
+        );
+      });
+      sqlite3.open(path)
+        ..execute(
+          'CREATE TRIGGER fail BEFORE INSERT ON commits '
+          "BEGIN SELECT RAISE(ABORT, 'no space'); END",
+        )
+        ..close();
+      await pumpAt(tester, const HistoryPage(), store: file, clock: clock);
+      await tap(tester, find.text('First'));
+      await tap(tester, find.text('Restore this version'));
+      await tap(tester, find.text('Restore'));
+      expect(find.textContaining('no space'), findsOneWidget);
+      expect(find.textContaining('SECRET'), findsNothing);
+      ProviderScope.containerOf(tester.element(find.byType(HistoryPage)))
+          .read(privateHiddenProvider.notifier)
+          .set(true);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('no space'), findsNothing);
+      expect(find.textContaining('Unlock the diary'), findsOneWidget);
     });
 
     group('with a note that was sorted into it later', () {
