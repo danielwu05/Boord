@@ -113,10 +113,11 @@ const _brackets = {'(': ')', '[': ']'};
 
 /// Reads [text] as typed into quick capture with the [chosen] type selected.
 ///
-/// `a :: b`, spaced on at least one side, always makes a card. Days, times and
-/// durations inside links and paths are ignored. A day, time or duration changes the type only
-/// when a note was chosen; a task stays a task and takes them as its due date
-/// and length.
+/// `a :: b`, spaced on at least one side, makes a card, except in the diary: its
+/// texts are private and have to stay so. Days, times and durations inside links
+/// and paths are ignored. A day, time or duration changes the type only when a
+/// note was chosen; a task stays a task and takes them as its due date and
+/// length.
 CaptureGuess parseCapture(
   String text, {
   required CaptureType chosen,
@@ -124,7 +125,7 @@ CaptureGuess parseCapture(
 }) {
   final input = text.trim();
 
-  final split = input.indexOf(_cardMark);
+  final split = chosen == CaptureType.diary ? -1 : input.indexOf(_cardMark);
   if (split >= 0) {
     final front = input.substring(0, split).trim();
     final back = input.substring(split + 2).trim();

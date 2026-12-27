@@ -35,8 +35,9 @@ void main() {
   });
 
   group('cards', () {
-    test('a :: b is a card with trimmed sides, whatever was chosen', () {
+    test('a :: b is a card with trimmed sides, unless Diary was chosen', () {
       for (final type in CaptureType.values) {
+        if (type == CaptureType.diary) continue;
         final g = parse('  apprendre ::  to learn ', type);
         expect(g.type, CaptureType.card);
         expect(g.front, 'apprendre');
@@ -44,6 +45,14 @@ void main() {
         expect(g.title, 'apprendre');
         expect(g.hint, 'Front and back found, so this becomes a flashcard.');
       }
+    });
+
+    test('a :: b in the diary stays a diary text', () {
+      final g = parse(' Mood :: awful ', CaptureType.diary);
+      expect(g.type, CaptureType.diary);
+      expect(g.title, 'Mood :: awful');
+      expect([g.front, g.back], [null, null]);
+      expect(g.hint, isEmpty);
     });
 
     test('both sides must be non-empty', () {
