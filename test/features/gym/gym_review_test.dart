@@ -515,7 +515,11 @@ void main() {
     });
   });
 
-  Future<void> pumpBesideSidebar(WidgetTester tester, double width) async {
+  Future<void> pumpBesideSidebar(
+    WidgetTester tester,
+    double width, [
+    Store? used,
+  ]) async {
     await pumpAt(
       tester,
       Row(
@@ -525,7 +529,7 @@ void main() {
         ],
       ),
       size: Size(width, 900),
-      store: store,
+      store: used ?? store,
       clock: clock,
     );
     await tester.pumpAndSettle();
@@ -574,4 +578,51 @@ void main() {
       expect(tester.widget<Text>(line).maxLines, isNull);
     }
   });
+
+  testWidgets('a failed move in a narrow card is said below the week', (
+    tester,
+  ) async {
+    saveDay(0, 'Push');
+    final failing = FailingStore(store);
+    await pumpBesideSidebar(tester, 1001, failing);
+    await tapText(tester, 'Edit program');
+    failing.failing = true;
+    await tapText(tester, 'Make rest day');
+    final problem = find.textContaining('Monday: This could not be saved.');
+    expect(problem, findsOneWidget);
+    expect(
+      tester.getTopLeft(problem).dy,
+      greaterThan(tester.getBottomLeft(find.text('Make rest day')).dy),
+    );
+  });
+
+  for (final width in [1001.0, 1600.0]) {
+    testWidgets('a card error goes when the day is saved, at $width', (
+      tester,
+    ) async {
+      saveDay(0, 'Push');
+      final failing = FailingStore(store);
+      await pumpBesideSidebar(tester, width, failing);
+      await tapText(tester, 'Edit program');
+      failing.failing = true;
+      await tapText(tester, 'Make rest day');
+      expect(find.textContaining('disk full'), findsOneWidget);
+      saveDay(0, 'Legs');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('disk full'), findsNothing);
+    });
+
+    testWidgets('a card error goes with edit mode, at $width', (tester) async {
+      saveDay(0, 'Push');
+      final failing = FailingStore(store);
+      await pumpBesideSidebar(tester, width, failing);
+      await tapText(tester, 'Edit program');
+      failing.failing = true;
+      await tapText(tester, 'Make rest day');
+      await tapText(tester, 'Done');
+      expect(find.textContaining('disk full'), findsNothing);
+      await tapText(tester, 'Edit program');
+      expect(find.textContaining('disk full'), findsNothing);
+    });
+  }
 }

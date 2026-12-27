@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,13 +16,49 @@ import 'gym_data.dart';
 import 'gym_state.dart';
 
 /// The week, one card a day.
-class ProgramBlock extends ConsumerWidget {
+class ProgramBlock extends ConsumerStatefulWidget {
   const ProgramBlock({super.key, required this.editing});
 
   final bool editing;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProgramBlock> createState() => _ProgramBlockState();
+}
+
+class _ProgramBlockState extends ConsumerState<ProgramBlock> {
+  /// Why a rest or a move of a weekday failed, until that day changes or edit
+  /// mode is left.
+  final _problems = <int, String>{};
+
+  @override
+  void didUpdateWidget(ProgramBlock old) {
+    super.didUpdateWidget(old);
+    if (!widget.editing) _problems.clear();
+  }
+
+  /// Runs [write], and keeps why it could not be saved.
+  bool _try(int weekday, VoidCallback write) {
+    try {
+      write();
+    } catch (error) {
+      setState(() => _problems[weekday] = saveProblem(error));
+      return false;
+    }
+    setState(() => _problems.remove(weekday));
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = widget.editing;
+    ref.listen(gymProgramProvider, (before, now) {
+      for (var d = 0; d < 7; d++) {
+        final old = before![d], day = now[d];
+        if (old.name != day.name || !listEquals(old.exercises, day.exercises)) {
+          _problems.remove(d);
+        }
+      }
+    });
     final program = ref.watch(gymProgramProvider);
     final today = ref.watch(todayProvider).weekday;
     final first = ref.watch(
@@ -64,6 +101,8 @@ class ProgramBlock extends ConsumerWidget {
                     today: day.day == today,
                     editing: editing,
                     noticeInside: inside,
+                    problem: inside ? _problems[day.day] : null,
+                    onTry: (write) => _try(day.day, write),
                   ),
                 ),
             ],
@@ -74,6 +113,10 @@ class ProgramBlock extends ConsumerWidget {
             children: [
               if (editing) _Types(week: week),
               cards,
+              if (!inside)
+                for (final day in week)
+                  if (_problems[day.day] case final problem?)
+                    FormError('${weekdayNames[day.day]}: $problem'),
               if (!inside)
                 for (final day in week)
                   if (unsaved.contains('day:${day.day}'))
@@ -156,7 +199,7 @@ class _TypesState extends ConsumerState<_Types> {
   }
 }
 
-class _DayCard extends ConsumerStatefulWidget {
+class _DayCard extends ConsumerWidget {
   const _DayCard({
     super.key,
     required this.day,
@@ -164,47 +207,35 @@ class _DayCard extends ConsumerStatefulWidget {
     required this.today,
     required this.editing,
     required this.noticeInside,
+    required this.problem,
+    required this.onTry,
   });
 
   final GymDay day;
   final List<GymDay> program;
   final bool today, editing;
 
-  /// Whether the card is wide enough to hold the draft notice.
+  /// Whether the card is wide enough to hold a notice.
   final bool noticeInside;
 
-  @override
-  ConsumerState<_DayCard> createState() => _DayCardState();
-}
+  /// What failed here, when the card holds it.
+  final String? problem;
 
-class _DayCardState extends ConsumerState<_DayCard> {
-  String? _problem;
+  /// Runs a write and says whether it was saved.
+  final bool Function(VoidCallback write) onTry;
 
-  /// Runs [write], and says in the card if it could not be saved.
-  bool _try(VoidCallback write) {
-    try {
-      write();
-    } catch (error) {
-      setState(() => _problem = saveProblem(error));
-      return false;
-    }
-    setState(() => _problem = null);
-    return true;
-  }
-
-  void _move(int by) {
-    final day = widget.day;
-    final other = widget.program[(day.day + by) % 7];
-    if (!_try(() => swapDays(ref.read(reposProvider), day, other))) return;
+  void _move(WidgetRef ref, int by) {
+    final other = program[(day.day + by) % 7];
+    if (!onTry(() => swapDays(ref.read(reposProvider), day, other))) return;
     ref.read(gymDraftsProvider.notifier).swapDays(day.day, other.day);
   }
 
-  void _rest() {
+  void _rest(BuildContext context, WidgetRef ref) {
     final repo = ref.read(gymDayRepoProvider);
-    final old = widget.day;
+    final old = day;
     final name = weekdayNames[old.day];
     final rest = GymDay(day: old.day);
-    if (!_try(() => repo.save(rest, message: 'Made $name a rest day'))) return;
+    if (!onTry(() => repo.save(rest, message: 'Made $name a rest day'))) return;
     showUndo(
       context,
       'Made $name a rest day.',
@@ -213,8 +244,7 @@ class _DayCardState extends ConsumerState<_DayCard> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final _DayCard(:day, :today, :editing) = widget;
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = BorrdTheme.of(context);
     final training = isTraining(day);
     final what = training ? workoutName(day.name) : 'rest day';
@@ -253,7 +283,7 @@ class _DayCardState extends ConsumerState<_DayCard> {
               '${e.kg > 0 ? ' · ${kgText(e.kg)} kg' : ''}',
               style: body(context, size: 13.6),
             ),
-          if (unsaved && widget.noticeInside)
+          if (unsaved && noticeInside)
             DraftNotice(
               draftKey: draftKey,
               onContinue: () => showDayDialog(context, day.day),
@@ -267,13 +297,13 @@ class _DayCardState extends ConsumerState<_DayCard> {
                   Icons.arrow_back,
                   small: true,
                   label: 'Move $what to ${weekdayNames[(day.day + 6) % 7]}',
-                  onPressed: () => _move(-1),
+                  onPressed: () => _move(ref, -1),
                 ),
                 IconBtn(
                   Icons.arrow_forward,
                   small: true,
                   label: 'Move $what to ${weekdayNames[(day.day + 1) % 7]}',
-                  onPressed: () => _move(1),
+                  onPressed: () => _move(ref, 1),
                 ),
               ],
             ),
@@ -283,14 +313,18 @@ class _DayCardState extends ConsumerState<_DayCard> {
                 small: true,
                 onPressed: () => showDayDialog(context, day.day),
               ),
-              Btn('Make rest day', small: true, onPressed: _rest),
+              Btn(
+                'Make rest day',
+                small: true,
+                onPressed: () => _rest(context, ref),
+              ),
             ] else
               Btn(
                 'Make training day',
                 small: true,
                 onPressed: () => showDayDialog(context, day.day),
               ),
-            if (_problem != null) FormError(_problem!),
+            if (problem != null) FormError(problem!),
           ],
         ],
       ),
