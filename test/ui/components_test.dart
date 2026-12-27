@@ -6,7 +6,8 @@ import 'package:borrd/ui/list_row.dart' show RowLine;
 import 'package:borrd/ui/ui.dart';
 import 'package:flutter/material.dart' show Icons, SelectionArea;
 import 'package:flutter/semantics.dart' show SemanticsData, SemanticsNode;
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData, LogicalKeyboardKey, SystemChannels;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -699,6 +700,81 @@ void main() {
     expect(gap(), lessThan(0));
   });
 
+  group('pasting line breaks', () {
+    final controller = TextEditingController();
+    tearDownAll(controller.dispose);
+
+    Future<void> show(WidgetTester tester, TextInput input) async {
+      pasteboard(tester);
+      await pumpAt(tester, page([input]));
+      await tester.showKeyboard(find.byType(EditableText));
+    }
+
+    Future<void> paste(WidgetTester tester, String text) async {
+      await Clipboard.setData(ClipboardData(text: text));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+    }
+
+    for (final (name, pasted, result) in [
+      ('Unix', 'one\ntwo', 'one two'),
+      ('Windows', 'one\r\ntwo', 'one two'),
+      ('old Mac', 'one\rtwo', 'one two'),
+      ('Unicode', 'one\u2028two\u2029three', 'one two three'),
+      ('several', 'one\n\n\ntwo', 'one two'),
+      ('at the ends', '\none\n', 'one'),
+      ('none', ' one  two ', ' one  two '),
+    ]) {
+      testWidgets('they become spaces: $name', (tester) async {
+        controller.clear();
+        final changes = <String>[];
+        await show(
+          tester,
+          TextInput(controller: controller, onChanged: changes.add),
+        );
+        await paste(tester, pasted);
+        expect(controller.text, result);
+        expect(changes, [result]);
+      });
+    }
+
+    testWidgets('it replaces the selection and moves the cursor', (
+      tester,
+    ) async {
+      controller.clear();
+      await show(tester, TextInput(controller: controller));
+      controller.value = const TextEditingValue(
+        text: 'abcd',
+        selection: TextSelection(baseOffset: 3, extentOffset: 1),
+      );
+      await tester.pump();
+      await paste(tester, '\nx\ny\n');
+      expect(controller.text, 'a x y d');
+      expect(controller.selection, const TextSelection.collapsed(offset: 6));
+    });
+
+    testWidgets('the menu does the same', (tester) async {
+      controller.clear();
+      await show(tester, TextInput(controller: controller));
+      await Clipboard.setData(const ClipboardData(text: 'one\ntwo'));
+      await tester.longPress(find.byType(EditableText));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Paste'));
+      await tester.pumpAndSettle();
+      expect(controller.text, 'one two');
+      expect(find.text('Paste'), findsNothing);
+    });
+
+    testWidgets('a longer text box keeps them', (tester) async {
+      controller.clear();
+      await show(tester, TextInput(controller: controller, maxLines: 3));
+      await paste(tester, 'one\ntwo');
+      expect(controller.text, 'one\ntwo');
+    });
+  });
+
   testWidgets('typed text looks like other text', (tester) async {
     await pumpAt(
       tester,
@@ -864,3 +940,23 @@ Finder ringAround(String text) => find.ancestor(
   of: find.text(text),
   matching: find.byWidgetPredicate((w) => w is FocusRing && w.visible),
 );
+
+/// A clipboard for this test, as tests have none.
+void pasteboard(WidgetTester tester) {
+  String? text;
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    switch (call.method) {
+      case 'Clipboard.setData':
+        text = (call.arguments as Map)['text'] as String?;
+      case 'Clipboard.getData':
+        return {'text': text};
+      case 'Clipboard.hasStrings':
+        return {'value': text != null};
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+}

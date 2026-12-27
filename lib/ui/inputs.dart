@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard;
 
 import '../theme/borrd_theme.dart';
 import 'dialog.dart';
@@ -8,8 +9,12 @@ import 'field.dart';
 import 'framed.dart';
 import 'pressable.dart';
 
+final _lineBreaks = RegExp(r'[\n\r\v\f\u0085\u2028\u2029]+');
+final _lineBreakAtEnd = RegExp(r'[\n\r\v\f\u0085\u2028\u2029]$');
+
 /// A text box. Use [controller] or [initialValue], not both. With [maxLines]
-/// above 1 it starts at that height and grows with its text.
+/// above 1 it starts at that height and grows with its text. With one line,
+/// line breaks in pasted text become spaces.
 ///
 /// [initialValue] is read once. Where the same place shows one record after
 /// another, give it a key such as `ValueKey(record.id)`. Without it, the text
@@ -52,10 +57,61 @@ class _TextInputState extends State<TextInput> {
     super.dispose();
   }
 
+  /// Pastes into a single line. Flutter would remove line breaks without a
+  /// trace, before any formatter could turn them into spaces.
+  Future<void> _paste(
+    EditableTextState? field,
+    SelectionChangedCause cause,
+  ) async {
+    final pasted = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    if (pasted == null || field == null || !field.mounted) return;
+    final value = field.textEditingValue;
+    final selection = value.selection;
+    if (!selection.isValid) return;
+    var text = pasted.replaceAll(_lineBreaks, ' ');
+    // A break at the edge of the field separates nothing.
+    if (selection.start == 0 && pasted.startsWith(_lineBreaks)) {
+      text = text.substring(1);
+    }
+    if (text.isNotEmpty &&
+        selection.end == value.text.length &&
+        _lineBreakAtEnd.hasMatch(pasted)) {
+      text = text.substring(0, text.length - 1);
+    }
+    field.userUpdateTextEditingValue(
+      TextEditingValue(
+        text: value.text.replaceRange(selection.start, selection.end, text),
+        selection: TextSelection.collapsed(
+          offset: selection.start + text.length,
+        ),
+      ),
+      cause,
+    );
+    if (cause == SelectionChangedCause.toolbar) field.hideToolbar();
+  }
+
+  /// What a [TextField] uses by itself.
+  static final _defaultMenu = const TextField().contextMenuBuilder;
+
+  Widget _menu(BuildContext context, EditableTextState field) =>
+      AdaptiveTextSelectionToolbar.buttonItems(
+        anchors: field.contextMenuAnchors,
+        buttonItems: [
+          for (final item in field.contextMenuButtonItems)
+            item.type == ContextMenuButtonType.paste
+                ? item.copyWith(
+                    onPressed: () =>
+                        _paste(field, SelectionChangedCause.toolbar),
+                  )
+                : item,
+        ],
+      );
+
   @override
   Widget build(BuildContext context) {
     final tokens = BorrdTheme.of(context);
     final focus = widget.focusNode ?? _ownFocus;
+    final oneLine = widget.maxLines == 1;
     OutlineInputBorder border(Color color) => OutlineInputBorder(
       borderSide: BorderSide(color: color, width: max(1, tokens.borderWidth)),
       borderRadius: BorderRadius.circular(tokens.r2),
@@ -73,33 +129,46 @@ class _TextInputState extends State<TextInput> {
           label: caption,
           child: Material(
             type: MaterialType.transparency,
-            child: TextField(
-              controller: widget.controller ?? _ownController,
-              focusNode: focus,
-              onChanged: widget.onChanged,
-              onSubmitted: widget.onSubmitted,
-              keyboardType: widget.keyboardType,
-              minLines: widget.maxLines,
-              maxLines: widget.maxLines == 1 ? 1 : null,
-              obscureText: widget.obscure,
-              autofocus: widget.autofocus,
-              style: text(tokens.ink),
-              cursorColor: tokens.accent,
-              decoration: InputDecoration(
-                isDense: true,
-                filled: true,
-                fillColor: tokens.fill,
-                hoverColor: Colors.transparent,
-                hintText: widget.hint,
-                hintStyle: text(tokens.mute),
-                hintMaxLines: 10,
-                constraints: const BoxConstraints(minHeight: 44),
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: 12 + max(1, tokens.borderWidth),
-                  vertical: 10,
+            child: Actions(
+              actions: {
+                if (oneLine)
+                  PasteTextIntent: CallbackAction<PasteTextIntent>(
+                    onInvoke: (intent) => _paste(
+                      focus.context
+                          ?.findAncestorStateOfType<EditableTextState>(),
+                      intent.cause,
+                    ),
+                  ),
+              },
+              child: TextField(
+                controller: widget.controller ?? _ownController,
+                focusNode: focus,
+                onChanged: widget.onChanged,
+                onSubmitted: widget.onSubmitted,
+                keyboardType: widget.keyboardType,
+                minLines: widget.maxLines,
+                maxLines: oneLine ? 1 : null,
+                obscureText: widget.obscure,
+                autofocus: widget.autofocus,
+                contextMenuBuilder: oneLine ? _menu : _defaultMenu,
+                style: text(tokens.ink),
+                cursorColor: tokens.accent,
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: true,
+                  fillColor: tokens.fill,
+                  hoverColor: Colors.transparent,
+                  hintText: widget.hint,
+                  hintStyle: text(tokens.mute),
+                  hintMaxLines: 10,
+                  constraints: const BoxConstraints(minHeight: 44),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 12 + max(1, tokens.borderWidth),
+                    vertical: 10,
+                  ),
+                  enabledBorder: border(tokens.line),
+                  focusedBorder: border(tokens.ink),
                 ),
-                enabledBorder: border(tokens.line),
-                focusedBorder: border(tokens.ink),
               ),
             ),
           ),

@@ -98,6 +98,33 @@ void main() {
   }
 
   group('capture', () {
+    testWidgets('pasted lines keep their words apart', (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => call.method == 'Clipboard.getData'
+            ? {'text': 'Read chapter 3\r\nand 4'}
+            : null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      final container = await show(tester);
+      await tapLabel(tester, 'Quick capture');
+      await pressWith(
+        tester,
+        LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.keyV,
+      );
+      await tapText(tester, 'Save to inbox');
+      expect(
+        container.read(inboxItemsProvider).single.text,
+        'Read chapter 3 and 4',
+      );
+    });
+
     for (final (text, chip, kind) in [
       ('Read chapter 3', null, CaptureKind.task),
       ('Lab tomorrow 15:00', null, CaptureKind.task),
