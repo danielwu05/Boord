@@ -28,7 +28,15 @@ class StoreDatabase {
           // Look again: another instance may have made the tables meanwhile.
           if (store._isEmpty()) {
             db.execute(_schema);
+            db.execute(_typed);
             db.execute('PRAGMA application_id = $_applicationId');
+            db.userVersion = _version;
+          } else if (db.userVersion == 1) {
+            db.execute(_typed);
+            db.execute(
+              'INSERT INTO typed SELECT DISTINCT t.type, c.hlc, c.id '
+              'FROM touched t JOIN commits c ON c.id = t.commit_id',
+            );
             db.userVersion = _version;
           }
         });
@@ -89,7 +97,8 @@ class StoreDatabase {
   /// "brrd" in ASCII. Marks the file as borrd's.
   static const _applicationId = 0x62727264;
 
-  static const _version = 1;
+  /// 2 added the table `typed`.
+  static const _version = 2;
 
   static const _schema = '''
     CREATE TABLE commits(
@@ -154,10 +163,21 @@ class StoreDatabase {
     ) WITHOUT ROWID;
   ''';
 
+  /// The commits that touched a type, in the order of the history. Derived.
+  static const _typed = '''
+    CREATE TABLE typed(
+      type TEXT NOT NULL,
+      hlc TEXT NOT NULL,
+      commit_id TEXT NOT NULL,
+      PRIMARY KEY(type, hlc, commit_id)
+    ) WITHOUT ROWID;
+  ''';
+
   static const derivedTables = [
     'parents',
     'heads',
     'touched',
+    'typed',
     'versions',
     'replaced',
     'records',

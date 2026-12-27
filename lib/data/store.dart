@@ -240,6 +240,9 @@ class Store {
   /// "Right after" means with that commit and everything it was made on top
   /// of. Changes that its device had not seen yet do not count.
   ///
+  /// Settings are the exception: only the ones that the commit changed go back,
+  /// since all of them together are one record.
+  ///
   /// Throws [ArgumentError] for an unknown commit, and [StateError] when
   /// earlier commits have not arrived, since the value is not known then.
   void restore(String commitId) => _restore(commitId);
@@ -391,40 +394,6 @@ class Store {
     return ops;
   }
 
-  /// The record as the commits in [past] left it, as a draft that also removes
-  /// the fields it has gained since.
-  _Draft _draftAt(String type, String id, Set<String> past) {
-    final newest = <String, (Hlc, String, Op)>{};
-    for (final row in _db.rows(
-      'SELECT commit_id FROM touched WHERE type = ? AND id = ?',
-      [type, id],
-    )) {
-      final commitId = row.single! as String;
-      if (!past.contains(commitId)) continue;
-      final commit = _load(commitId);
-      for (final op in commit.ops) {
-        if (op.type != type || op.id != id) continue;
-        // An operation is later than all it replaces, so the latest one is
-        // the current one.
-        final other = newest[op.field];
-        final order = other == null ? 1 : commit.hlc.compareTo(other.$1);
-        if (order > 0 || order == 0 && commitId.compareTo(other!.$2) > 0) {
-          newest[op.field] = (commit.hlc, commitId, op);
-        }
-      }
-    }
-    final draft = _Draft();
-    for (final field in _versions(type, id).keys) {
-      draft.fields[field] = null;
-    }
-    newest.forEach((field, version) {
-      final op = version.$3;
-      draft.fields[field] = op.removed ? null : canonicalJson(op.value);
-    });
-    draft.deleted = draft.fields.remove(deletedField) == 'true';
-    return draft;
-  }
-
   /// Stores [commit] unless it is already here. Returns whether it was new.
   bool _insert(Commit commit) {
     final known = _db.rows('SELECT 1 FROM commits WHERE id = ?', [commit.id]);
@@ -458,6 +427,9 @@ class Store {
       _db.run('INSERT INTO touched VALUES (?, ?, ?)', [type, id, commit.id]);
     }
     final hlc = commit.hlc.toString();
+    for (final type in {for (final op in commit.ops) op.type}) {
+      _db.run('INSERT INTO typed VALUES (?, ?, ?)', [type, hlc, commit.id]);
+    }
     for (final op in commit.ops) {
       for (final base in op.base) {
         final version = [op.type, op.id, op.field, base.toString()];

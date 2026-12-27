@@ -7,6 +7,7 @@ import 'package:borrd/data/store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'store_helpers.dart';
+import 'store_history_test.dart' show writeVersion1;
 
 /// Opens each path it is sent, writes to it, and answers with the device id or
 /// the error.
@@ -35,7 +36,26 @@ void _worker((int, SendPort) start) {
 
 void main() {
   // Set TMPDIR to run this on another disk; /tmp is often kept in memory.
-  test('instances that create the same database at once all succeed', () async {
+  for (final (name, prepare) in [
+    ('create the same database', (String path) {}),
+    (
+      'upgrade the same database',
+      (String path) {
+        final store = Store.memory(clock: FakeClock(DateTime.utc(2025)));
+        store.commit('Old', [
+          set('old', {'a': 1}),
+        ]);
+        writeVersion1(path, store);
+        store.close();
+      },
+    ),
+  ]) {
+    _test('instances that $name at once all succeed', prepare);
+  }
+}
+
+void _test(String name, void Function(String path) prepare) {
+  test(name, () async {
     const workers = 4;
     const rounds = 20;
     final dir = Directory.systemTemp.createTempSync('borrd_open');
@@ -51,6 +71,7 @@ void main() {
     final failures = <Object?>[];
     for (var round = 0; round < rounds; round++) {
       final path = '${dir.path}/$round.db';
+      prepare(path);
       for (final send in sends) {
         send.send(path);
       }
@@ -64,7 +85,9 @@ void main() {
       if (failures.isNotEmpty) continue;
       expect(devices, hasLength(1));
       final store = Store.open(path, clock: FakeClock(DateTime.utc(2026)));
-      expect(store.all('task'), hasLength(workers));
+      final tasks = store.all('task').length;
+      expect(tasks, greaterThanOrEqualTo(workers));
+      expect(store.historyPage(types: {'task'}), hasLength(tasks));
       store.close();
     }
     for (final send in sends) {
