@@ -4,28 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/repo.dart';
 import '../../shell/day_input.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'event_draft.dart';
+import 'event_editing.dart';
 
-/// What became of an event in the editor.
-sealed class EventChange {
-  const EventChange(this.event);
+export 'event_editing.dart' show EventChange, EventDeleted, EventSaved;
 
-  final CalEvent event;
-}
-
-class EventSaved extends EventChange {
-  const EventSaved(super.event);
-}
-
-/// Saving [event] again brings it back.
-class EventDeleted extends EventChange {
-  const EventDeleted(super.event);
-}
-
-enum _Choice { save, delete, discard }
+enum _Choice { save, discard }
 
 /// A new event of an hour, by default from the next full hour.
 CalEvent newEvent(DateTime now, {DateTime? start}) {
@@ -45,55 +33,54 @@ CalEvent newEvent(DateTime now, {DateTime? start}) {
 /// nothing was stored.
 Future<EventChange?> editEvent(BuildContext context, CalEvent event) async {
   final container = ProviderScope.containerOf(context, listen: false);
-  final repo = container.read(calEventRepoProvider);
-  final base = event.id.isEmpty ? event : repo.get(event.id) ?? event;
-  final draft = EventDraft(
-    base,
+  final repos = container.read(reposProvider);
+  // The page can be gone when a dialog closes. This lasts, so what was typed
+  // can still be shown again.
+  final above = Navigator.of(context, rootNavigator: true).context;
+
+  EventEditing open(CalEvent event, {bool saved = false}) => EventEditing(
+    repos,
+    event.id.isEmpty
+        ? event
+        : repos.of(RecordTypes.calEvent).get(event.id) ?? event,
+    wasSaved: saved,
     time24: container.read(settingsProvider).time24,
   );
 
-  EventChange? save() {
-    final result = draft.result;
-    if (draft.isNew) {
-      return EventSaved(
-        repo.save(result, message: 'Added the event "${result.title}"'),
-      );
-    }
-    if (result == base) return null;
-    return EventSaved(
-      repo.save(
-        result,
-        base: base,
-        message: 'Changed the event "${result.title}"',
-      ),
-    );
-  }
-
+  var editing = open(event);
+  EventChange? stored;
   while (true) {
-    var choice = await showBorrdDialog<_Choice>(
-      context,
+    if (!above.mounted) return stored;
+    final draft = editing.draft;
+    var done = await showBorrdDialog<EventDone>(
+      above,
       title: draft.isNew ? 'New event' : 'Edit event',
-      builder: (_) => _Editor(draft),
+      builder: (_) => _Editor(editing),
     );
-    if (choice == null) {
-      if (!draft.isChanged) return null;
-      if (!context.mounted) return draft.problem == null ? save() : null;
-      choice = await _askAboutChanges(context, draft);
+    if (done == null) {
+      if (!draft.isChanged) return stored;
+      if (!above.mounted) return stored;
+      switch (await _askAboutChanges(above, draft)) {
+        case _Choice.discard:
+          return stored;
+        case _Choice.save:
+          done = editing.save();
+        case null:
+      }
+      // Back to the editor, which says what went wrong.
+      if (done == null) continue;
     }
-    switch (choice) {
-      case _Choice.save:
-        return save();
-      case _Choice.discard:
-        return null;
-      case _Choice.delete:
-        final last = repo.get(base.id);
-        if (last == null) return null;
-        repo.delete(last.id, message: 'Deleted the event "${last.title}"');
-        return EventDeleted(last);
+    switch (done.change) {
       case null:
-        break;
+        return stored;
+      case EventDeleted():
+        return done.change;
+      case EventSaved(:final event):
+        stored = done.change;
+        // The notes may have been changed on another device meanwhile.
+        editing = open(event, saved: true);
+        if (editing.conflict == null) return stored;
     }
-    if (!context.mounted) return null;
   }
 }
 
@@ -133,16 +120,16 @@ Future<_Choice?> _askAboutChanges(BuildContext context, EventDraft draft) =>
     );
 
 class _Editor extends StatefulWidget {
-  const _Editor(this.draft);
+  const _Editor(this.editing);
 
-  final EventDraft draft;
+  final EventEditing editing;
 
   @override
   State<_Editor> createState() => _EditorState();
 }
 
 class _EditorState extends State<_Editor> {
-  late final draft = widget.draft;
+  late final draft = widget.editing.draft;
   late final _end = TextEditingController(text: draft.endTime);
 
   /// Problems are shown once the user tried to save.
@@ -162,15 +149,27 @@ class _EditorState extends State<_Editor> {
 
   void _save() {
     if (draft.problem == null) {
-      Navigator.pop(context, _Choice.save);
+      _finish(widget.editing.save);
     } else {
       setState(() => _tried = true);
     }
   }
 
+  /// Closes the dialog once [store] has worked.
+  void _finish(EventDone? Function() store) {
+    final done = store();
+    if (done == null) return setState(() {});
+    Navigator.pop(context, done);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final problem = _tried ? draft.problem : null;
+    final editing = widget.editing;
+    final problem = (_tried ? draft.problem : null) ?? editing.failure;
+    final happened = editing.wasSaved
+        ? 'Your changes are saved, but the notes were changed on another '
+              'device meanwhile.'
+        : 'The notes were changed on several devices.';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -234,6 +233,18 @@ class _EditorState extends State<_Editor> {
             ),
           ),
         ),
+        if (editing.conflict != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                '$happened All versions are below: keep what you want and '
+                'save.',
+                style: body(context, weight: FontWeight.w700),
+              ),
+            ),
+          ),
         Field(
           label: 'Notes',
           child: TextInput(
@@ -270,7 +281,7 @@ class _EditorState extends State<_Editor> {
               Btn(
                 'Delete',
                 icon: Icons.delete_outline,
-                onPressed: () => Navigator.pop(context, _Choice.delete),
+                onPressed: () => _finish(widget.editing.delete),
               ),
           ],
         ),

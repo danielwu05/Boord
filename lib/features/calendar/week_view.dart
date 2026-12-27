@@ -211,12 +211,10 @@ class _AgendaDay extends ConsumerWidget {
                   _ => goTo(context, 'schedule'),
                 },
               ),
-          if (items.isEmpty && !unplaced)
-            Empty(
-              off.isEmpty || plan.items.isEmpty
-                  ? 'Free day'
-                  : 'Nothing matches the filters',
-            ),
+          if (hidesAll(plan, off))
+            const Empty(nothingMatches)
+          else if (items.isEmpty && !unplaced)
+            const Empty('Free day'),
         ],
       ),
     );

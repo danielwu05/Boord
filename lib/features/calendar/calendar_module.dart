@@ -38,12 +38,15 @@ class CalendarModule extends FeatureModule {
       SearchHit.run(
         kind: SearchHit.actions,
         title: 'New event',
-        onOpen: (context) {
-          final clock = ProviderScope.containerOf(
-            context,
-            listen: false,
-          ).read(clockProvider);
-          editEvent(context, newEvent(clock.now()));
+        onOpen: (context) async {
+          final container = ProviderScope.containerOf(context, listen: false);
+          final now = container.read(clockProvider).now();
+          final change = await editEvent(context, newEvent(now));
+          if (change case EventSaved(:final event)) {
+            container
+                .read(calendarLookProvider.notifier)
+                .reveal(event.category);
+          }
         },
       ),
     if (query.isNotEmpty) ..._events(ref, query),

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:borrd/core/clock.dart';
 import 'package:borrd/core/day.dart';
 import 'package:borrd/data/models.dart';
+import 'package:borrd/data/record.dart';
 import 'package:borrd/data/repo.dart';
 import 'package:borrd/data/store.dart';
 import 'package:borrd/shell/nav.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/pump.dart';
+import '../diary/helpers.dart' show FailingStore, sync;
 
 /// The Saturday that tests take place on.
 final testDay = Day.of(testTime);
@@ -26,12 +28,30 @@ class TestData {
       repos.dispose();
       store.close();
     });
-    useStore(store, clock: clock);
+    useStore(failing, clock: clock);
   }
 
   final FakeClock clock;
   late final Store store;
   late final Repos repos;
+
+  /// What the app writes to, so that its writes can be made to fail.
+  late final failing = FailingStore(store);
+
+  /// Another device that changes the notes of [event] without knowing of the
+  /// notes written [here].
+  void conflict(CalEvent event, {required String here, required String there}) {
+    final other = Store.memory(clock: clock, device: 'b');
+    sync(store, other);
+    store.commit('here', [
+      Change.set('event', event.id, {'notes': here}),
+    ]);
+    other.commit('there', [
+      Change.set('event', event.id, {'notes': there}),
+    ]);
+    sync(other, store);
+    other.close();
+  }
 
   T save<T extends Model>(T item) =>
       repos.commit('test', (batch) => batch.save(item));

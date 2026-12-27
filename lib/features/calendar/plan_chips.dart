@@ -192,14 +192,28 @@ class _ReviewDetailsState extends ConsumerState<_ReviewDetails> {
               small: true,
               onPressed: () => setState(() => _all = true),
             ),
+          if (plan.waitingReviews > 0)
+            Text(
+              waitingText(
+                plan.reviewCount,
+                plan.waitingReviews,
+                limit: ref.watch(settingsProvider.select((s) => s.dailyCap)),
+              ),
+              style: quiet,
+            ),
           if (plan.unplacedMinutes > 0)
             Text(
               '${full(plan.unplacedMinutes)} min do not fit in this day.',
               style: quiet,
             ),
-          if (plan.day == today)
-            Btn('Start', small: true, onPressed: () => goTo(context, 'review'))
-          else if (reviews.recall case final recall?)
+          if (plan.day == today) ...[
+            if (plan.reviewCount > 0)
+              Btn(
+                'Start',
+                small: true,
+                onPressed: () => goTo(context, 'review'),
+              ),
+          ] else if (reviews.recall case final recall?)
             Text(
               'Recall about ${(recall * 100).round()}% by then',
               style: quiet,
@@ -235,15 +249,26 @@ class DayChips extends StatelessWidget {
         ReviewChip.unplaced(plan, key: const ValueKey('unplaced')),
       for (final item in shownItems(plan, off))
         PlanChip(key: itemKey(item), item: item, plan: plan, onEvent: onEvent),
+      if (hidesAll(plan, off)) const Empty(nothingMatches),
     ],
   );
 }
 
-/// Whether there are reviews to show, but no time for any of them.
+/// Whether there are reviews to show, but no time for any of them, or none that
+/// the daily limit still allows.
 bool hasUnplacedOnly(DayPlan plan, Set<Category> off) =>
-    plan.reviewCount > 0 &&
+    plan.reviewCount + plan.waitingReviews > 0 &&
     !off.contains(Category.review) &&
     !plan.items.any((item) => item is PlannedReview);
+
+/// Whether the filters leave nothing of a day that has something.
+bool hidesAll(DayPlan plan, Set<Category> off) =>
+    plan.items.length + plan.reviewCount + plan.waitingReviews > 0 &&
+    !showsAny(plan, off);
+
+/// Whether the filters leave something of a day.
+bool showsAny(DayPlan plan, Set<Category> off) =>
+    hasUnplacedOnly(plan, off) || shownItems(plan, off).isNotEmpty;
 
 /// Keeps what is open while the plan changes around it.
 Key itemKey(PlanItem item) => ValueKey(switch (item) {

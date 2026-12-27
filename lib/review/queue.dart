@@ -117,7 +117,10 @@ ReviewQueue buildQueue({
       QueueItem(
         itemId: id,
         kind: kind,
-        method: _suggested(kind, history.lastReview(kind, id, now)!.method),
+        method: suggestedMethod(
+          kind,
+          history.lastReview(kind, id, now)!.method,
+        ),
         due: state.due,
         recall: engine.recall(state, now),
       ),
@@ -171,8 +174,11 @@ ReviewQueue buildQueue({
   );
 }
 
-ReviewMethod _suggested(ItemKind kind, ReviewMethod last) => switch (last) {
-  _ when kind == ItemKind.card => ReviewMethod.card,
-  ReviewMethod.session || ReviewMethod.card => ReviewMethod.blurt,
-  _ => last,
-};
+/// The way to review an item next when its last review was [last]; see
+/// [QueueItem.method].
+ReviewMethod suggestedMethod(ItemKind kind, ReviewMethod last) =>
+    switch (last) {
+      _ when kind == ItemKind.card => ReviewMethod.card,
+      ReviewMethod.session || ReviewMethod.card => ReviewMethod.blurt,
+      _ => last,
+    };

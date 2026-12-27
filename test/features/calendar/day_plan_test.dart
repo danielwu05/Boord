@@ -5,6 +5,8 @@ import 'package:borrd/data/providers.dart';
 import 'package:borrd/data/settings.dart';
 import 'package:borrd/data/store.dart';
 import 'package:borrd/features/calendar/day_plan.dart';
+import 'package:borrd/features/calendar/review_forecast.dart';
+import 'package:borrd/review/queue.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -198,6 +200,129 @@ void main() {
     expect(details.recall, closeTo(0.9, 0.05));
   });
 
+  void review(
+    String id,
+    DateTime at, {
+    ItemKind kind = ItemKind.topic,
+    int grade = 3,
+  }) => container
+      .read(reviewRepoProvider)
+      .save(
+        Review(
+          id: '',
+          itemId: id,
+          kind: kind,
+          grade: grade,
+          at: at.toUtc(),
+          method: kind == ItemKind.card ? ReviewMethod.card : ReviewMethod.quiz,
+        ),
+        message: 'm',
+      );
+  (int, int) counts(DayPlan plan) => (plan.reviewCount, plan.waitingReviews);
+
+  test('what the daily limit leaves is carried to the next days', () async {
+    settings((s) => s.copyWith(dailyCap: 2));
+    for (var i = 0; i < 5; i++) {
+      review(topic('Topic $i').id, _today.addDays(-60).at(9));
+    }
+    expect(counts(await plan(_today)), (2, 3));
+    // Asked for out of order.
+    expect(counts(await plan(_today.addDays(3))), (0, 0));
+    final next = await plan(_today.addDays(1));
+    expect(counts(next), (2, 1));
+    expect(next.reviewMinutes, 16);
+    expect(counts(await plan(_today.addDays(2))), (1, 0));
+    // Each item is on one day only.
+    final names = [
+      for (var i = 0; i < 3; i++)
+        for (final t
+            in container.read(dayReviewsProvider(_today.addDays(i))).topics)
+          t.topic!.name,
+    ]..sort();
+    expect(names, [for (var i = 0; i < 5; i++) 'Topic $i']);
+    // The change of a setting counts at once.
+    settings((s) => s.copyWith(dailyCap: 0));
+    expect(counts(await plan(_today)), (5, 0));
+    expect(counts(await plan(_today.addDays(1))), (0, 0));
+  });
+
+  test('what is done today counts toward the limit', () async {
+    settings((s) => s.copyWith(dailyCap: 2));
+    final ids = [for (var i = 0; i < 5; i++) topic('Topic $i').id];
+    for (final id in ids) {
+      review(id, _today.addDays(-60).at(9));
+    }
+    review(ids.first, _today.at(10), grade: 4);
+    expect(counts(await plan(_today)), (1, 3));
+    expect(counts(await plan(_today.addDays(1))), (2, 1));
+    review(ids[1], _today.at(11), grade: 4);
+    expect(counts(await plan(_today)), (0, 3));
+    expect(counts(await plan(_today.addDays(1))), (2, 1));
+  });
+
+  test('a day takes the same items as its queue will', () async {
+    settings((s) => s.copyWith(dailyCap: 3, newPerDay: 0));
+    final subject = topic('Subject').id;
+    newCards(subject, 4);
+    final cards = [for (final c in container.read(flashcardsProvider)) c.id];
+    for (final (i, id) in cards.indexed) {
+      review(id, _today.at(4 + i), kind: ItemKind.card, grade: 4);
+    }
+    for (var i = 0; i < 4; i++) {
+      review(topic('Topic $i').id, _today.at(4 + i, 30), grade: 4);
+    }
+    var day = _today.addDays(1);
+    while ((await plan(day)).reviewCount == 0) {
+      day = day.addDays(1);
+    }
+    final p = await plan(day);
+    expect(counts(p), (3, 5));
+    final queue = buildQueue(
+      engine: container.read(reviewEngineProvider),
+      cards: container.read(flashcardsProvider),
+      topics: container.read(topicsProvider),
+      history: container.read(reviewHistoryProvider),
+      now: day.at(12),
+      today: day,
+      dailyCap: 3,
+      newPerDay: 0,
+    );
+    expect(p.reviewMinutes, queue.minutes);
+    final forecast = ReviewForecast(
+      engine: container.read(reviewEngineProvider),
+      today: _today,
+      dailyLimit: 3,
+      cards: container.read(flashcardsProvider),
+      topics: container.read(topicsProvider),
+      postponed: const [],
+      history: container.read(reviewHistoryProvider),
+      now: clock.now(),
+    ).on(day).queue;
+    List<String> ids(List<QueueItem> items) => [
+      for (final i in items) i.itemId,
+    ];
+    expect(ids(forecast.dueCards), ids(queue.dueCards));
+    expect(ids(forecast.dueTopics), ids(queue.dueTopics));
+    expect(forecast.dueCards, isNotEmpty);
+    expect(forecast.dueTopics, isNotEmpty);
+  });
+
+  test('works out the midnights of a day once, not for each event', () async {
+    Future<int> asked(Day day) async {
+      final counted = _CountedDay(day);
+      await plan(counted);
+      return counted.count.single;
+    }
+
+    // Two days, since a plan is kept.
+    event('First', _today.addDays(3).at(9), _today.addDays(3).at(10));
+    final few = await asked(_today.addDays(3));
+    for (var i = 0; i < 100; i++) {
+      event('More', _today.addDays(20).at(9), _today.addDays(20).at(10));
+    }
+    expect(await asked(_today.addDays(4)), lessThanOrEqualTo(few));
+  });
+
   test('reviews are grouped by topic, most first', () async {
     final a = topic('Algebra'), b = topic('Biology');
     newCards(a.id, 2);
@@ -241,4 +366,39 @@ void main() {
       );
     }
   });
+}
+
+/// Counts how often a time on the day, or on one near it, is worked out.
+class _CountedDay implements Day {
+  _CountedDay(this._day, [List<int>? count]) : count = count ?? [0];
+
+  final Day _day;
+  final List<int> count;
+
+  @override
+  DateTime at(int hour, [int minute = 0]) {
+    count[0]++;
+    return _day.at(hour, minute);
+  }
+
+  @override
+  Day addDays(int days) => _CountedDay(_day.addDays(days), count);
+  @override
+  int get year => _day.year;
+  @override
+  int get month => _day.month;
+  @override
+  int get date => _day.date;
+  @override
+  String get key => _day.key;
+  @override
+  int get weekday => _day.weekday;
+  @override
+  int diff(Day other) => _day.diff(other);
+  @override
+  int compareTo(Day other) => _day.compareTo(other);
+  @override
+  bool operator ==(Object other) => _day == other;
+  @override
+  int get hashCode => _day.hashCode;
 }

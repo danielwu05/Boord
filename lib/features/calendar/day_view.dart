@@ -75,6 +75,7 @@ class DayView extends ConsumerWidget {
                 ],
               ),
             ),
+          if (hidesAll(plan, off)) const Empty(nothingMatches),
           for (var hour = first; hour <= last; hour++)
             _Slot(
               key: ValueKey(hour),

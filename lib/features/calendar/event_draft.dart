@@ -7,10 +7,11 @@ import '../../shell/format.dart';
 /// An event while it is being edited. Times are kept as the user reads them on
 /// a clock, so that a clock change does not move them.
 class EventDraft {
-  /// Starts from [event], which is a new one while its id is empty.
-  EventDraft(this.event, {required this.time24})
+  /// Starts from [event], which is a new one while its id is empty. [notes]
+  /// replaces its notes, when those have several versions.
+  EventDraft(this.event, {required this.time24, String? notes})
     : title = event.title,
-      notes = event.notes,
+      notes = notes ?? event.notes,
       category = event.category,
       startDay = Day.of(event.start),
       endDay = Day.of(event.end),

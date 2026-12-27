@@ -4,6 +4,7 @@ import '../../core/day.dart';
 import '../../data/models.dart';
 import '../../data/settings.dart';
 import '../../shell/format.dart';
+import '../../ui/ui.dart' show full;
 import 'day_plan.dart';
 
 /// The calendar's filters, in order.
@@ -13,6 +14,8 @@ const filterNames = {
   Category.personal: 'Personal',
   Category.review: 'Reviews',
 };
+
+const nothingMatches = 'Nothing matches the filters';
 
 /// What to call [item], which may have no title.
 String itemName(PlanItem item) => switch (item) {
@@ -37,6 +40,20 @@ String itemTime(
   if (!range || !item.end.isAfter(item.start)) return time(item.start);
   return '${time(item.start)}–${time(item.end)}';
 }
+
+/// Says that the daily [limit] leaves [waiting] reviews for later, besides the
+/// [count] of the day.
+String waitingText(int count, int waiting, {required int limit}) {
+  final waits = waiting == 1 ? 'waits' : 'wait';
+  final because = 'because of your limit of ${full(limit)} a day.';
+  return count == 0
+      ? 'No reviews are left today. ${full(waiting)} $waits $because'
+      : '${reviews(count)}. ${full(waiting)} more $waits $because';
+}
+
+/// `1 review`, `20 reviews`.
+String reviews(int count) =>
+    '${full(count)} ${count == 1 ? 'review' : 'reviews'}';
 
 /// Whether [item] is on [day] from its start to its end, or began earlier.
 bool hasNoSlot(PlanItem item, Day day) =>

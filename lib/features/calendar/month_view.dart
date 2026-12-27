@@ -11,6 +11,7 @@ import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'calendar_text.dart';
 import 'day_plan.dart';
+import 'plan_chips.dart';
 
 /// The month around [day]. Every day opens on tap.
 class MonthView extends ConsumerWidget {
@@ -37,6 +38,10 @@ class MonthView extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: gap,
       children: [
+        if (off.isNotEmpty)
+          _NothingMatches([
+            for (var i = 0; i < weeks * 7; i++) first.addDays(i),
+          ], off),
         ExcludeSemantics(
           child: Row(
             children: [
@@ -71,6 +76,23 @@ class MonthView extends ConsumerWidget {
           ),
       ],
     );
+  }
+}
+
+/// Says so when the filters leave nothing of all [days] together.
+class _NothingMatches extends ConsumerWidget {
+  const _NothingMatches(this.days, this.off);
+
+  final List<Day> days;
+  final Set<Category> off;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final plans = [for (final day in days) ref.watch(dayPlanProvider(day))];
+    return plans.any((plan) => hidesAll(plan, off)) &&
+            !plans.any((plan) => showsAny(plan, off))
+        ? const Empty(nothingMatches)
+        : const SizedBox.shrink();
   }
 }
 
@@ -135,7 +157,7 @@ class _DayCell extends ConsumerWidget {
       label: [
         formatLongDay(day, order),
         items.length == 1 ? '1 item' : '${items.length} items',
-        if (hasReviews) '${plan.reviewCount} reviews',
+        if (hasReviews) reviews(plan.reviewCount),
       ].join(', '),
       radius: tokens.r3,
       builder: (_, active) => Opacity(

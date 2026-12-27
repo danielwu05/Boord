@@ -8,7 +8,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/repo.dart';
 import '../../review/placement.dart';
-import '../../review/queue.dart';
+import 'review_forecast.dart';
 
 /// Something at a time of the day. [start] and [end] are local, and lie
 /// outside the day when it goes on across midnight.
@@ -89,6 +89,7 @@ class DayPlan {
     required this.day,
     this.items = const [],
     this.reviewCount = 0,
+    this.waitingReviews = 0,
     this.reviewMinutes = 0,
     this.unplacedMinutes = 0,
   });
@@ -98,9 +99,13 @@ class DayPlan {
   /// By start: events, weekly blocks (review windows too) and placed reviews.
   final List<PlanItem> items;
 
-  /// The cards and topics to review: the queue for today, what comes due on
-  /// the day for later ones, and 0 for past days.
+  /// The cards and topics to review, within the daily limit: the queue for
+  /// today, a forecast for later days (see [ReviewForecast]), and 0 for past
+  /// ones.
   final int reviewCount;
+
+  /// How many more wait for a later day because of the daily limit.
+  final int waitingReviews;
 
   /// The time they are expected to take.
   final int reviewMinutes;
@@ -128,6 +133,7 @@ class DayPlan {
       other is DayPlan &&
       other.day == day &&
       other.reviewCount == reviewCount &&
+      other.waitingReviews == waitingReviews &&
       other.reviewMinutes == reviewMinutes &&
       other.unplacedMinutes == unplacedMinutes &&
       listEquals(other.items, items);
@@ -141,9 +147,11 @@ class DayPlan {
 /// The first time in the life of the app, reviews are added just after the
 /// first frame, because building the review queue takes a moment.
 final dayPlanProvider = Provider.autoDispose.family<DayPlan, Day>((ref, day) {
+  // Once for all events, since local times are slow to work out.
+  final from = day.at(0), to = day.addDays(1).at(0);
   final events = [
     for (final event in ref.watch(calEventsProvider))
-      if (_touches(event, day)) event,
+      if (touches(event, from, to)) event,
   ];
   final blocks = ref.watch(scheduleBlocksProvider);
   final (useWindows, useFreeTime, protectBusy) = ref.watch(
@@ -152,7 +160,7 @@ final dayPlanProvider = Provider.autoDispose.family<DayPlan, Day>((ref, day) {
     ),
   );
   final today = ref.watch(todayProvider);
-  final queue = ref.watch(_queueProvider(day));
+  final (:queue, :waiting) = ref.watch(_queueProvider(day));
 
   final minutes = queue.minutes;
   var placed = const <PlacedReview>[];
@@ -189,6 +197,7 @@ final dayPlanProvider = Provider.autoDispose.family<DayPlan, Day>((ref, day) {
     day: day,
     items: List.unmodifiable([for (final (_, item) in sorted) item]),
     reviewCount: queue.dueCards.length + queue.dueTopics.length,
+    waitingReviews: waiting,
     reviewMinutes: minutes,
     unplacedMinutes: unplacedMinutes(minutes, placed),
   );
@@ -202,8 +211,8 @@ class DayReviews {
   /// null.
   final List<({Topic? topic, int count})> topics;
 
-  /// The average chance, from 0 to 1, that an item is still remembered when it
-  /// comes due. For today it is the chance now. Null when all are new.
+  /// The average chance, from 0 to 1, that an item is still remembered on the
+  /// day. For today it is the chance now. Null when all are new.
   final double? recall;
 }
 
@@ -212,7 +221,7 @@ final dayReviewsProvider = Provider.autoDispose.family<DayReviews, Day>((
   ref,
   day,
 ) {
-  final queue = ref.watch(_queueProvider(day));
+  final queue = ref.watch(_queueProvider(day)).queue;
   final cards = {for (final c in ref.watch(flashcardsProvider)) c.id: c};
   final topics = {for (final t in ref.watch(topicsProvider)) t.id: t};
   final counts = <Topic?, int>{};
@@ -242,13 +251,12 @@ final dayReviewsProvider = Provider.autoDispose.family<DayReviews, Day>((
   );
 });
 
-bool _touches(CalEvent event, Day day) {
-  final from = day.at(0), to = day.addDays(1).at(0);
-  // The end does not belong to an event, but one without a length still has a
-  // start.
-  return event.start.isBefore(to) &&
-      (event.end.isAfter(from) || !event.start.isBefore(from));
-}
+/// Whether [event] is on the days between the midnights [from] and [to].
+bool touches(CalEvent event, DateTime from, DateTime to) =>
+    // The end does not belong to an event, but one without a length still has
+    // a start.
+    event.start.isBefore(to) &&
+    (event.end.isAfter(from) || !event.start.isBefore(from));
 
 /// [block] as it falls on [day], also when it began the day before.
 List<PlannedBlock> _on(ScheduleBlock block, Day day) {
@@ -266,70 +274,26 @@ List<PlannedBlock> _on(ScheduleBlock block, Day day) {
   return result;
 }
 
-const _nothing = ReviewQueue(
-  dueCards: [],
-  dueTopics: [],
-  overdue: [],
-  postponed: [],
-);
-
-final _queueProvider = Provider.autoDispose.family<ReviewQueue, Day>((
-  ref,
-  day,
-) {
+final _queueProvider = Provider.autoDispose.family<DayQueue, Day>((ref, day) {
   final order = day.compareTo(ref.watch(todayProvider));
-  if (order < 0 || !ref.watch(_startedProvider)) return _nothing;
-  return order == 0
-      ? ref.watch(reviewQueueProvider)
-      : ref.watch(_laterProvider)[day] ?? _nothing;
+  if (order < 0 || !ref.watch(_startedProvider)) return noReviews;
+  if (order > 0) return ref.watch(_forecastProvider).on(day);
+  final queue = ref.watch(reviewQueueProvider);
+  return (queue: queue, waiting: queue.postponed.length);
 });
 
-/// What comes due after today, by day.
-final _laterProvider = Provider.autoDispose<Map<Day, ReviewQueue>>((ref) {
-  final history = ref.watch(reviewHistoryProvider);
-  final engine = ref.watch(reviewEngineProvider);
-  final tomorrow = ref.watch(todayProvider).addDays(1).at(0);
-  final now = ref.watch(clockProvider).now();
-  final cards = <Day, List<QueueItem>>{}, topics = <Day, List<QueueItem>>{};
-  void add(Map<Day, List<QueueItem>> days, ItemKind kind, String id) {
-    final state = history.stateOf(kind, id, engine, now);
-    if (state == null || state.due.isBefore(tomorrow)) return;
-    (days[Day.of(state.due)] ??= []).add(
-      QueueItem(
-        itemId: id,
-        kind: kind,
-        method: _methodFor(kind, history.lastReview(kind, id, now)!.method),
-        due: state.due,
-        recall: engine.recall(state, state.due),
-      ),
-    );
-  }
-
-  for (final card in ref.watch(flashcardsProvider)) {
-    add(cards, ItemKind.card, card.id);
-  }
-  for (final topic in ref.watch(topicsProvider)) {
-    add(topics, ItemKind.topic, topic.id);
-  }
-  return {
-    for (final day in {...cards.keys, ...topics.keys})
-      day: ReviewQueue(
-        dueCards: cards[day] ?? const [],
-        dueTopics: topics[day] ?? const [],
-        overdue: const [],
-        postponed: const [],
-      ),
-  };
-});
-
-/// As the queue will suggest it on the day; see [QueueItem.method].
-ReviewMethod _methodFor(ItemKind kind, ReviewMethod last) =>
-    kind == ItemKind.card
-    ? ReviewMethod.card
-    : switch (last) {
-        ReviewMethod.session || ReviewMethod.card => ReviewMethod.blurt,
-        _ => last,
-      };
+final _forecastProvider = Provider.autoDispose<ReviewForecast>(
+  (ref) => ReviewForecast(
+    engine: ref.watch(reviewEngineProvider),
+    today: ref.watch(todayProvider),
+    dailyLimit: ref.watch(settingsProvider.select((s) => s.dailyCap)),
+    cards: ref.watch(flashcardsProvider),
+    topics: ref.watch(topicsProvider),
+    postponed: ref.watch(reviewQueueProvider).postponed,
+    history: ref.watch(reviewHistoryProvider),
+    now: ref.watch(clockProvider).now(),
+  ),
+);
 
 /// Whether the first frame that asked for reviews has been drawn.
 final _startedProvider = NotifierProvider<_Started, bool>(_Started.new);

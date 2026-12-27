@@ -1,5 +1,6 @@
 import 'package:borrd/core/day.dart';
 import 'package:borrd/data/models.dart';
+import 'package:borrd/data/providers.dart';
 import 'package:borrd/data/repo.dart';
 import 'package:borrd/data/settings.dart';
 import 'package:borrd/features/calendar/agenda_block.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/pump.dart';
+import '../../helpers/shell.dart';
 import 'helpers.dart';
 
 const _long =
@@ -27,7 +29,7 @@ void main() {
     Size size = desktop,
     Object? args,
   }) async {
-    await pumpAt(tester, inShell(const CalendarPage(), args: args), size: size);
+    await pumpAt(tester, appPage('calendar', args: args), size: size);
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
   }
 
@@ -127,6 +129,313 @@ void main() {
     expect(data.events.single, event);
     expect(find.text('12:00 Dentist'), findsOneWidget);
     expect(find.text('Undo'), findsNothing);
+  });
+
+  group('when nothing can be written', () {
+    testWidgets('a new event stays in its dialog', (tester) async {
+      final data = TestData();
+      await show(tester);
+      await press(tester, find.text('Event'));
+      await tester.enterText(input('Title'), 'Dentist');
+      data.failing.failing = true;
+      await press(tester, find.text('Add event'));
+      expect(find.textContaining('This could not be saved.'), findsOneWidget);
+      expect(find.text('Dentist'), findsOneWidget);
+      data.failing.failing = false;
+      await press(tester, find.text('Add event'));
+      expect(data.events.single.title, 'Dentist');
+      expect(find.text('New event'), findsNothing);
+    });
+
+    testWidgets('Save on closing goes back to the editor', (tester) async {
+      final data = TestData();
+      data.event('Old', testDay.at(12), testDay.at(13));
+      await show(tester);
+      await press(tester, find.text('12:00 Old'));
+      await tester.enterText(input('Title'), 'Typed');
+      await press(tester, find.text('Close'));
+      data.failing.failing = true;
+      await press(tester, find.text('Save'));
+      expect(find.text('Edit event'), findsOneWidget);
+      expect(find.text('Typed'), findsOneWidget);
+      expect(find.textContaining('This could not be saved.'), findsOneWidget);
+      data.failing.failing = false;
+      await press(tester, find.text('Save'));
+      expect(data.events.single.title, 'Typed');
+    });
+
+    testWidgets('deleting and its undo say so', (tester) async {
+      final data = TestData();
+      final event = data.event('Old', testDay.at(12), testDay.at(13));
+      await show(tester);
+      await press(tester, find.text('12:00 Old'));
+      data.failing.failing = true;
+      await press(tester, find.text('Delete'));
+      expect(find.textContaining('This could not be deleted.'), findsOneWidget);
+      expect(data.events, hasLength(1));
+      data.failing.failing = false;
+      await press(tester, find.text('Delete'));
+      data.failing.failing = true;
+      await press(tester, find.text('Undo'));
+      expect(find.textContaining('This could not be undone.'), findsOneWidget);
+      data.failing.failing = false;
+      await press(tester, find.text('Undo'));
+      expect(data.events, [event]);
+    });
+  });
+
+  group('notes changed on two devices', () {
+    String notes(WidgetTester tester) =>
+        tester.widget<EditableText>(input('Notes')).controller.text;
+
+    /// As when another page listens: the provider then keeps its old list until
+    /// the app has been told of a change.
+    void holdConflicts(WidgetTester tester) =>
+        containerOf(tester).listen(conflictsProvider, (_, _) {});
+
+    testWidgets('are both shown and settled in one commit', (tester) async {
+      final data = TestData();
+      final event = data.event('Exam', testDay.at(12), testDay.at(13));
+      data.conflict(event, here: 'Mine', there: 'Theirs');
+      await show(tester);
+      await press(tester, find.text('12:00 Exam'));
+      expect(notes(tester), allOf(contains('Mine'), contains('Theirs')));
+      expect(find.textContaining('changed on several devices'), findsOneWidget);
+      // Looking does not settle it.
+      await press(tester, find.text('Close'));
+      expect(data.store.conflicts(), hasLength(1));
+
+      final before = data.messages.length;
+      await press(tester, find.text('12:00 Exam'));
+      await tester.enterText(input('Title'), 'Oral exam');
+      await tester.enterText(input('Notes'), 'Mine');
+      await press(tester, find.text('Save'));
+      expect(data.events.single.title, 'Oral exam');
+      expect(data.events.single.notes, 'Mine');
+      expect(data.store.conflicts(), isEmpty);
+      expect(data.messages, hasLength(before + 1));
+      expect(find.text('Edit event'), findsNothing);
+
+      // The next edit starts from the settled text.
+      await press(tester, find.text('12:00 Oral exam'));
+      await tester.enterText(input('Notes'), 'Mine too');
+      await press(tester, find.text('Save'));
+      expect(data.events.single.notes, 'Mine too');
+      expect(data.store.conflicts(), isEmpty);
+    });
+
+    testWidgets('both texts can be kept as they are shown', (tester) async {
+      final data = TestData();
+      final event = data.event('Exam', testDay.at(12), testDay.at(13));
+      data.conflict(event, here: 'Mine', there: 'Theirs');
+      await show(tester);
+      await press(tester, find.text('12:00 Exam'));
+      final shown = notes(tester);
+      await press(tester, find.text('Save'));
+      expect(data.events.single.notes, shown);
+      expect(data.store.conflicts(), isEmpty);
+    });
+
+    for (final (what, field, text) in [
+      ('the notes', 'Notes', 'Typed'),
+      ('only the title', 'Title', 'Oral exam'),
+    ]) {
+      testWidgets('while the editor is open, with $what edited', (
+        tester,
+      ) async {
+        final data = TestData();
+        final event = data.event('Exam', testDay.at(12), testDay.at(13));
+        await show(tester);
+        await press(tester, find.text('12:00 Exam'));
+        holdConflicts(tester);
+        await tester.enterText(input(field), text);
+        // Just before saving, so the app has not been told of it yet.
+        data.conflict(event, here: 'Mine', there: 'Theirs');
+        await press(tester, find.text('Save'));
+        expect(find.textContaining('Your changes are saved'), findsOneWidget);
+        expect(notes(tester), contains('Theirs'));
+        expect(notes(tester), contains(field == 'Notes' ? text : 'Mine'));
+        await tester.enterText(input('Notes'), 'Joined');
+        await press(tester, find.text('Save'));
+        expect(data.events.single.notes, 'Joined');
+        expect(data.store.conflicts(), isEmpty);
+        expect(find.text('Edit event'), findsNothing);
+      });
+    }
+
+    testWidgets('are found in the moment they arrive', (tester) async {
+      final data = TestData();
+      final event = data.event('Exam', testDay.at(12), testDay.at(13));
+      await show(tester);
+      holdConflicts(tester);
+      final chip = tester.widget<EventChip>(
+        find.widgetWithText(EventChip, '12:00 Exam'),
+      );
+      data.conflict(event, here: 'Mine', there: 'Theirs');
+      chip.onTap!();
+      await tester.pumpAndSettle();
+      expect(notes(tester), allOf(contains('Mine'), contains('Theirs')));
+    });
+  });
+
+  testWidgets('a move elsewhere cannot leave an event without a length', (
+    tester,
+  ) async {
+    final data = TestData();
+    final event = data.event('Exam', testDay.at(12), testDay.at(13));
+    await show(tester);
+    await press(tester, find.text('12:00 Exam'));
+    await tester.enterText(input('End time'), '13:30');
+    data.save(
+      event.copyWith(
+        start: testDay.at(18).toUtc(),
+        end: testDay.at(19).toUtc(),
+      ),
+    );
+    await press(tester, find.text('Save'));
+    expect(data.events.single.start, testDay.at(12).toUtc());
+    expect(data.events.single.end, testDay.at(13, 30).toUtc());
+  });
+
+  testWidgets('an edited event stays in view while it touches the days shown', (
+    tester,
+  ) async {
+    final data = TestData();
+    data.event('Trip', Day(2026, 12, 18).at(9), Day(2026, 12, 22).at(9));
+    await show(tester);
+    await press(tester, find.text('Until 09:00 Trip'));
+    await tester.enterText(input('Title'), 'Journey');
+    await press(tester, find.text('Save'));
+    expect(find.text('Mon 21 Dec – Sun 27 Dec'), findsOneWidget);
+    // It ends just before the week.
+    await press(tester, find.text('Until 09:00 Journey'));
+    await press(tester, find.bySemanticsLabel(RegExp('^Ends, ')));
+    await press(tester, find.bySemanticsLabel('Monday 21 December 2026'));
+    await tester.enterText(input('End time'), '00:00');
+    await press(tester, find.text('Save'));
+    expect(find.text('Mon 14 Dec – Sun 20 Dec'), findsOneWidget);
+  });
+
+  testWidgets('a new event of a category that is off turns it on', (
+    tester,
+  ) async {
+    TestData();
+    await show(tester);
+    await press(tester, find.text('Personal'));
+    await press(tester, find.text('Study'));
+    await press(tester, find.text('Event'));
+    await tester.enterText(input('Title'), 'Dentist');
+    await press(tester, find.text('Add event'));
+    expect(find.text('10:00 Dentist').hitTestable(), findsNothing);
+    expect(find.text('11:00 Dentist'), findsOneWidget);
+    expect(
+      tester.widget<TagPill>(find.widgetWithText(TagPill, 'Study')).selected,
+      isFalse,
+    );
+  });
+
+  for (final size in [desktop, phone]) {
+    testWidgets('every view says when the filters hide all, $size', (
+      tester,
+    ) async {
+      final data = TestData();
+      data.event('Gym', testDay.at(8), testDay.at(9));
+      await show(tester, size: size);
+      for (final view in ['Day', 'Week', 'Month']) {
+        await press(tester, find.text(view));
+        expect(find.text('Nothing matches the filters'), findsNothing);
+        await press(tester, find.text('Personal'));
+        expect(find.text('Nothing matches the filters'), findsOneWidget);
+        await press(tester, find.text('Personal'));
+      }
+    });
+  }
+
+  testWidgets('the month counts one review as one', (tester) async {
+    final data = TestData();
+    data.cards('Physics', 1);
+    await show(tester);
+    await press(tester, find.text('Month'));
+    expect(find.bySemanticsLabel(RegExp(r'\b1 review$')), findsOneWidget);
+  });
+
+  testWidgets('the legend explains what is there', (tester) async {
+    TestData();
+    await show(tester, size: phone);
+    expect(find.text('dashed'), findsOneWidget);
+    await press(tester, find.text('Month'));
+    expect(find.text('dashed'), findsNothing);
+    expect(find.text('reviews placed by the scheduler'), findsOneWidget);
+    await show(tester);
+    await press(tester, find.text('Month'));
+    expect(find.text('dashed'), findsOneWidget);
+  });
+
+  testWidgets('the details say what the daily limit leaves', (tester) async {
+    final data = TestData();
+    data.save(const Settings().copyWith(dailyCap: 2));
+    final topics = [
+      for (var i = 0; i < 5; i++) data.save(Topic(id: '', name: 'Topic $i')),
+    ];
+    void review(Topic topic, DateTime at) => data.save(
+      Review(
+        id: '',
+        itemId: topic.id,
+        kind: ItemKind.topic,
+        grade: 3,
+        at: at.toUtc(),
+        method: ReviewMethod.quiz,
+      ),
+    );
+    for (final topic in topics) {
+      review(topic, testDay.addDays(-60).at(9));
+    }
+    await show(tester);
+    await press(tester, find.textContaining('Reviews · 2').first);
+    const today = '2 reviews. 3 more wait because of your limit of 2 a day.';
+    expect(find.text(today), findsOneWidget);
+    await press(tester, find.textContaining('Reviews · 2').last);
+    expect(
+      find.text('2 reviews. 1 more waits because of your limit of 2 a day.'),
+      findsOneWidget,
+    );
+
+    // Also once today's limit is reached.
+    for (final topic in topics.take(2)) {
+      review(topic, testDay.at(9));
+    }
+    await show(tester);
+    await press(tester, find.text('Reviews · 0'));
+    expect(
+      find.text(
+        'No reviews are left today. 3 wait because of your limit of 2 a day.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Start'), findsNothing);
+  });
+
+  testWidgets('the Today block moves on while it is open', (tester) async {
+    final data = TestData(testDay.at(8, 30));
+    for (var hour = 8; hour < 15; hour++) {
+      data.event('At $hour', testDay.at(hour), testDay.at(hour + 1));
+    }
+    await pumpAt(tester, inShell(const AgendaBlock()));
+    expect(find.text('At 8'), findsOneWidget);
+    expect(find.text('At 13'), findsNothing);
+    Future<void> pass(Duration time) async {
+      data.clock.current = data.clock.current.add(time);
+      await tester.pump(time);
+      await tester.pump();
+    }
+
+    for (var minute = 0; minute < 29; minute++) {
+      await pass(const Duration(minutes: 1));
+    }
+    expect(find.text('At 8'), findsOneWidget);
+    await pass(const Duration(minutes: 1, milliseconds: 1));
+    expect(find.text('At 8'), findsNothing);
+    expect(find.text('At 13'), findsOneWidget);
   });
 
   testWidgets('filters, with Show all dimmed until something is filtered', (
@@ -369,7 +678,19 @@ void main() {
       for (var i = 0; i < 6; i++) {
         data.cards('$_long $i', 3);
       }
-      data.save(const Settings().copyWith(time24: false));
+      data.save(const Settings().copyWith(time24: false, dailyCap: 1));
+      for (var i = 0; i < 3; i++) {
+        data.save(
+          Review(
+            id: '',
+            itemId: data.save(Topic(id: '', name: _long)).id,
+            kind: ItemKind.topic,
+            grade: 3,
+            at: testDay.addDays(-60).at(9).toUtc(),
+            method: ReviewMethod.quiz,
+          ),
+        );
+      }
     }
 
     for (final view in CalendarView.values) {
@@ -382,10 +703,21 @@ void main() {
             (_) => inShell(_Showing(view, open: full)),
           );
           if (full && view != CalendarView.month) {
-            expect(find.text('+ 2 more topics'), findsOneWidget);
+            expect(find.textContaining('because of your limit'), findsWidgets);
           }
         });
       }
+    }
+
+    for (final view in CalendarView.values) {
+      testWidgets('${view.name}, all filtered', (tester) async {
+        fill(TestData());
+        await expectNoOverflowEverywhere(
+          tester,
+          (_) => inShell(_Showing(view, open: false, off: true)),
+        );
+        expect(find.text('Nothing matches the filters'), findsWidgets);
+      });
     }
 
     testWidgets('Today block', (tester) async {
@@ -404,6 +736,7 @@ void main() {
         testDay.at(10),
         notes: _long,
       );
+      data.conflict(event, here: '$_long 1', there: '$_long 2');
       await expectNoOverflowEverywhere(
         tester,
         (_) => inShell(const CalendarPage(), args: event),
@@ -453,10 +786,13 @@ void main() {
 
 /// The calendar in a certain view, with the reviews [open].
 class _Showing extends ConsumerStatefulWidget {
-  const _Showing(this.view, {required this.open});
+  const _Showing(this.view, {required this.open, this.off = false});
 
   final CalendarView view;
   final bool open;
+
+  /// Whether every category is filtered out.
+  final bool off;
 
   @override
   ConsumerState<_Showing> createState() => _ShowingState();
@@ -467,7 +803,8 @@ class _ShowingState extends ConsumerState<_Showing> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(calendarLookProvider.notifier).show(widget.view);
+      final look = ref.read(calendarLookProvider.notifier)..show(widget.view);
+      if (widget.off) Category.values.forEach(look.toggle);
     });
     if (widget.open) _openReviews(3);
   }

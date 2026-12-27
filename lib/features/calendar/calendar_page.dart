@@ -9,9 +9,11 @@ import '../../data/providers.dart';
 import '../../shell/format.dart';
 import '../../shell/nav.dart';
 import '../../shell/page_top.dart';
+import '../../shell/undo.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'calendar_text.dart';
+import 'day_plan.dart';
 import 'day_view.dart';
 import 'event_editor.dart';
 import 'month_view.dart';
@@ -41,6 +43,11 @@ class CalendarLook extends Notifier<CalendarLookState> {
         : {...state.off, category},
   );
 
+  /// Turns [category] back on, for something new in it.
+  void reveal(Category category) {
+    if (state.off.contains(category)) toggle(category);
+  }
+
   void showAll() => state = (view: state.view, off: const {});
 }
 
@@ -54,7 +61,6 @@ class CalendarPage extends ConsumerStatefulWidget {
 class _CalendarPageState extends ConsumerState<CalendarPage> {
   /// Null follows today.
   Day? _chosen;
-  CalEvent? _deleted;
   bool _started = false;
 
   @override
@@ -82,21 +88,31 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   }
 
   Future<void> _edit(CalEvent event) async {
+    final repo = ref.read(calEventRepoProvider);
     final change = await editEvent(context, event);
-    if (!mounted || change == null) return;
-    setState(() {
-      switch (change) {
-        case EventSaved(:final event):
-          _deleted = null;
-          final (first, last) = _range(ref.read(calendarLookProvider).view);
-          final day = Day.of(event.start);
-          if (day.compareTo(first) < 0 || day.compareTo(last) > 0) {
-            _chosen = day;
-          }
-        case EventDeleted(:final event):
-          _deleted = event;
-      }
-    });
+    if (!mounted) return;
+    switch (change) {
+      case null:
+        break;
+      case EventSaved(event: final saved):
+        if (event.id.isEmpty) {
+          ref.read(calendarLookProvider.notifier).reveal(saved.category);
+        }
+        final (first, last) = _range(ref.read(calendarLookProvider).view);
+        if (!touches(saved, first.at(0), last.addDays(1).at(0))) {
+          setState(() => _chosen = Day.of(saved.start));
+        }
+      case EventDeleted(event: final deleted):
+        showUndo(
+          context,
+          'Deleted "${deleted.title}"',
+          // Without a base, so that it returns whole.
+          () => repo.save(
+            deleted,
+            message: 'Restored the event "${deleted.title}"',
+          ),
+        );
+    }
   }
 
   void _add([DateTime? start]) {
@@ -108,14 +124,6 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       start = first.at(9);
     }
     _edit(newEvent(now, start: start));
-  }
-
-  void _undoDelete() {
-    final event = _deleted!;
-    ref
-        .read(calEventRepoProvider)
-        .save(event, message: 'Restored the event "${event.title}"');
-    setState(() => _deleted = null);
   }
 
   /// The first and last day that [view] shows.
@@ -175,14 +183,6 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         ),
         _Filters(off: off, onToggle: look.toggle, onAll: look.showAll),
         const SizedBox(height: 16),
-        if (_deleted case final event?) ...[
-          _UndoBar(
-            text: 'Deleted "${event.title}".',
-            onUndo: _undoDelete,
-            onClose: () => setState(() => _deleted = null),
-          ),
-          const SizedBox(height: 12),
-        ],
         _Period(
           title: _title(view, first, last, today),
           unit: view.name,
@@ -215,7 +215,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
           CalendarView.month => MonthView(day: first, off: off, onDay: _open),
         },
         const SizedBox(height: 12),
-        const _Legend(),
+        _Legend(dots: phone && view == CalendarView.month),
       ],
     );
   }
@@ -336,44 +336,11 @@ class _Period extends StatelessWidget {
   }
 }
 
-class _UndoBar extends StatelessWidget {
-  const _UndoBar({
-    required this.text,
-    required this.onUndo,
-    required this.onClose,
-  });
-
-  final String text;
-  final VoidCallback onUndo, onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = BorrdTheme.of(context);
-    return Framed(
-      color: tokens.fill,
-      borderColor: tokens.line,
-      borderWidth: 1,
-      radius: tokens.r2,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: Row(
-        spacing: 8,
-        children: [
-          Expanded(child: Semantics(liveRegion: true, child: Text(text))),
-          Btn('Undo', small: true, onPressed: onUndo),
-          IconBtn(
-            Icons.close,
-            small: true,
-            label: 'Dismiss',
-            onPressed: onClose,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _Legend extends StatelessWidget {
-  const _Legend();
+  const _Legend({required this.dots});
+
+  /// Whether days show only a number and a dot, as a month on a phone does.
+  final bool dots;
 
   @override
   Widget build(BuildContext context) {
@@ -390,14 +357,22 @@ class _Legend extends StatelessWidget {
       spacing: 14,
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        entry(
-          const EventChip(text: 'dashed', review: true),
-          'reviews placed by the scheduler',
-        ),
-        entry(const EventChip(text: 'solid'), 'your events'),
-        entry(const WeeklyChip(text: 'filled'), 'your weekly schedule'),
-      ],
+      children: dots
+          ? [
+              entry(
+                Dot(color: BorrdTheme.of(context).accent, size: 8),
+                'reviews placed by the scheduler',
+              ),
+              entry(Text('2', style: style), 'events and weekly blocks'),
+            ]
+          : [
+              entry(
+                const EventChip(text: 'dashed', review: true),
+                'reviews placed by the scheduler',
+              ),
+              entry(const EventChip(text: 'solid'), 'your events'),
+              entry(const WeeklyChip(text: 'filled'), 'your weekly schedule'),
+            ],
     );
   }
 }

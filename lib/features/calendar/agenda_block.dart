@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,13 +13,38 @@ import 'calendar_text.dart';
 import 'day_plan.dart';
 
 /// Today's timeline, for the Today page.
-class AgendaBlock extends ConsumerWidget {
+class AgendaBlock extends ConsumerStatefulWidget {
   const AgendaBlock({super.key});
 
+  @override
+  ConsumerState<AgendaBlock> createState() => _AgendaBlockState();
+}
+
+class _AgendaBlockState extends ConsumerState<AgendaBlock> {
   static const _most = 5;
 
+  Timer? _timer;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  /// Builds again once [end] has passed. Looks at the clock at least once a
+  /// minute, since timers stand still while the device sleeps.
+  void _wait(DateTime end) {
+    final time = end.difference(ref.read(clockProvider).now());
+    if (time <= Duration.zero) return setState(() {});
+    const most = Duration(minutes: 1);
+    _timer = Timer(
+      time < most ? time + const Duration(milliseconds: 1) : most,
+      () => _wait(end),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final today = ref.watch(todayProvider);
     final plan = ref.watch(dayPlanProvider(today));
     final settings = ref.watch(
@@ -31,6 +58,15 @@ class AgendaBlock extends ConsumerWidget {
       for (final item in all)
         if (over <= 0 || item.end.isAfter(now) || over-- <= 0) item,
     ].take(_most).toList();
+    _timer?.cancel();
+    final ends = [
+      for (final item in shown)
+        if (item.end.isAfter(now)) item.end,
+    ];
+    // Only then something else takes the place of what is over.
+    if (all.length > shown.length && ends.isNotEmpty) {
+      _wait(ends.reduce((a, b) => a.isBefore(b) ? a : b));
+    }
     final note = _note(plan);
     return Block(
       title: 'Today · ${formatShortDay(today, settings.order)}',
