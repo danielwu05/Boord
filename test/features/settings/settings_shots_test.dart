@@ -12,9 +12,9 @@ import 'shots.dart';
 void main() {
   for (final brightness in Brightness.values) {
     for (final (name, size) in const [
-      ('390', Size(390, 2300)),
-      ('820', Size(820, 1700)),
-      ('1366', Size(1366, 1150)),
+      ('390', Size(390, 2800)),
+      ('820', Size(820, 1800)),
+      ('1366', Size(1366, 1550)),
     ]) {
       testWidgets('settings $name ${brightness.name}', skip: !drawShots, (
         tester,
@@ -36,7 +36,7 @@ void main() {
         // The page has less than the window: the sidebar takes 240.
         await pumpAt(
           tester,
-          Padding(
+          SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
               size.width > 1000 ? 250 : 14,
               14,
