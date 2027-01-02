@@ -27,6 +27,34 @@ class CalendarModule extends FeatureModule {
   static Widget _page(BuildContext context) => const CalendarPage();
 
   @override
+  List<Notice> notices(Ref ref, Day day) {
+    final time24 = ref.watch(settingsProvider.select((s) => s.time24));
+    final from = day.at(0), to = day.addDays(1).at(0);
+    return [
+      for (final event in ref.watch(allEventsProvider))
+        if (!event.isAllDay)
+          if (event.start.subtract(const Duration(minutes: 10)) case final at
+              when !at.isBefore(from) && at.isBefore(to))
+            Notice(
+              id: 'event ${event.id} ${event.start.toUtc()}',
+              kind: NoticeKind.events,
+              title: event.title.trim().isEmpty
+                  ? 'Untitled event'
+                  : event.title,
+              text:
+                  'Starts at ${formatTime(event.start, time24: time24)}'
+                  '${event.notes.isEmpty ? '' : ' · ${event.notes.split('\n').first}'}',
+              at: at,
+              until: event.end.isAfter(event.start)
+                  ? event.end
+                  : event.start.add(const Duration(minutes: 30)),
+              pageId: 'calendar',
+              args: event,
+            ),
+    ];
+  }
+
+  @override
   void wake(WidgetRef ref) => ref.read(feedStatesProvider.notifier).refresh();
 
   @override

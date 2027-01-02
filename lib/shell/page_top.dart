@@ -27,7 +27,9 @@ class PageTop extends StatelessWidget {
     final added = PageTopActions._of(context);
     return Padding(
       // On narrow windows the brand bar leaves room for them.
-      padding: EdgeInsets.only(right: ScreenSize.of(context).isNarrow ? 0 : 56),
+      padding: EdgeInsets.only(
+        right: ScreenSize.of(context).isNarrow ? 0 : 112,
+      ),
       child: PageHeader(
         title: title,
         sub: sub,

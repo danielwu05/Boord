@@ -64,6 +64,12 @@ void main() {
       useFreeTime: false,
       protectBusy: false,
       diaryPreviews: true,
+      notifyReviews: false,
+      notifyEvents: false,
+      notifyExams: false,
+      notifyHabits: false,
+      notifyDiary: true,
+      quietHours: false,
     );
     expect(read(s.toFields()), s);
     expect(read(s.toFields()).accent, const Color(0xff0a0b0c));

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/day.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/module.dart';
@@ -54,6 +55,22 @@ class ExamModule extends FeatureModule {
             ),
     ];
   }
+
+  @override
+  List<Notice> notices(Ref ref, Day day) => [
+    for (final exam in ref.watch(examsProvider))
+      if (const {0, 1, 3, 7}.contains(exam.day.diff(day)))
+        Notice(
+          id: 'exam ${exam.id} $day',
+          kind: NoticeKind.exams,
+          title: '${examName(exam)} ${daysTo(exam.day, day)}',
+          text: exam.isOn ? 'Exam mode is on' : 'Exam mode is off',
+          at: day.at(9),
+          until: day.addDays(1).at(0),
+          pageId: 'exam',
+          args: exam,
+        ),
+  ];
 
   static Widget _page(BuildContext context) => const ExamPage();
   static Widget _countdown(BuildContext context) => const ExamCountdown();

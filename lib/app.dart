@@ -7,6 +7,7 @@ import 'data/providers.dart';
 import 'shell/app_frame.dart';
 import 'shell/app_message.dart';
 import 'shell/lock.dart';
+import 'shell/notices.dart';
 import 'shell/registry.dart';
 import 'shell/shell.dart';
 import 'theme/styles.dart';
@@ -33,6 +34,7 @@ class _BorrdAppState extends ConsumerState<BorrdApp> {
         ref.read(todayProvider.notifier).recheck();
         _wake();
       },
+      onHide: () => unawaited(ref.read(noticeSenderProvider).update()),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => _wake());
     _timer = Timer.periodic(const Duration(minutes: 10), (_) => _wake());
@@ -43,6 +45,7 @@ class _BorrdAppState extends ConsumerState<BorrdApp> {
     for (final module in ref.read(modulesProvider)) {
       module.wake(ref);
     }
+    unawaited(ref.read(noticeSenderProvider).update());
   }
 
   @override

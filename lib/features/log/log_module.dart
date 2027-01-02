@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/day.dart';
 import '../../data/providers.dart';
 import '../../data/repo.dart';
 import '../../shell/module.dart';
 import 'focus_block.dart';
+import 'focus_state.dart';
 import 'log_page.dart';
 import 'log_today.dart';
 
@@ -58,6 +60,25 @@ class LogModule extends FeatureModule {
                 sub: session.notes,
                 pageId: 'log',
               ),
+    ];
+  }
+
+  /// When a round or break ends while the app is closed.
+  @override
+  List<Notice> notices(Ref ref, Day day) {
+    final timer = ref.watch(focusProvider);
+    final end = timer.endsAt;
+    if (end == null || Day.of(end) != day) return const [];
+    return [
+      Notice(
+        id: 'timer $end',
+        kind: NoticeKind.timer,
+        title: timer.isBreak ? 'The break is over' : 'Round done',
+        text: timer.isBreak ? 'Ready for the next round?' : 'Time for a break',
+        at: end,
+        until: end.add(const Duration(minutes: 30)),
+        pageId: 'log',
+      ),
     ];
   }
 

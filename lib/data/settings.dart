@@ -61,6 +61,12 @@ class Settings extends Model {
         useFreeTime: true,
         protectBusy: true,
         diaryPreviews: false,
+        notifyReviews: true,
+        notifyEvents: true,
+        notifyExams: true,
+        notifyHabits: true,
+        notifyDiary: false,
+        quietHours: true,
       );
 
   const Settings._({
@@ -87,6 +93,12 @@ class Settings extends Model {
     required this.useFreeTime,
     required this.protectBusy,
     required this.diaryPreviews,
+    required this.notifyReviews,
+    required this.notifyEvents,
+    required this.notifyExams,
+    required this.notifyHabits,
+    required this.notifyDiary,
+    required this.quietHours,
   });
 
   factory Settings.fromRecord(Record r) => Settings._read(r.fields);
@@ -130,6 +142,12 @@ class Settings extends Model {
       useFreeTime: _readBool(f['useFreeTime'], d.useFreeTime),
       protectBusy: _readBool(f['protectBusy'], d.protectBusy),
       diaryPreviews: _readBool(f['diaryPreviews'], d.diaryPreviews),
+      notifyReviews: _readBool(f['notifyReviews'], d.notifyReviews),
+      notifyEvents: _readBool(f['notifyEvents'], d.notifyEvents),
+      notifyExams: _readBool(f['notifyExams'], d.notifyExams),
+      notifyHabits: _readBool(f['notifyHabits'], d.notifyHabits),
+      notifyDiary: _readBool(f['notifyDiary'], d.notifyDiary),
+      quietHours: _readBool(f['quietHours'], d.quietHours),
     );
   }
 
@@ -217,6 +235,16 @@ class Settings extends Model {
   /// Show the diary's text where it is previewed outside the diary.
   final bool diaryPreviews;
 
+  /// What to remind the user of.
+  final bool notifyReviews,
+      notifyEvents,
+      notifyExams,
+      notifyHabits,
+      notifyDiary;
+
+  /// No notifications at night.
+  final bool quietHours;
+
   @override
   String get id => recordId;
 
@@ -248,6 +276,12 @@ class Settings extends Model {
     'useFreeTime': useFreeTime,
     'protectBusy': protectBusy,
     'diaryPreviews': diaryPreviews,
+    'notifyReviews': notifyReviews,
+    'notifyEvents': notifyEvents,
+    'notifyExams': notifyExams,
+    'notifyHabits': notifyHabits,
+    'notifyDiary': notifyDiary,
+    'quietHours': quietHours,
   };
 
   Settings copyWith({
@@ -274,6 +308,12 @@ class Settings extends Model {
     bool? useFreeTime,
     bool? protectBusy,
     bool? diaryPreviews,
+    bool? notifyReviews,
+    bool? notifyEvents,
+    bool? notifyExams,
+    bool? notifyHabits,
+    bool? notifyDiary,
+    bool? quietHours,
   }) {
     // Reading the values back is what keeps them in range.
     return Settings._read(
@@ -301,6 +341,12 @@ class Settings extends Model {
         useFreeTime: useFreeTime ?? this.useFreeTime,
         protectBusy: protectBusy ?? this.protectBusy,
         diaryPreviews: diaryPreviews ?? this.diaryPreviews,
+        notifyReviews: notifyReviews ?? this.notifyReviews,
+        notifyEvents: notifyEvents ?? this.notifyEvents,
+        notifyExams: notifyExams ?? this.notifyExams,
+        notifyHabits: notifyHabits ?? this.notifyHabits,
+        notifyDiary: notifyDiary ?? this.notifyDiary,
+        quietHours: quietHours ?? this.quietHours,
       ).toFields(),
     );
   }

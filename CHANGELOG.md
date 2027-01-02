@@ -27,6 +27,8 @@
 - Calendar files: import and export `.ics` files, and subscribe to a calendar
   by its link. Your device downloads it itself, and its events cannot be
   changed here. For this the Android app now may use the internet.
+- Notifications: a bell lists what needs you now (reviews, events, exams, habits
+  and the diary), and the device can show the same reminders, with quiet hours.
 - Events that last whole days no longer count as busy time.
 - Edit layout moves widgets up and down as well, with arrows and by dragging,
   also into empty space. A widget stays in the row it was put in, and a widget

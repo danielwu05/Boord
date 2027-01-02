@@ -8,6 +8,7 @@ import '../../shell/page_top.dart';
 import '../../ui/ui.dart';
 import 'appearance_section.dart';
 import 'data_section.dart';
+import 'notices_section.dart';
 import 'planning_section.dart';
 import 'privacy_section.dart';
 import 'region_section.dart';
@@ -68,6 +69,12 @@ const settingsSections = [
     builder: _study,
   ),
   SettingsSection(
+    key: 'notices',
+    title: 'Notifications',
+    words: ['Reminders', 'Quiet hours', 'Bell'],
+    builder: _notices,
+  ),
+  SettingsSection(
     key: 'privacy',
     title: 'Privacy and security',
     words: [
@@ -101,6 +108,7 @@ const settingsSections = [
 Widget _appearance(BuildContext context) => const AppearanceSection();
 Widget _region(BuildContext context) => const RegionSection();
 Widget _study(BuildContext context) => const StudySection();
+Widget _notices(BuildContext context) => const NoticesSection();
 Widget _privacy(BuildContext context) => const PrivacySection();
 Widget _data(BuildContext context) => const DataSection();
 Widget _planning(BuildContext context) => const PlanningSection();

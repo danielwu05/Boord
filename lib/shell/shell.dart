@@ -12,6 +12,8 @@ import 'module.dart';
 import 'nav.dart';
 import 'nav_sections.dart';
 import 'registry.dart';
+import 'notices.dart';
+import 'notices_dialog.dart';
 import 'page_top.dart';
 import 'quick_capture.dart';
 import 'search.dart';
@@ -209,7 +211,7 @@ class PageHost extends ConsumerWidget {
             constraints: const BoxConstraints(minHeight: _brandHeight),
             // Beside the buttons that float there.
             padding: EdgeInsets.only(
-              right: ScreenSize.of(context).isNarrow ? 48 : 56,
+              right: ScreenSize.of(context).isNarrow ? 96 : 112,
             ),
             margin: const EdgeInsets.only(bottom: 16),
             child: Row(
@@ -322,6 +324,11 @@ class _Floating extends StatelessWidget {
                     onTap: onSearch,
                   ),
                 ),
+                Positioned(
+                  top: middle - size / 2 + insets.top,
+                  right: right + size + 8,
+                  child: _Bell(size: size),
+                ),
                 if (showCapture)
                   Positioned(
                     bottom: 14 + insets.bottom,
@@ -339,6 +346,37 @@ class _Floating extends StatelessWidget {
           },
         ),
       ),
+    );
+  }
+}
+
+/// Opens the reminders, and says how many there are.
+class _Bell extends ConsumerWidget {
+  const _Bell({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(currentNoticesProvider).length;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        _RoundButton(
+          Icons.notifications_none,
+          label: count == 0 ? 'Notifications' : 'Notifications, $count new',
+          size: size,
+          onTap: () => openNotices(context),
+        ),
+        if (count > 0)
+          Positioned(
+            top: -4,
+            right: -4,
+            child: IgnorePointer(
+              child: ExcludeSemantics(child: CountBadge(count)),
+            ),
+          ),
+      ],
     );
   }
 }

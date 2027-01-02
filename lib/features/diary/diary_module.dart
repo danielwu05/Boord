@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/day.dart';
 import '../../data/providers.dart';
 import '../../shell/module.dart';
 import 'diary_search.dart';
@@ -27,6 +28,24 @@ class DiaryModule extends FeatureModule {
   List<BlockDef> get todayBlocks => const [
     BlockDef(key: 'diary', title: 'Diary', private: true, builder: _diary),
     BlockDef(key: 'note', title: 'Quick note', private: true, builder: _note),
+  ];
+
+  @override
+  List<Notice> notices(Ref ref, Day day) => [
+    if (!ref
+        .watch(diaryEntriesProvider)
+        .any((entry) => entry.day == day && entry.text.trim().isNotEmpty))
+      Notice(
+        id: 'diary $day',
+        kind: NoticeKind.diary,
+        title: 'Diary',
+        text: "Time for today's entry",
+        at: day.at(21),
+        until: day.addDays(1).at(0),
+        pageId: 'diary',
+        args: day,
+        private: true,
+      ),
   ];
 
   static Widget _build(BuildContext context) => const DiaryPage();

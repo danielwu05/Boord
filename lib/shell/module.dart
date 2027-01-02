@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/day.dart';
+
 export 'text_match.dart' show textMatches;
 
 /// The groups of the sidebar and the More sheet, in order.
@@ -164,6 +166,51 @@ class SearchHit {
   final bool private;
 }
 
+/// What a reminder is about. The user can turn each off but [timer].
+enum NoticeKind {
+  reviews('Reviews due'),
+  events('An event starts soon'),
+  exams('An exam is coming'),
+  habits('Habits'),
+  diary('Diary'),
+  timer('Focus timer');
+
+  const NoticeKind(this.title);
+
+  /// What to call it where nothing private may be shown.
+  final String title;
+}
+
+/// A reminder, shown behind the bell and as a notification of the system.
+class Notice {
+  const Notice({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.text,
+    required this.at,
+    required this.until,
+    required this.pageId,
+    this.args,
+    this.private = false,
+  });
+
+  /// The same for the same reminder, and with the day in it.
+  final String id;
+  final NoticeKind kind;
+  final String title, text;
+
+  /// When to remind, and when that no longer helps.
+  final DateTime at, until;
+
+  /// Where it leads, as in `goTo`.
+  final String pageId;
+  final Object? args;
+
+  /// Hidden while `privateHiddenProvider` is true.
+  final bool private;
+}
+
 /// What a feature adds to the app.
 abstract class FeatureModule {
   const FeatureModule();
@@ -178,6 +225,10 @@ abstract class FeatureModule {
   ///
   /// Use `ref.watch`, so that results stay current.
   List<SearchHit> search(Ref ref, String query) => const [];
+
+  /// What to remind the user of on [day], which is today or one of the next
+  /// days. Use `ref.watch`.
+  List<Notice> notices(Ref ref, Day day) => const [];
 
   /// Runs when the app opens, when it comes back, and every 10 minutes while it
   /// is open, for work that is due by then. It must not take long or throw.
