@@ -18,6 +18,7 @@ import '../features/stats/stats_module.dart';
 import '../features/sync/sync_module.dart';
 import '../features/today/today_module.dart';
 import '../features/topics/topics_module.dart';
+import '../features/updates/updates_module.dart';
 import '../features/weather/weather_module.dart';
 import 'module.dart';
 
@@ -42,6 +43,7 @@ const registry = <FeatureModule>[
   HistoryModule(),
   SyncModule(),
   WeatherModule(),
+  UpdatesModule(),
   SettingsModule(),
 ];
 

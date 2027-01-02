@@ -22,7 +22,7 @@ bool _wanted(NoticeKind kind, Settings s) => switch (kind) {
   NoticeKind.exams => s.notifyExams,
   NoticeKind.habits => s.notifyHabits,
   NoticeKind.diary => s.notifyDiary,
-  NoticeKind.timer => true,
+  NoticeKind.timer || NoticeKind.updates => true,
 };
 
 /// The reminders of a day that the user wants, by time.
@@ -166,7 +166,9 @@ class NoticeSender {
     if (_started) return;
     _started = true;
     await _system.start((page) {
-      if (_ref.mounted) _ref.read(navProvider.notifier).go(page);
+      if (!_ref.mounted) return;
+      final [id, ...rest] = page.split('#');
+      _ref.read(navProvider.notifier).go(id, args: rest.firstOrNull);
     });
     // What was there before the app opened is in the bell.
     _shown.addAll(_ref.read(currentNoticesProvider).map((n) => n.id));
@@ -190,6 +192,8 @@ class NoticeSender {
       await _start();
       if (!_ref.mounted) return;
       if (!_system.canSchedule) return on ? await _showNew() : null;
+      // Nobody knows before when a new version comes out.
+      if (on) await _showNew(only: NoticeKind.updates);
       final notices = on ? _coming() : const <SystemNotice>[];
       if (_last == '$notices') return;
       _last = '$notices';
@@ -199,8 +203,9 @@ class NoticeSender {
     }
   }
 
-  Future<void> _showNew() async {
+  Future<void> _showNew({NoticeKind? only}) async {
     for (final notice in _ref.read(currentNoticesProvider)) {
+      if (only != null && notice.kind != only) continue;
       if (!_shown.add(notice.id)) continue;
       final sent = _toSystem(notice, notice.at);
       if (!_isQuiet(_ref.read(clockProvider).now())) await _system.show(sent);
@@ -266,7 +271,11 @@ class NoticeSender {
       at: at.toLocal(),
       title: plain ? notice.kind.title : notice.title,
       text: plain ? 'Open borrd to see more' : notice.text,
-      page: notice.pageId,
+      // The system only keeps text.
+      page: switch (notice.args) {
+        final String args => '${notice.pageId}#$args',
+        _ => notice.pageId,
+      },
     );
   }
 }

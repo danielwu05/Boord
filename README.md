@@ -4,7 +4,8 @@ An offline-first planner and study app for Android, Windows and Linux: tasks, ca
 flashcards with spaced reviews, study log, diary, habits and gym in one place.
 
 There is no account and no server of ours. borrd works without the internet and
-uses it only for what you set up, such as a calendar you subscribe to.
+uses it only for what you set up, such as a calendar you subscribe to, and to ask
+GitHub once a day for a newer version, which you can turn off in Settings.
 
 ## Installing
 
@@ -20,6 +21,9 @@ Download the newest files from the project's releases.
   needs no administrator. Windows may warn that it does not know the maker,
   because borrd is not signed for Windows. Removing borrd in Windows' settings
   keeps your data.
+
+After that, borrd tells you about new versions and installs them from Settings,
+Updates. Your data stays.
 
 Devices sync through a WebDAV server of yours, the local network, or both, set
 up in Settings. It is encrypted with your passphrase, which never leaves your
@@ -66,13 +70,18 @@ keyPassword=...
 ```
 
 For each release: raise `version` in `pubspec.yaml` (the number after `+` must
-grow each time), describe it in `CHANGELOG.md`, commit, and run
+grow each time) and `appVersion` in `lib/core/version.dart`, describe it in `CHANGELOG.md`, commit, and run
 `tool/release.sh`. It runs all checks and puts the files for Android and Linux in
 `dist/`.
 
 Flutter only builds Windows apps on Windows, so GitHub does that after each push
 to `main`: see `.github/workflows/windows.yml`. Take the file for the release
 from the artifacts of that run, under Actions.
+
+Publish the files as a GitHub release with the tag `v<version>`. Keep their
+names: installed apps look for the latest release and download the file with the
+name for their system. The text of the release is what they show as "What's new".
+Add all files before publishing it.
 
 Without `key.properties`, `flutter build apk` signs with this computer's debug
 key. An app from such a build has to be removed, and its data with it, before a

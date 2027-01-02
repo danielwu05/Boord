@@ -7,6 +7,7 @@ import '../../shell/nav.dart';
 import '../../shell/page_top.dart';
 import '../../ui/ui.dart';
 import '../sync/sync_section.dart';
+import '../updates/updates_section.dart';
 import 'appearance_section.dart';
 import 'data_section.dart';
 import 'notices_section.dart';
@@ -110,6 +111,12 @@ const settingsSections = [
     words: ['Timeline', "Today's list"],
     builder: _planning,
   ),
+  SettingsSection(
+    key: 'updates',
+    title: 'Updates',
+    words: ['Version', 'New version', 'About borrd'],
+    builder: _updates,
+  ),
 ];
 
 Widget _appearance(BuildContext context) => const AppearanceSection();
@@ -120,6 +127,7 @@ Widget _privacy(BuildContext context) => const PrivacySection();
 Widget _sync(BuildContext context) => const SyncSection();
 Widget _data(BuildContext context) => const DataSection();
 Widget _planning(BuildContext context) => const PlanningSection();
+Widget _updates(BuildContext context) => const UpdatesSection();
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});

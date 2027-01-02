@@ -169,14 +169,16 @@ class SearchHit {
 /// When the reminder of an event that lasts whole days comes.
 const allDayHour = 9;
 
-/// What a reminder is about. The user can turn each off but [timer].
+/// What a reminder is about. The user can turn each off but [timer] and
+/// [updates], which the settings of updates turn off.
 enum NoticeKind {
   reviews('Reviews due'),
   events('An event starts soon'),
   exams('An exam is coming'),
   habits('Habits'),
   diary('Diary'),
-  timer('Focus timer');
+  timer('Focus timer'),
+  updates('borrd can be updated');
 
   const NoticeKind(this.title);
 

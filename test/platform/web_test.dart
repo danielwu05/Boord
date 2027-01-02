@@ -66,4 +66,31 @@ void main() {
       throwsA(isA<WebException>().having((e) => e.isOffline, 'offline', true)),
     );
   });
+
+  test('downloads to a file, and stops when told to', () async {
+    final folder = Directory.systemTemp.createTempSync();
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final file = File('${folder.path}/file');
+    final big = url.replace(path: '/big');
+    var seen = 0;
+    await web.download(
+      big,
+      file,
+      most: 5000,
+      onBytes: (bytes) {
+        seen = bytes;
+        return true;
+      },
+    );
+    expect((seen, file.lengthSync()), (5000, 5000));
+    final failed = throwsA(isA<WebException>());
+    await expectLater(
+      web.download(big, file, most: 4999, onBytes: (_) => true),
+      failed,
+    );
+    await expectLater(
+      web.download(big, file, most: 5000, onBytes: (_) => false),
+      failed,
+    );
+  });
 }

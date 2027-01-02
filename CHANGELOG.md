@@ -46,6 +46,10 @@
 - Weekly blocks have room around them and their text.
 - Lists, titles and buttons line up on every page. The search and + buttons
   end where the page's blocks end, also in wide windows.
+- borrd looks for updates once a day, tells you with a notification, and updates
+  itself from the settings on Windows, Android and for the installed app on
+  Linux. It can be turned off there. An installed 1.0.0 cannot do this yet, so
+  install this version by hand once.
 
 ## 1.0.0
 

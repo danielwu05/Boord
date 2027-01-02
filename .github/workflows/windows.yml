@@ -85,6 +85,20 @@ jobs:
           $data = Get-ChildItem $env:APPDATA -Recurse -Filter borrd.db
           if (-not $data) { throw 'borrd made no database.' }
 
+          # As borrd updates itself: the installer waits for it, then opens it.
+          $app = Start-Process "$folder\borrd.exe" -PassThru
+          $setup = Start-Process "out\$env:NAME-setup.exe" "/SILENT /SUPPRESSMSGBOXES /NORESTART /update=$($app.Id)" -PassThru
+          Start-Sleep 15
+          if ($setup.HasExited) { throw 'The update did not wait for borrd.' }
+          Stop-Process $app
+          if (-not $setup.WaitForExit(60000)) { throw 'The update did not end.' }
+          if ($setup.ExitCode) { throw "The update ended with code $($setup.ExitCode)." }
+          Start-Sleep 5
+          $app = Get-Process borrd -ErrorAction SilentlyContinue
+          if (-not $app) { throw 'The update did not open borrd again.' }
+          Stop-Process $app
+          $app.WaitForExit()
+
           $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
           Set-ItemProperty $run borrd "`"$folder\borrd.exe`""
           Start-Process "$folder\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait

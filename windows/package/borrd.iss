@@ -47,3 +47,37 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\borrd.exe"; Description: "Open borrd"; Flags: nowait postinstall skipifsilent
+; After an update from within borrd, which is silent.
+Filename: "{app}\borrd.exe"; Flags: nowait; Check: IsUpdate
+
+[Code]
+function OpenProcess(Access: DWORD; Inherit: BOOL; Id: DWORD): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: DWORD): DWORD;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+// borrd gives its process id as /update= when it updates itself.
+function UpdateFrom: Integer;
+begin
+  Result := StrToIntDef(ExpandConstant('{param:update|0}'), 0);
+end;
+
+function IsUpdate: Boolean;
+begin
+  Result := UpdateFrom <> 0;
+end;
+
+// Lets borrd save and close first.
+function InitializeSetup: Boolean;
+var
+  Handle: THandle;
+begin
+  Result := True;
+  if not IsUpdate then Exit;
+  Handle := OpenProcess($00100000 { SYNCHRONIZE }, False, UpdateFrom);
+  if Handle = 0 then Exit; // It has closed already.
+  Result := WaitForSingleObject(Handle, 60000) = 0;
+  CloseHandle(Handle);
+end;

@@ -17,8 +17,11 @@ if [ "${1:-}" = --remove ]; then
 fi
 
 mkdir -p "$(dirname "$app")" "$(dirname "$menu")" "$(dirname "$icon")"
+# Copied first, so that a full disk leaves the version that is there.
+rm -rf "$app.new"
+cp -r "$here/app" "$app.new" || { rm -rf "$app.new"; exit 1; }
 rm -rf "$app"
-cp -r "$here/app" "$app"
+mv "$app.new" "$app"
 cp "$here/borrd.png" "$icon"
 cat > "$menu" <<END
 [Desktop Entry]
