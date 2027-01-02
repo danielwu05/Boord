@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - A Stats page: what you remembered, study time, reviews per day, the reviews
   that are coming, how your confidence matches your results, recall by topic

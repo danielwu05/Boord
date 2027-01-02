@@ -1,6 +1,6 @@
 /// The version of this app. A test makes sure that it is the one of
 /// `pubspec.yaml`, so raise both for a release.
-const appVersion = '1.0.0';
+const appVersion = '1.1.0';
 
 /// Whether [version], such as `1.2.0` or `v1.2.0`, is newer than [than]. False
 /// for anything that is not a finished version.
