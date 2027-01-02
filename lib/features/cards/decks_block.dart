@@ -191,9 +191,18 @@ class _DecksBlockState extends ConsumerState<DecksBlock> {
     return ' Next review ${dayText(next.day, today, order)}.';
   }
 
+  static String _due(Deck deck) => '${fmt(deck.due.length)} due';
+
   Widget _row(Deck deck, Set<String> leftOut) {
     final hasCards = deck.cards.isNotEmpty;
     final phone = ScreenSize.of(context) == ScreenSize.phone;
+    final tags = deck.tagIds.isEmpty
+        ? null
+        : TagChips(
+            ids: deck.tagIds,
+            tags: ref.watch(tagsProvider),
+            most: phone ? 1 : 2,
+          );
     return CheckRow(
       value: hasCards && !leftOut.contains(deck.id),
       text: deck.name,
@@ -211,14 +220,16 @@ class _DecksBlockState extends ConsumerState<DecksBlock> {
               runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                if (deck.tagIds.isNotEmpty)
-                  TagChips(
-                    ids: deck.tagIds,
-                    tags: ref.watch(tagsProvider),
-                    most: phone ? 1 : 2,
-                  ),
+                // Tags differ in width. They go on the side where they do not
+                // move the bars: on phones these start a line of their own.
+                if (!phone) ?tags,
                 if (deck.topic != null) MasteryBar(topicId: deck.id),
-                Text('${fmt(deck.due.length)} due'),
+                ColumnText(
+                  _due(deck),
+                  among: widget.decks.take(_shown).map(_due),
+                  atEnd: true,
+                ),
+                if (phone) ?tags,
               ],
             ),
     );

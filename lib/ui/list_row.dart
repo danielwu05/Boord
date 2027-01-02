@@ -73,11 +73,16 @@ class ListRow extends StatelessWidget {
   }
 }
 
-/// Small, muted text for what stands beside the main text of a row or title.
+/// Small, muted text for what stands beside the main text of a row or title. Its
+/// digits are equally wide, so that they line up from row to row.
 Widget? quietSide(BuildContext context, Widget? child) => child == null
     ? null
     : DefaultTextStyle(
-        style: body(context, size: 13.6, color: BorrdTheme.of(context).mute),
+        style: body(
+          context,
+          size: 13.6,
+          color: BorrdTheme.of(context).mute,
+        ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
         child: child,
       );
 

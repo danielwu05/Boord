@@ -257,7 +257,8 @@ class _DayCard extends ConsumerWidget {
       borderColor: today ? tokens.ink : tokens.line,
       borderWidth: today ? 2.5 : 1.5,
       radius: tokens.r2,
-      padding: const EdgeInsets.all(8),
+      // A thicker border must not move the text.
+      padding: EdgeInsets.all(today ? 7 : 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -34,8 +34,13 @@ class LinkedItems extends ConsumerWidget {
     final topics = ref.watch(topicsProvider);
     final time24 = ref.watch(settingsProvider.select((s) => s.time24));
 
-    Widget time(DateTime at) =>
-        Text(at.isBefore(start) ? 'Earlier' : formatTime(at, time24: time24));
+    String timeText(DateTime at) =>
+        at.isBefore(start) ? 'Earlier' : formatTime(at, time24: time24);
+    final times = [
+      for (final event in events) timeText(event.start),
+      for (final session in sessions) timeText(session.at),
+    ];
+    Widget time(DateTime at) => ColumnText(timeText(at), among: times);
     final rows = <(DateTime, Widget)>[
       for (final event in events)
         (
@@ -61,9 +66,12 @@ class LinkedItems extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '${_count(sessions.length, 'study session')}, '
-          '${_count(events.length, 'event')}',
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            '${_count(sessions.length, 'study session')}, '
+            '${_count(events.length, 'event')}',
+          ),
         ),
         for (final (_, row) in rows) row,
       ],

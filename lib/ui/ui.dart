@@ -6,6 +6,7 @@ export 'block.dart';
 export 'btn.dart';
 export 'check.dart';
 export 'chips.dart';
+export 'column_text.dart';
 export 'dialog.dart';
 export 'empty.dart';
 export 'expandable_text.dart';

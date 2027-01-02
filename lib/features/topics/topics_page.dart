@@ -100,6 +100,10 @@ class _TopicListState extends ConsumerState<_TopicList> {
     final found = topics
         .where((topic) => textMatches(topic.name, _query))
         .toList();
+    final counts = [
+      for (final topic in found.take(_shown))
+        cards(ref.watch(cardCountProvider(topic.id))),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -146,7 +150,7 @@ class _TopicListState extends ConsumerState<_TopicList> {
                 ListRow(
                   key: ValueKey(topic.id),
                   text: topic.name,
-                  trailing: _Numbers(topic.id),
+                  trailing: _Numbers(topic.id, counts),
                   onTap: () => widget.onOpen(topic),
                 ),
               if (found.length > _shown) ...[
@@ -170,9 +174,12 @@ class _TopicListState extends ConsumerState<_TopicList> {
 }
 
 class _Numbers extends ConsumerWidget {
-  const _Numbers(this.topicId);
+  const _Numbers(this.topicId, this.counts);
 
   final String topicId;
+
+  /// The card counts of all rows, as shown.
+  final List<String> counts;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Wrap(
@@ -180,7 +187,11 @@ class _Numbers extends ConsumerWidget {
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
       MasteryBar(topicId),
-      Text(cards(ref.watch(cardCountProvider(topicId)))),
+      ColumnText(
+        cards(ref.watch(cardCountProvider(topicId))),
+        among: counts,
+        atEnd: true,
+      ),
     ],
   );
 }

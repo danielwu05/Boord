@@ -263,7 +263,9 @@ class MasteryBar extends ConsumerWidget {
       spacing: 8,
       children: [
         ProgressBar(mastery / 100, width: 90, label: 'Average recall'),
-        ExcludeSemantics(child: Text('$mastery%')),
+        ExcludeSemantics(
+          child: ColumnText('$mastery%', among: const ['100%'], atEnd: true),
+        ),
       ],
     );
   }

@@ -115,6 +115,7 @@ class _ShellState extends ConsumerState<Shell> {
               ),
             _Floating(
               narrow: narrow,
+              showBrand: !sidebar,
               showCapture: keyboard == 0,
               onSearch: _search,
             ),
@@ -168,6 +169,12 @@ class _TabPart extends StatelessWidget {
   );
 }
 
+/// Between a page and the edges of the window.
+double _pageMargin(BuildContext context) =>
+    (MediaQuery.sizeOf(context).width * 0.025).clamp(14.0, 32.0);
+
+const _brandHeight = 48.0;
+
 /// One page as the shell shows it: with its margins and scrolling, and with the
 /// brand above it where there is no sidebar. The Undo bar floats over it.
 class PageHost extends ConsumerWidget {
@@ -181,8 +188,7 @@ class PageHost extends ConsumerWidget {
     final PageDef page =
         ref.watch(pageProvider(visit.page)) ?? ref.watch(startPageProvider);
     final insets = MediaQuery.paddingOf(context);
-    final width = MediaQuery.sizeOf(context).width;
-    final margin = (width * 0.025).clamp(14.0, 32.0);
+    final margin = _pageMargin(context);
     final builder = page.builder;
     final content = VisitScope(
       visit: page.id == visit.page ? visit : Visit(page.id),
@@ -195,7 +201,7 @@ class PageHost extends ConsumerWidget {
     );
     final brand = showBrand
         ? Container(
-            constraints: const BoxConstraints(minHeight: 48),
+            constraints: const BoxConstraints(minHeight: _brandHeight),
             // Beside the buttons that float there.
             padding: EdgeInsets.only(
               right: ScreenSize.of(context).isNarrow ? 48 : 56,
@@ -277,29 +283,35 @@ class PageHost extends ConsumerWidget {
 class _Floating extends StatelessWidget {
   const _Floating({
     required this.narrow,
+    required this.showBrand,
     required this.showCapture,
     required this.onSearch,
   });
 
-  final bool narrow, showCapture;
+  final bool narrow, showBrand, showCapture;
   final VoidCallback onSearch;
 
   @override
   Widget build(BuildContext context) {
     final insets = MediaQuery.paddingOf(context);
-    final right = (narrow ? 10.0 : 14.0) + insets.right;
+    final margin = _pageMargin(context);
+    final size = narrow ? 44.0 : 48.0;
+    // Below the edge of the page's blocks, or beside them in the free corner.
+    final right = (narrow ? margin : 14.0) + insets.right;
+    // Level with the brand, or with the page's title where that is on top.
+    final middle = showBrand ? margin + _brandHeight / 2 : margin + 6 + 44 / 2;
     return Positioned.fill(
       child: _TabPart(
         4,
         child: Stack(
           children: [
             Positioned(
-              top: 14 + insets.top,
+              top: middle - size / 2 + insets.top,
               right: right,
               child: _RoundButton(
                 Icons.search,
                 label: 'Search',
-                size: narrow ? 44 : 48,
+                size: size,
                 onTap: onSearch,
               ),
             ),
@@ -310,7 +322,7 @@ class _Floating extends StatelessWidget {
                 child: _RoundButton(
                   Icons.add,
                   label: 'Quick capture',
-                  size: narrow ? 44 : 48,
+                  size: size,
                   primary: true,
                   onTap: () => openQuickCapture(context),
                 ),

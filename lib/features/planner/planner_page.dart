@@ -155,7 +155,11 @@ class _Goals extends ConsumerWidget {
                         ExcludeSemantics(
                           child: ProgressBar(goal.percent / 100, width: 90),
                         ),
-                        Text('${goal.percent}%'),
+                        ColumnText(
+                          '${goal.percent}%',
+                          among: const ['100%'],
+                          atEnd: true,
+                        ),
                       ],
                     ),
                     onTap: () => onOpen(goal),

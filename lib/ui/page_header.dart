@@ -42,36 +42,41 @@ class PageHeader extends StatelessWidget {
                 color: BorrdTheme.of(context).mute,
               ),
             ),
-          SideRow(
-            gap: 16,
-            runGap: 10,
-            minMain: 260,
-            strict: true,
-            runAtEnd: actionsAtEnd,
-            main: Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: display(
-                  context,
-                  size: phone ? 24 : 30.4,
-                  weight: FontWeight.w700,
+          // As high as a button, so that titles are at the same place on pages
+          // with and without one.
+          ConstrainedBox(
+            constraints: BoxConstraints(minHeight: phone ? 0 : 44),
+            child: SideRow(
+              gap: 16,
+              runGap: 10,
+              minMain: 260,
+              strict: true,
+              runAtEnd: actionsAtEnd,
+              main: Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: display(
+                    context,
+                    size: phone ? 24 : 30.4,
+                    weight: FontWeight.w700,
+                  ),
                 ),
               ),
-            ),
-            trailing: actions.isEmpty
-                ? null
-                : JoinSegments(
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      alignment: actionsAtEnd
-                          ? WrapAlignment.end
-                          : WrapAlignment.start,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: actions,
+              trailing: actions.isEmpty
+                  ? null
+                  : JoinSegments(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        alignment: actionsAtEnd
+                            ? WrapAlignment.end
+                            : WrapAlignment.start,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: actions,
+                      ),
                     ),
-                  ),
+            ),
           ),
         ],
       ),

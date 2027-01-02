@@ -15,16 +15,22 @@ class Seg<T> extends StatelessWidget {
     required this.options,
     required this.value,
     required this.onChanged,
+    this.even = false,
   });
 
   final List<(T, String)> options;
   final T value;
+
+  /// Gives all options the same width and fills the line with them, where that
+  /// has room for every text. For a set that belongs on one line, like a week.
+  final bool even;
 
   /// Null disables the control.
   final ValueChanged<T>? onChanged;
 
   @override
   Widget build(BuildContext context) => _Segments(
+    even: even,
     options: [
       for (final (option, text) in options)
         (
@@ -71,12 +77,39 @@ class MultiSeg<T> extends StatelessWidget {
 }
 
 class _Segments extends StatelessWidget {
-  const _Segments({required this.options});
+  const _Segments({required this.options, this.even = false});
+
+  final bool even;
 
   final List<({String text, bool on, VoidCallback? onTap})> options;
 
   @override
   Widget build(BuildContext context) {
+    if (!even) return _build(context, 12, null);
+    return LayoutBuilder(
+      builder: (context, box) {
+        const gap = 6.0;
+        final border = max(1.0, BorrdTheme.of(context).borderWidth);
+        final cell =
+            (box.maxWidth - gap * (options.length - 1)) / options.length;
+        var widest = 0.0;
+        for (final option in options) {
+          final painter = TextPainter(
+            text: TextSpan(text: option.text, style: body(context, size: 13.6)),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout();
+          widest = max(widest, painter.width);
+          painter.dispose();
+        }
+        final space = (cell - widest) / 2 - border;
+        return space < 3 ? _build(context, 12, null) : _build(context, 3, gap);
+      },
+    );
+  }
+
+  /// With an [evenGap] the options share the line.
+  Widget _build(BuildContext context, double side, double? evenGap) {
     final tokens = BorrdTheme.of(context);
     final width = max(1.0, tokens.borderWidth);
     final joined =
@@ -98,9 +131,9 @@ class _Segments extends StatelessWidget {
                   : (option.on ? tokens.ink : tokens.line),
               borderWidth: width,
               radius: joined ? 0 : tokens.r2,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: EdgeInsets.symmetric(horizontal: side, vertical: 6),
               child: Center(
-                widthFactor: 1,
+                widthFactor: evenGap == null ? 1 : null,
                 heightFactor: 1,
                 child: Text(
                   option.text,
@@ -116,6 +149,12 @@ class _Segments extends StatelessWidget {
           ),
         ),
     ];
+    if (evenGap != null) {
+      return Row(
+        spacing: evenGap,
+        children: [for (final segment in segments) Expanded(child: segment)],
+      );
+    }
     if (!joined) return Wrap(spacing: 6, runSpacing: 6, children: segments);
     return Framed(
       color: tokens.card,

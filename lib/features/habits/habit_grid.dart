@@ -205,7 +205,11 @@ class _Name extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: 6,
             children: [
-              Flexible(child: fixed ? OpensInFull(child: text) : text),
+              // In the table the pencils are below each other.
+              if (fixed)
+                Expanded(child: OpensInFull(child: text))
+              else
+                Flexible(child: text),
               Icon(
                 Icons.edit_outlined,
                 size: 16,

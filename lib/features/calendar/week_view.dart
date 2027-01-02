@@ -180,6 +180,11 @@ class _AgendaDay extends ConsumerWidget {
     final tags = ref.watch(tagsProvider);
     final unplaced = hasUnplacedOnly(plan, off);
     final name = formatShortDay(day, settings.order);
+    String time(PlanItem item) => itemTime(item, day, time24: settings.time24);
+    final times = [
+      for (final item in items)
+        if (item is! PlannedReview) time(item),
+    ];
     Widget review(Widget chip) =>
         Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: chip);
     return Block(
@@ -214,9 +219,7 @@ class _AgendaDay extends ConsumerWidget {
                       color: watchCategoryColor(ref, item.category),
                       size: 10,
                     ),
-                    Flexible(
-                      child: Text(itemTime(item, day, time24: settings.time24)),
-                    ),
+                    Flexible(child: ColumnText(time(item), among: times)),
                   ],
                 ),
                 text: itemName(item),

@@ -71,6 +71,8 @@ class _AgendaBlockState extends ConsumerState<AgendaBlock> {
       _wait(ends.reduce((a, b) => a.isBefore(b) ? a : b), now);
     }
     final note = _note(plan);
+    String time(PlanItem item) =>
+        itemTime(item, today, time24: settings.time24);
     return Block(
       title: 'Today · ${formatShortDay(today, settings.order)}',
       child: Column(
@@ -78,7 +80,7 @@ class _AgendaBlockState extends ConsumerState<AgendaBlock> {
         children: [
           for (final item in shown)
             ListRow(
-              leading: Text(itemTime(item, today, time24: settings.time24)),
+              leading: ColumnText(time(item), among: shown.map(time)),
               text: switch (item) {
                 PlannedReview(part: 0) =>
                   'Review session · ${fmt(plan.reviewCount)} '

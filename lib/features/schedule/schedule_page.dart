@@ -342,13 +342,19 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
               ((weekStart + i) % 7, shortWeekday((weekStart + i) % 7)),
           ],
           value: _day,
+          even: true,
           onChanged: (day) => setState(() => _day = day),
         ),
         const SizedBox(height: 8),
         for (final block in shown)
           ListRow(
             key: ValueKey(block.id),
-            leading: Text(blockTime(block, time24: time24)),
+            leading: ColumnText(
+              blockTime(block, time24: time24),
+              among: [
+                for (final other in shown) blockTime(other, time24: time24),
+              ],
+            ),
             text: blockName(block),
             trailing: ChipLabel(
               typeNames[block.category]!,
