@@ -32,6 +32,7 @@
 - Sync between devices, through a WebDAV server such as Nextcloud, the local
   network, or both. Everything is encrypted with your passphrase before it
   leaves the device. Another device joins with a code.
+- Weather on Today, for a place you choose. The place stays on the device.
 - Events that last whole days no longer count as busy time.
 - Edit layout moves widgets up and down as well, with arrows and by dragging,
   also into empty space. A widget stays in the row it was put in, and a widget
