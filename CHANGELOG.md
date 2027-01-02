@@ -37,6 +37,12 @@
 - Edit layout moves widgets up and down as well, with arrows and by dragging,
   also into empty space. A widget stays in the row it was put in, and a widget
   that is added goes to the bottom of the page.
+- Events can repeat every so many days, weeks, months or years, for bills,
+  birthdays and the like, with a last date if you want. Change or delete one
+  date or all of them. A 31st falls on the last day of shorter months. Events
+  can last all day, and your own are announced at 9:00.
+- Days without reviews are easier to see on the Stats page, and the texts on the
+  topic map are centred.
 - Weekly blocks have room around them and their text.
 - Lists, titles and buttons line up on every page. The search and + buttons
   end where the page's blocks end, also in wide windows.

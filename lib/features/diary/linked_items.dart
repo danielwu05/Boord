@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/day.dart';
 import '../../data/providers.dart';
+import '../../data/repeats.dart';
 import '../../data/repo.dart';
 import '../../shell/format.dart';
 import '../../shell/nav.dart';
@@ -23,12 +24,7 @@ class LinkedItems extends ConsumerWidget {
         if (Day.of(session.at) == day) session,
     ];
     // Also events that began on an earlier day and go on.
-    final events = [
-      for (final event in ref.watch(allEventsProvider))
-        if (Day.of(event.start) == day ||
-            event.start.isBefore(end) && event.end.isAfter(start))
-          event,
-    ];
+    final events = [...eventsBetween(ref.watch(allEventsProvider), start, end)];
     if (sessions.isEmpty && events.isEmpty) {
       return const Empty('No study sessions or events on this day.');
     }

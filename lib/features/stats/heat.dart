@@ -80,6 +80,7 @@ class _HeatState extends ConsumerState<Heat> {
                       picked,
                       ink: tokens.ink,
                       empty: tokens.fill2,
+                      edge: Color.lerp(tokens.line, tokens.mute, 0.5)!,
                       accent: tokens.accent,
                       radius: tokens.r1 == 0 ? 0 : 3,
                     ),
@@ -110,13 +111,14 @@ class _HeatPainter extends CustomPainter {
     this.picked, {
     required this.ink,
     required this.empty,
+    required this.edge,
     required this.accent,
     required this.radius,
   });
 
   final List<int> counts;
   final int picked;
-  final Color ink, empty, accent;
+  final Color ink, empty, edge, accent;
   final double radius;
 
   @override
@@ -142,6 +144,15 @@ class _HeatPainter extends CustomPainter {
               ? empty
               : Color.lerp(empty, ink, 0.25 + level * 0.1875)!,
       );
+      // A day without reviews has an outline, so that it can be seen.
+      if (level == 0 && i != picked) {
+        canvas.drawRRect(
+          box.deflate(0.5),
+          Paint()
+            ..color = edge
+            ..style = PaintingStyle.stroke,
+        );
+      }
       if (i == picked) {
         canvas.drawRRect(
           box,

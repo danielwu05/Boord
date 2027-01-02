@@ -295,7 +295,8 @@ bool showsAny(DayPlan plan, Set<String> off) =>
 
 /// Keeps what is open while the plan changes around it.
 Key itemKey(PlanItem item) => ValueKey(switch (item) {
-  PlannedEvent(:final event) => 'event ${event.id}',
+  PlannedEvent(:final event) =>
+    'event ${event.id}${event.repeat == null ? '' : ' ${event.start}'}',
   PlannedBlock(:final block, :final start) => 'block ${block.id} $start',
   PlannedReview(:final part) => 'review $part',
 });

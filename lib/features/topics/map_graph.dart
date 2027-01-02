@@ -150,12 +150,13 @@ class _Box extends ConsumerWidget {
           children: [
             Expanded(
               child: Align(
-                alignment: Alignment.centerLeft,
+                alignment: Alignment.center,
                 // The details beside the map have the whole name.
                 child: OpensInFull(
                   child: Text(
                     topic.name,
                     maxLines: 2,
+                    textAlign: TextAlign.center,
                     overflow: TextOverflow.ellipsis,
                     style: body(
                       context,
@@ -169,6 +170,7 @@ class _Box extends ConsumerWidget {
             Text(
               text,
               maxLines: 1,
+              textAlign: TextAlign.center,
               style: body(context, size: 12, color: tokens.mute),
             ),
             const SizedBox(height: 4),

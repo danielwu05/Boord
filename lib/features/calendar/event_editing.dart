@@ -1,3 +1,4 @@
+import '../../core/day.dart';
 import '../../data/models.dart';
 import '../../data/repo.dart';
 import '../../data/store.dart';
@@ -20,6 +21,13 @@ class EventDeleted extends EventChange {
   const EventDeleted(super.event);
 }
 
+/// One date of the repeating [event] was deleted. [event] is as it was before.
+class DateDeleted extends EventChange {
+  const DateDeleted(super.event, this.day);
+
+  final Day day;
+}
+
 /// How the editor was finished: with [change], or null when nothing had to be
 /// stored.
 class EventDone {
@@ -36,7 +44,8 @@ class EventEditing {
     this._base, {
     required this.wasSaved,
     required bool time24,
-  }) : conflict = _conflictOf(_repos, _base.id) {
+    this.onlyDay,
+  }) : conflict = onlyDay == null ? _conflictOf(_repos, _base.id) : null {
     draft = EventDraft(
       _base,
       time24: time24,
@@ -61,6 +70,10 @@ class EventEditing {
 
   final Repos _repos;
   final CalEvent _base;
+
+  /// The day to change of a repeating event, whose other dates stay. [_base] is
+  /// that date alone, and becomes an event of its own.
+  final Day? onlyDay;
 
   /// The versions of the notes, when they were changed on several devices.
   final FieldConflict? conflict;
@@ -92,6 +105,19 @@ class EventEditing {
         '${draft.isNew ? 'Added' : 'Changed'} the event "${result.title}"',
         (batch) {
           final event = _withNewTag(result, batch);
+          if (onlyDay case final day?) {
+            _skip(batch, day);
+            return batch.save(
+              CalEvent(
+                id: '',
+                title: event.title,
+                start: event.start,
+                end: event.end,
+                notes: event.notes,
+                tags: event.tags,
+              ),
+            );
+          }
           if (draft.isNew) return batch.save(event);
           if (conflict != null) batch.settle(conflict, event.notes);
           return batch.save(event, base: _baseFor(event));
@@ -103,6 +129,15 @@ class EventEditing {
       failure = 'This could not be saved. $e';
       return null;
     }
+  }
+
+  void _skip(Batch batch, Day day) {
+    final series = _repo.get(_base.id);
+    if (series == null || series.skipped.contains(day)) return;
+    batch.save(
+      series.copyWith(skipped: [...series.skipped, day]),
+      base: series,
+    );
   }
 
   /// With the tag whose name was typed but not added yet.
@@ -130,6 +165,13 @@ class EventEditing {
     try {
       final last = _repo.get(_base.id);
       if (last == null) return const EventDone(null);
+      if (onlyDay case final day?) {
+        _repos.commit(
+          'Deleted one date of the event "${last.title}"',
+          (batch) => _skip(batch, day),
+        );
+        return EventDone(DateDeleted(last, day));
+      }
       _repo.delete(last.id, message: 'Deleted the event "${last.title}"');
       return EventDone(EventDeleted(last));
     } catch (e) {

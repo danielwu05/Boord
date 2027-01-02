@@ -186,8 +186,19 @@ class _Export {
   String _event(CalEvent event) =>
       '## ${_named(event.title)}\n\n'
       '${_time(event.start)} to ${_time(event.end)}\n\n'
+      '${_repeat(event)}'
       '${_tags(event.tags)}'
       '${_text(event, 'notes', event.notes)}';
+
+  String _repeat(CalEvent event) {
+    final repeat = event.repeat;
+    if (repeat == null) return '';
+    final until = repeat.until == null ? '' : ' until ${repeat.until}';
+    final skipped = event.skipped.isEmpty
+        ? ''
+        : ', but not on ${event.skipped.join(', ')}';
+    return 'Repeats ${repeat.words}$until$skipped\n\n';
+  }
 
   /// What is special about [block], in brackets, or nothing.
   String _blockFacts(ScheduleBlock block) {

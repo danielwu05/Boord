@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/day.dart';
 import '../../data/providers.dart';
+import '../../data/repeats.dart';
+import '../../data/repo.dart';
 import '../../shell/format.dart';
 import '../../shell/module.dart';
 import 'agenda_block.dart';
@@ -31,10 +33,15 @@ class CalendarModule extends FeatureModule {
     final time24 = ref.watch(settingsProvider.select((s) => s.time24));
     final from = day.at(0), to = day.addDays(1).at(0);
     return [
-      for (final event in ref.watch(allEventsProvider))
-        if (!event.isAllDay)
-          if (event.start.subtract(const Duration(minutes: 10)) case final at
-              when !at.isBefore(from) && at.isBefore(to))
+      // The next day too, for what starts just after midnight.
+      for (final event in eventsBetween(
+        ref.watch(allEventsProvider),
+        from,
+        day.addDays(2).at(0),
+      ))
+        if (event.isAllDay) ...[
+          // Subscribed calendars are full of days that need nothing done.
+          if (!isFromFeed(event) && Day.of(event.start) == day)
             Notice(
               id: 'event ${event.id} ${event.start.toUtc()}',
               kind: NoticeKind.events,
@@ -42,15 +49,29 @@ class CalendarModule extends FeatureModule {
                   ? 'Untitled event'
                   : event.title,
               text:
-                  'Starts at ${formatTime(event.start, time24: time24)}'
+                  'Today'
                   '${event.notes.isEmpty ? '' : ' · ${event.notes.split('\n').first}'}',
-              at: at,
-              until: event.end.isAfter(event.start)
-                  ? event.end
-                  : event.start.add(const Duration(minutes: 30)),
+              at: day.at(allDayHour),
+              until: to,
               pageId: 'calendar',
               args: event,
             ),
+        ] else if (event.start.subtract(const Duration(minutes: 10))
+            case final at when !at.isBefore(from) && at.isBefore(to))
+          Notice(
+            id: 'event ${event.id} ${event.start.toUtc()}',
+            kind: NoticeKind.events,
+            title: event.title.trim().isEmpty ? 'Untitled event' : event.title,
+            text:
+                'Starts at ${formatTime(event.start, time24: time24)}'
+                '${event.notes.isEmpty ? '' : ' · ${event.notes.split('\n').first}'}',
+            at: at,
+            until: event.end.isAfter(event.start)
+                ? event.end
+                : event.start.add(const Duration(minutes: 30)),
+            pageId: 'calendar',
+            args: event,
+          ),
     ];
   }
 
@@ -93,8 +114,9 @@ class CalendarModule extends FeatureModule {
     final found = [
       for (final event in ref.watch(allEventsProvider))
         if (textMatches(event.title, query) || textMatches(event.notes, query))
-          event,
-    ];
+          // A repeating event is there once, with its next date.
+          event.repeat == null ? event : nextDate(event, start) ?? event,
+    ]..sort(RecordTypes.calEvent.compare);
     final coming = found.where((e) => !e.end.isBefore(start)).toList();
     final past = found.where((e) => e.end.isBefore(start)).toList();
     return [

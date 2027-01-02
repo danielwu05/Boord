@@ -1,5 +1,6 @@
 import '../../data/calendar_files/ics.dart';
 import '../../data/models.dart';
+import '../../data/repeats.dart';
 import '../../data/repo.dart';
 import '../../shell/new_tag.dart';
 import '../../shell/tags.dart';
@@ -19,9 +20,17 @@ EventImport importEvents(
 }) => repos.commit(message, (batch) {
   (String, DateTime, DateTime) key(String title, DateTime a, DateTime b) =>
       (title.trim(), a.toUtc(), b.toUtc());
+  final starts = [for (final event in events) event.start]..sort();
+  final first = starts.firstOrNull ?? DateTime(0);
+  final last = (starts.lastOrNull ?? first).add(const Duration(days: 1));
   final there = {
-    for (final event in repos.of(RecordTypes.calEvent).all())
+    for (final event in repos.of(RecordTypes.calEvent).all()) ...[
       key(event.title, event.start, event.end),
+      // A file has each date of a repeating event.
+      if (event.repeat != null && events.isNotEmpty)
+        for (final date in datesOf(event, first, last))
+          key(date.title, date.start, date.end),
+    ],
   };
   final all = [...repos.of(RecordTypes.tag).all()];
   final made = <Tag>[];

@@ -166,6 +166,9 @@ class SearchHit {
   final bool private;
 }
 
+/// When the reminder of an event that lasts whole days comes.
+const allDayHour = 9;
+
 /// What a reminder is about. The user can turn each off but [timer].
 enum NoticeKind {
   reviews('Reviews due'),

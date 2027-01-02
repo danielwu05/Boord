@@ -80,6 +80,27 @@ void main() {
     app.dispose();
   });
 
+  testWidgets('a bill is announced in the morning of each date', (t) async {
+    repos
+        .of(RecordTypes.calEvent)
+        .save(
+          CalEvent(
+            id: 'b',
+            title: 'Rent',
+            start: DateTime(2026, 10, 26).toUtc(),
+            end: DateTime(2026, 10, 27).toUtc(),
+            repeat: const EventRepeat(RepeatUnit.month),
+          ),
+          message: 'b',
+        );
+    clock.current = DateTime(2026, 12, 26, 8, 59);
+    expect(now(), isEmpty);
+    clock.current = DateTime(2026, 12, 26, 9);
+    expect(now().single.title, 'Rent');
+    expect(now().single.text, 'Today');
+    app.dispose();
+  });
+
   testWidgets('a reminder appears by itself when it is time', (t) async {
     event('a', DateTime(2026, 12, 26, 10, 12));
     app.listen(currentNoticesProvider, (_, _) {});

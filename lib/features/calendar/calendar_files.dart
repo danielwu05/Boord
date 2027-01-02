@@ -9,6 +9,7 @@ import '../../core/day.dart';
 import '../../data/calendar_files/ics.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/repeats.dart';
 import '../../data/repo.dart';
 import '../../platform/files.dart';
 import '../../shell/format.dart';
@@ -487,7 +488,8 @@ class _ExportState extends ConsumerState<_Export> {
     final from = ref.read(todayProvider).at(0), to = _end.at(0);
     return [
       for (final event in ref.read(calEventsProvider))
-        if (_shown(event.tags) && (_months == null || touches(event, from, to)))
+        if (_shown(event.tags) &&
+            (_months == null || eventsBetween([event], from, to).isNotEmpty))
           event,
     ];
   }

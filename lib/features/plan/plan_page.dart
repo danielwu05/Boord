@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../core/day.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/repeats.dart';
 import '../../data/repo.dart';
 import '../../shell/format.dart';
 import '../../shell/nav.dart';
@@ -45,10 +46,15 @@ final _planProvider = Provider.autoDispose<StudyPlan>((ref) {
       final order = a.$2.recall - b.$2.recall;
       return order != 0 ? order : a.$1 - b.$1;
     });
+  final today = ref.watch(todayProvider);
   return StudyPlan.of(
     setup,
     topics: [for (final (_, topic) in order) topic.id],
-    events: ref.watch(allEventsProvider),
+    events: eventsBetween(
+      ref.watch(allEventsProvider),
+      today.at(0),
+      today.addDays(7 * setup.weeks).at(0),
+    ).toList(),
     blocks: ref.watch(scheduleBlocksProvider),
     now: ref.watch(clockProvider).now(),
     until: ref.watch(examsProvider).byId(setup.examId)?.day,

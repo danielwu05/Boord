@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../core/day.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/repeats.dart';
 import '../../data/repo.dart';
 import '../../shell/edit_tags.dart';
 import '../../shell/format.dart';
@@ -20,7 +21,6 @@ import '../../ui/ui.dart';
 import 'calendar_files.dart';
 import 'calendar_size.dart';
 import 'calendar_text.dart';
-import 'day_plan.dart';
 import 'day_view.dart';
 import 'event_editor.dart';
 import 'feeds.dart';
@@ -110,9 +110,31 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
           }
         }
         final (first, last) = _range(ref.read(calendarLookProvider).view);
-        if (!touches(saved, first.at(0), last.addDays(1).at(0))) {
+        final shown = eventsBetween(
+          [saved],
+          first.at(0),
+          last.addDays(1).at(0),
+        );
+        if (shown.isEmpty) {
           setState(() => _chosen = Day.of(saved.start));
         }
+      case DateDeleted(event: final series, :final day):
+        showUndo(context, 'Deleted one date of "${series.title}"', () {
+          final now = repo.get(series.id);
+          if (now == null || !now.skipped.contains(day)) {
+            throw _Changed(series.title);
+          }
+          repo.save(
+            now.copyWith(
+              skipped: [
+                for (final other in now.skipped)
+                  if (other != day) other,
+              ],
+            ),
+            base: now,
+            message: 'Restored one date of the event "${series.title}"',
+          );
+        });
       case EventDeleted(event: final deleted):
         showUndo(context, 'Deleted "${deleted.title}"', () {
           // Another device may have brought it back with other changes.

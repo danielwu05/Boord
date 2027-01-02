@@ -2,10 +2,12 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/day.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/repo.dart';
 import '../../shell/day_input.dart';
+import '../../shell/format.dart';
 import '../../shell/tag_picker.dart';
 import '../../shell/unsaved.dart';
 import '../../theme/borrd_theme.dart';
@@ -13,9 +15,12 @@ import '../../ui/ui.dart';
 import 'event_draft.dart';
 import 'event_editing.dart';
 
-export 'event_editing.dart' show EventChange, EventDeleted, EventSaved;
+export 'event_editing.dart'
+    show DateDeleted, EventChange, EventDeleted, EventSaved;
 
 enum _Choice { save, discard }
+
+enum _Dates { one, all }
 
 /// A new event of an hour, by default from the next full hour.
 CalEvent newEvent(DateTime now, {DateTime? start}) {
@@ -31,7 +36,8 @@ CalEvent newEvent(DateTime now, {DateTime? start}) {
 }
 
 /// Lets the user edit [event], or add it when its id is empty, and stores the
-/// result. Closing the dialog with changes asks what to do with them. Null when
+/// result. For a repeating event, [event] is the date that was opened, and the
+/// user says whether to change only that one. Closing the dialog with changes asks what to do with them. Null when
 /// nothing was stored.
 Future<EventChange?> editEvent(BuildContext context, CalEvent event) async {
   final container = ProviderScope.containerOf(context, listen: false);
@@ -53,12 +59,41 @@ Future<EventChange?> editEvent(BuildContext context, CalEvent event) async {
   EventChange? stored;
   final done = watchUnsaved(context, () => editing.draft.isChanged);
   try {
+    final series = event.id.isEmpty
+        ? null
+        : repos.of(RecordTypes.calEvent).get(event.id);
+    if (series?.repeat != null && above.mounted) {
+      switch (await _askWhichDates(above, series!, event)) {
+        case null:
+          return null;
+        case _Dates.all:
+          if (!above.mounted) return null;
+        case _Dates.one:
+          if (!above.mounted) return null;
+          editing = EventEditing(
+            repos,
+            series.copyWith(
+              start: event.start,
+              end: event.end,
+              repeat: null,
+              skipped: const [],
+            ),
+            wasSaved: false,
+            time24: container.read(settingsProvider).time24,
+            onlyDay: Day.of(event.start),
+          );
+      }
+    }
     while (true) {
       if (!above.mounted) return stored;
       final draft = editing.draft;
       var done = await showBorrdDialog<EventDone>(
         above,
-        title: draft.isNew ? 'New event' : 'Edit event',
+        title: draft.isNew
+            ? 'New event'
+            : editing.onlyDay != null
+            ? 'Edit this date'
+            : 'Edit event',
         builder: (_) => _Editor(editing),
       );
       if (done == null) {
@@ -77,7 +112,7 @@ Future<EventChange?> editEvent(BuildContext context, CalEvent event) async {
       switch (done.change) {
         case null:
           return stored;
-        case EventDeleted():
+        case EventDeleted() || DateDeleted():
           return done.change;
         case EventSaved(:final event):
           stored = done.change;
@@ -90,6 +125,47 @@ Future<EventChange?> editEvent(BuildContext context, CalEvent event) async {
     done();
   }
 }
+
+/// Null to leave the event as it is.
+Future<_Dates?> _askWhichDates(
+  BuildContext context,
+  CalEvent series,
+  CalEvent date,
+) => showBorrdDialog<_Dates>(
+  context,
+  title: series.title.trim().isEmpty ? 'Untitled event' : series.title,
+  builder: (_) => Consumer(
+    builder: (context, ref, _) {
+      final order = ref.watch(settingsProvider.select((s) => s.dateFormat));
+      final day = formatLongDay(Day.of(date.start), order);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          Text(
+            'This event repeats ${series.repeat!.words}. What do you want '
+            'to change or delete?',
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Btn(
+                'Only $day',
+                primary: true,
+                onPressed: () => Navigator.pop(context, _Dates.one),
+              ),
+              Btn(
+                'All dates',
+                onPressed: () => Navigator.pop(context, _Dates.all),
+              ),
+            ],
+          ),
+        ],
+      );
+    },
+  ),
+);
 
 /// Null to go on editing.
 Future<_Choice?> _askAboutChanges(BuildContext context, EventDraft draft) =>
@@ -169,6 +245,48 @@ class _EditorState extends State<_Editor> {
     Navigator.pop(context, done);
   }
 
+  List<Widget> _repeat() {
+    final unit = draft.unit;
+    return [
+      Field(
+        label: 'Repeats',
+        child: SelectInput<RepeatUnit?>(
+          options: const [
+            (null, 'Does not repeat'),
+            (RepeatUnit.day, 'Daily'),
+            (RepeatUnit.week, 'Weekly'),
+            (RepeatUnit.month, 'Monthly'),
+            (RepeatUnit.year, 'Yearly'),
+          ],
+          value: unit,
+          hint: 'Does not repeat',
+          onChanged: (unit) => setState(() => draft.unit = unit),
+        ),
+      ),
+      if (unit != null)
+        _DayAndTime(
+          day: Field(
+            label: 'Last date',
+            child: DayInput(
+              value: draft.until,
+              hint: 'No end',
+              canClear: true,
+              onChanged: (day) => setState(() => draft.until = day),
+            ),
+          ),
+          time: Field(
+            label: 'Every how many ${unit.name}s',
+            child: TextInput(
+              initialValue: draft.every,
+              keyboardType: TextInputType.number,
+              onChanged: (text) => setState(() => draft.every = text),
+              onSubmitted: (_) => _save(),
+            ),
+          ),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final editing = widget.editing;
@@ -201,6 +319,15 @@ class _EditorState extends State<_Editor> {
             onColor: (color) => draft.newTagColor = color,
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: CheckRow(
+            value: draft.allDay,
+            text: 'All day',
+            sub: 'For a day without a time, such as when a bill is due',
+            onChanged: (on) => setState(() => draft.setAllDay(on)),
+          ),
+        ),
         _DayAndTime(
           day: Field(
             label: 'Starts',
@@ -209,15 +336,18 @@ class _EditorState extends State<_Editor> {
               onChanged: (day) => _moveStart(() => draft.startDay = day!),
             ),
           ),
-          time: Field(
-            label: 'Start time',
-            child: TextInput(
-              initialValue: draft.startTime,
-              keyboardType: TextInputType.datetime,
-              onChanged: (text) => _moveStart(() => draft.startTime = text),
-              onSubmitted: (_) => _save(),
-            ),
-          ),
+          time: draft.allDay
+              ? null
+              : Field(
+                  label: 'Start time',
+                  child: TextInput(
+                    initialValue: draft.startTime,
+                    keyboardType: TextInputType.datetime,
+                    onChanged: (text) =>
+                        _moveStart(() => draft.startTime = text),
+                    onSubmitted: (_) => _save(),
+                  ),
+                ),
         ),
         _DayAndTime(
           day: Field(
@@ -227,16 +357,19 @@ class _EditorState extends State<_Editor> {
               onChanged: (day) => setState(() => draft.endDay = day!),
             ),
           ),
-          time: Field(
-            label: 'End time',
-            child: TextInput(
-              controller: _end,
-              keyboardType: TextInputType.datetime,
-              onChanged: (text) => setState(() => draft.endTime = text),
-              onSubmitted: (_) => _save(),
-            ),
-          ),
+          time: draft.allDay
+              ? null
+              : Field(
+                  label: 'End time',
+                  child: TextInput(
+                    controller: _end,
+                    keyboardType: TextInputType.datetime,
+                    onChanged: (text) => setState(() => draft.endTime = text),
+                    onSubmitted: (_) => _save(),
+                  ),
+                ),
         ),
+        if (editing.onlyDay == null) ..._repeat(),
         if (editing.conflict != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -298,11 +431,14 @@ class _EditorState extends State<_Editor> {
 class _DayAndTime extends StatelessWidget {
   const _DayAndTime({required this.day, required this.time});
 
-  final Widget day, time;
+  final Widget day;
+  final Widget? time;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
+      final time = this.time;
+      if (time == null) return day;
       final em = MediaQuery.textScalerOf(context).scale(16);
       if (box.maxWidth < em * 21) {
         return Column(

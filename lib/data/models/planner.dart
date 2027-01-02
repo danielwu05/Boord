@@ -92,6 +92,74 @@ class Goal extends Model {
   );
 }
 
+enum RepeatUnit { day, week, month, year }
+
+/// How an event repeats, for example every 3 months.
+class EventRepeat {
+  const EventRepeat(this.unit, {this.every = 1, this.until});
+
+  /// Null for anything that is not a rule known here.
+  static EventRepeat? read(Object? value) {
+    if (value is! Map) return null;
+    for (final unit in RepeatUnit.values) {
+      if (unit.name != value['unit']) continue;
+      return EventRepeat(
+        unit,
+        every: readInt(value['every'], or: 1, min: 1, max: most),
+        until: readDayOrNull(value['until']),
+      );
+    }
+    return null;
+  }
+
+  /// The largest [every].
+  static const most = 99;
+
+  final RepeatUnit unit;
+  final int every;
+
+  /// The last day on which it may start, or null for no end.
+  final Day? until;
+
+  /// The day of the repetition [step], where 0 is [first] itself. Months
+  /// without that date have it on their last day.
+  Day dayAt(Day first, int step) {
+    final by = step * every;
+    switch (unit) {
+      case RepeatUnit.day:
+        return first.addDays(by);
+      case RepeatUnit.week:
+        return first.addDays(by * 7);
+      case RepeatUnit.month || RepeatUnit.year:
+        final months = unit == RepeatUnit.month ? by : by * 12;
+        final last = Day(first.year, first.month + months + 1, 0);
+        return first.date >= last.date
+            ? last
+            : Day(last.year, last.month, first.date);
+    }
+  }
+
+  /// `every month`, `every 3 months`.
+  String get words =>
+      every == 1 ? 'every ${unit.name}' : 'every $every ${unit.name}s';
+
+  Map<String, Object?> toJson() => {
+    'unit': unit.name,
+    'every': every,
+    'until': until?.key,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is EventRepeat &&
+      other.unit == unit &&
+      other.every == every &&
+      other.until == until;
+
+  @override
+  int get hashCode => Object.hash(unit, every, until);
+}
+
 class CalEvent extends Model {
   const CalEvent({
     required this.id,
@@ -100,6 +168,8 @@ class CalEvent extends Model {
     required this.end,
     this.notes = '',
     this.tags = const [],
+    this.repeat,
+    this.skipped = const [],
   });
 
   factory CalEvent.fromRecord(Record r) {
@@ -114,6 +184,10 @@ class CalEvent extends Model {
       end: end.isBefore(start) ? start : end,
       notes: readText(r.fields['notes']),
       tags: readTexts(r.fields['tags']),
+      repeat: EventRepeat.read(r.fields['repeat']),
+      skipped: [
+        for (final day in readTexts(r.fields['skipped'])) ?readDayOrNull(day),
+      ],
     );
   }
 
@@ -128,6 +202,12 @@ class CalEvent extends Model {
 
   /// Ids of its tags.
   final List<String> tags;
+
+  /// How it happens again after [start]. `eventsBetween` has the dates.
+  final EventRepeat? repeat;
+
+  /// The days on which a repeating event does not start after all.
+  final List<Day> skipped;
 
   /// Whether it lasts whole days here, from midnight to midnight. Such events
   /// say what a day is about, and leave its time free.
@@ -148,6 +228,8 @@ class CalEvent extends Model {
     'end': writeInstant(end),
     'notes': notes,
     'tags': tags,
+    'repeat': repeat?.toJson(),
+    'skipped': [for (final day in skipped) day.key],
   };
 
   CalEvent copyWith({
@@ -156,6 +238,8 @@ class CalEvent extends Model {
     DateTime? end,
     String? notes,
     List<String>? tags,
+    Object? repeat = keep,
+    List<Day>? skipped,
   }) => CalEvent(
     id: id,
     title: title ?? this.title,
@@ -163,6 +247,8 @@ class CalEvent extends Model {
     end: end ?? this.end,
     notes: notes ?? this.notes,
     tags: tags ?? this.tags,
+    repeat: orKeep(repeat, this.repeat),
+    skipped: skipped ?? this.skipped,
   );
 }
 

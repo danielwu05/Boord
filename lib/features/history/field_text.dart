@@ -72,6 +72,8 @@ const _fieldNames = {
   'quietHours': 'Quiet hours',
   'tabs': 'Tab bar',
   'due': 'Due',
+  'repeat': 'Repeats',
+  'skipped': 'Dates left out',
   'order': 'Order',
   'sizes': 'Block sizes',
   'hidden': 'Hidden blocks',
@@ -303,6 +305,17 @@ class FieldText {
         _nameOf(Flashcard.typeName, value) ??
             _nameOf(Topic.typeName, value) ??
             _gone,
+      (_, 'repeat') => switch (EventRepeat.read(value)) {
+        final repeat? => [
+          _words(repeat.words),
+          if (repeat.until case final until?) 'until ${day(until)}',
+        ].join(' '),
+        null => '$value',
+      },
+      (_, 'skipped') when value is List => [
+        for (final one in value)
+          if (_day(one) case final d?) day(d),
+      ].join('\n'),
       (_, 'tags') => _names(Tag.typeName, value),
       (Topic.typeName, 'buildsOn') ||
       (Exam.typeName, 'topics') => _names(Topic.typeName, value),

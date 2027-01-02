@@ -5,6 +5,7 @@ import '../../data/providers.dart';
 import '../../data/settings.dart';
 import '../../platform/system_notices.dart';
 import '../../shell/format.dart';
+import '../../shell/module.dart' show allDayHour;
 import '../../shell/notices.dart';
 import '../../shell/problem.dart';
 import '../../ui/ui.dart';
@@ -71,7 +72,7 @@ class _NoticesSectionState extends ConsumerState<NoticesSection> {
           ),
           kind(
             'Events',
-            '10 minutes before',
+            '10 minutes before, or at ${hour(allDayHour)} when they last all day',
             s.notifyEvents,
             (s, on) => s.copyWith(notifyEvents: on),
           ),

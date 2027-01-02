@@ -14,13 +14,24 @@ class EventDraft {
     : title = event.title,
       notes = notes ?? event.notes,
       tags = [...event.tags],
+      allDay = event.isAllDay,
       startDay = Day.of(event.start),
-      endDay = Day.of(event.end),
-      startTime = formatTime(event.start, time24: time24),
-      endTime = formatTime(event.end, time24: time24) {
+      endDay = Day.of(event.end).addDays(event.isAllDay ? -1 : 0),
+      startTime = _time(event, event.start, 9, time24),
+      endTime = _time(event, event.end, 10, time24),
+      unit = event.repeat?.unit,
+      every = '${event.repeat?.every ?? 1}',
+      until = event.repeat?.until {
     _lastStart = start;
     _first = _values;
   }
+
+  /// An event of whole days has no times, so these are for when it gets some.
+  static String _time(CalEvent event, DateTime time, int hour, bool time24) =>
+      formatTime(
+        event.isAllDay ? DateTime(2000, 1, 1, hour) : time,
+        time24: time24,
+      );
 
   final CalEvent event;
   final bool time24;
@@ -35,10 +46,20 @@ class EventDraft {
 
   /// The colour picked for it, or null for the next one. See [Tag.color].
   int? newTagColor;
+
+  /// Whether it lasts from the start of [startDay] to the end of [endDay].
+  bool allDay;
   Day startDay, endDay;
 
   /// As typed.
   String startTime, endTime;
+
+  /// Null for an event that does not repeat.
+  RepeatUnit? unit;
+
+  /// As typed.
+  String every;
+  Day? until;
 
   late DateTime? _lastStart;
   late final List<Object?> _first;
@@ -52,6 +73,10 @@ class EventDraft {
     endDay,
     startTime,
     endTime,
+    allDay,
+    unit,
+    every,
+    until,
     newTag.trim(),
     ...tags,
   ];
@@ -59,14 +84,27 @@ class EventDraft {
   bool get isChanged => !listEquals(_values, _first);
 
   /// The clock times. They are in UTC only so that every hour exists.
-  DateTime? get start => _clock(startDay, startTime);
-  DateTime? get end => _clock(endDay, endTime);
+  DateTime? get start => _clock(startDay, startTime, allDay);
+  DateTime? get end => _clock(endDay, endTime, allDay);
 
-  static DateTime? _clock(Day day, String text) {
+  static DateTime? _clock(Day day, String text, bool allDay) {
+    if (allDay) return DateTime.utc(day.year, day.month, day.date);
     final time = readTime(text);
     return time == null
         ? null
         : DateTime.utc(day.year, day.month, day.date, time.hour, time.minute);
+  }
+
+  void setAllDay(bool value) {
+    allDay = value;
+    _lastStart = start;
+  }
+
+  int? get _every {
+    final number = int.tryParse(every.trim());
+    return number != null && number >= 1 && number <= EventRepeat.most
+        ? number
+        : null;
   }
 
   /// Call it after changing the start: the end moves along, so the event stays
@@ -78,6 +116,7 @@ class EventDraft {
     if (before == null || old == null || now == before) return;
     final moved = old.add(now.difference(before));
     endDay = Day(moved.year, moved.month, moved.day);
+    if (allDay) return;
     endTime = formatTime(
       DateTime(2000, 1, 1, moved.hour, moved.minute),
       time24: time24,
@@ -92,6 +131,14 @@ class EventDraft {
       return 'Type times like ${time24 ? '14:30' : '2:30 pm'}.';
     }
     if (end.isBefore(start)) return 'The event ends before it starts.';
+    if (unit != null) {
+      if (_every == null) {
+        return 'Type how often it repeats, from 1 to ${EventRepeat.most}.';
+      }
+      if (until case final until? when until.compareTo(startDay) < 0) {
+        return 'The last date is before the event starts.';
+      }
+    }
     if (newTag.trim().length > longestTag) {
       return 'A tag can have up to $longestTag letters.';
     }
@@ -118,13 +165,21 @@ class EventDraft {
             ).toUtc();
     }
 
-    final from = instant(start!, event.start), to = instant(end!, event.end);
+    final from = allDay ? startDay.at(0).toUtc() : instant(start!, event.start);
+    final to = allDay
+        ? endDay.addDays(1).at(0).toUtc()
+        : instant(end!, event.end);
     return event.copyWith(
       title: title.trim(),
       notes: notes,
       tags: [...tags],
       start: from,
       end: to.isBefore(from) ? from : to,
+      repeat: switch (unit) {
+        final unit? => EventRepeat(unit, every: _every!, until: until),
+        null => null,
+      },
+      skipped: unit == null ? const [] : null,
     );
   }
 }

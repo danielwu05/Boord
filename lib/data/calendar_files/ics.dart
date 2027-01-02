@@ -372,6 +372,46 @@ class _Reader {
   }
 }
 
+/// The lines for the dates of a repeating event. Its times have no zone, so
+/// that they stay the same on the clock, as in borrd.
+List<String> _repeating(
+  CalEvent event,
+  String Function(DateTime time) day,
+  String Function(DateTime time) wall,
+) {
+  final repeat = event.repeat!;
+  final start = event.start.toLocal(), end = event.end.toLocal();
+  final isDay = event.isAllDay;
+  final type = isDay ? ';VALUE=DATE:' : ':';
+  final write = isDay ? day : wall;
+  // Other calendars leave months out that do not have the date.
+  final leap = repeat.unit == RepeatUnit.year && start.month == 2;
+  final last = (repeat.unit == RepeatUnit.month || leap) && start.day > 28
+      ? [
+          if (leap) 'BYMONTH=2',
+          'BYMONTHDAY=${[for (var d = 28; d <= start.day; d++) d].join(',')}',
+          'BYSETPOS=-1',
+        ]
+      : const <String>[];
+  return [
+    'DTSTART$type${write(start)}',
+    'DTEND$type${write(end)}',
+    [
+      'RRULE:FREQ=${switch (repeat.unit) {
+        RepeatUnit.day => 'DAILY',
+        RepeatUnit.week => 'WEEKLY',
+        RepeatUnit.month => 'MONTHLY',
+        RepeatUnit.year => 'YEARLY',
+      }}',
+      if (repeat.every > 1) 'INTERVAL=${repeat.every}',
+      ...last,
+      if (repeat.until case final until?) 'UNTIL=${write(until.at(23, 59))}',
+    ].join(';'),
+    for (final skipped in event.skipped)
+      'EXDATE$type${write(skipped.at(start.hour, start.minute).add(Duration(seconds: start.second)))}',
+  ];
+}
+
 /// Writes an iCalendar file that other calendars can open. [blocks] repeat
 /// every week from [now] on. [tagNames] has the names by id.
 String writeIcs({
@@ -437,7 +477,9 @@ String writeIcs({
       e.title,
       e.tags,
       notes: e.notes,
-      times: e.isAllDay
+      times: e.repeat != null
+          ? _repeating(e, day, wall)
+          : e.isAllDay
           ? [
               'DTSTART;VALUE=DATE:${day(e.start.toLocal())}',
               'DTEND;VALUE=DATE:${day(e.end.toLocal())}',

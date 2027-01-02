@@ -7,6 +7,7 @@ import '../../core/day.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/repo.dart';
+import '../../data/repeats.dart';
 import '../../review/placement.dart';
 import 'feeds.dart';
 import 'review_forecast.dart';
@@ -150,10 +151,7 @@ class DayPlan {
 final dayPlanProvider = Provider.autoDispose.family<DayPlan, Day>((ref, day) {
   // Once for all events, since local times are slow to work out.
   final from = day.at(0), to = day.addDays(1).at(0);
-  final events = [
-    for (final event in ref.watch(allEventsProvider))
-      if (touches(event, from, to)) event,
-  ];
+  final events = eventsBetween(ref.watch(allEventsProvider), from, to).toList();
   final blocks = ref.watch(scheduleBlocksProvider);
   final (useWindows, useFreeTime, protectBusy) = ref.watch(
     settingsProvider.select(
@@ -251,13 +249,6 @@ final dayReviewsProvider = Provider.autoDispose.family<DayReviews, Day>((
         : recalls.reduce((a, b) => a + b) / recalls.length,
   );
 });
-
-/// Whether [event] is on the days between the midnights [from] and [to].
-bool touches(CalEvent event, DateTime from, DateTime to) =>
-    // The end does not belong to an event, but one without a length still has
-    // a start.
-    event.start.isBefore(to) &&
-    (event.end.isAfter(from) || !event.start.isBefore(from));
 
 /// [block] as it falls on [day], also when it began the day before.
 List<PlannedBlock> _on(ScheduleBlock block, Day day) {
