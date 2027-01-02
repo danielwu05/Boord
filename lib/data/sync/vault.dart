@@ -207,6 +207,10 @@ Future<Uint8List> stretch(String secret, List<int> salt) async {
     memory: Vault._memory,
     iterations: Vault._rounds,
     hashLength: 32,
+    // With isolates of its own it shares memory that it frees by hand, and has
+    // crashed the whole app by reading it afterwards. This is a little slower.
+    maxIsolates: 0,
+    blocksPerProcessingChunk: -1,
   ).deriveKey(secretKey: SecretKeyData(utf8.encode(secret)), nonce: salt);
   return Uint8List.fromList(await key.extractBytes());
 }
