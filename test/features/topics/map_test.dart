@@ -3,6 +3,7 @@ import 'package:borrd/data/models.dart';
 import 'package:borrd/data/store.dart';
 import 'package:borrd/features/topics/map_layout.dart';
 import 'package:borrd/ui/ui.dart';
+import 'package:flutter/widgets.dart' show ClipRRect;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/filled_store.dart';
@@ -94,5 +95,26 @@ void main() {
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     expect(find.text('Not linked yet'), findsNothing);
+  });
+
+  testWidgets('what a box has is in its middle', (tester) async {
+    await open(tester);
+    for (final name in ['Linear algebra', 'Statistics', 'Calculus II']) {
+      final box = find.bySemanticsLabel(RegExp('^$name.*recall'));
+      final frame = tester.getRect(
+        find.descendant(of: box, matching: find.byType(Framed)),
+      );
+      final content = tester
+          .getRect(
+            find.descendant(of: box, matching: find.textContaining(name)),
+          )
+          .expandToInclude(
+            tester.getRect(
+              find.descendant(of: box, matching: find.byType(ClipRRect)).last,
+            ),
+          );
+      expect(content.center.dx, closeTo(frame.center.dx, 0.6), reason: name);
+      expect(content.center.dy, closeTo(frame.center.dy, 0.6), reason: name);
+    }
   });
 }

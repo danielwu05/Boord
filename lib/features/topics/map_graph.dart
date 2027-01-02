@@ -146,43 +146,46 @@ class _Box extends ConsumerWidget {
         radius: tokens.r2,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: Column(
+          // Together in the middle, as far from the top as from the bottom.
+          mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: Align(
-                alignment: Alignment.center,
-                // The details beside the map have the whole name.
-                child: OpensInFull(
-                  child: Text(
-                    topic.name,
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
-                    style: body(
-                      context,
-                      size: 13.6,
-                      weight: FontWeight.w700,
-                    ).copyWith(height: 1.2),
-                  ),
+            Flexible(
+              // The details beside the map have the whole name.
+              child: OpensInFull(
+                child: Text(
+                  topic.name,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: body(
+                    context,
+                    size: 13.6,
+                    weight: FontWeight.w700,
+                  ).copyWith(height: 1.2),
                 ),
               ),
             ),
+            const SizedBox(height: 4),
             Text(
               text,
               maxLines: 1,
               textAlign: TextAlign.center,
               style: body(context, size: 12, color: tokens.mute),
             ),
-            const SizedBox(height: 4),
-            SizedBox(
-              height: 4,
-              child: ExcludeSemantics(
-                child: FittedBox(
-                  fit: BoxFit.fill,
-                  child: ProgressBar(
-                    (recall ?? 0) / 100,
-                    width: 200,
-                    accent: weak,
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(tokens.r1 == 0 ? 0 : 2),
+              child: Container(
+                height: 4,
+                // Also visible on a chosen box.
+                color: tokens.line,
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: (recall ?? 0) / 100,
+                  child: ColoredBox(
+                    color: weak ? tokens.accent : tokens.ink,
+                    child: const SizedBox.expand(),
                   ),
                 ),
               ),
