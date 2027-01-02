@@ -241,7 +241,10 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
                             'time and other weekly blocks.',
                 )
               else
-                _Hours(blocks),
+                Padding(
+                  padding: EdgeInsets.only(bottom: phone ? 0 : 10),
+                  child: _Hours(blocks),
+                ),
               if (phone)
                 _dayList(blocks, weekStart, time24)
               else
@@ -387,45 +390,55 @@ class _Hours extends ConsumerWidget {
     int hours(bool Function(ScheduleBlock block) counts) =>
         blocks.where(counts).fold(0, (sum, block) => sum + block.length);
     final numbers = [
-      (hours((_) => true), 'In total'),
+      (hours((_) => true), 'in total'),
       for (final tag in ref.watch(tagsProvider))
         if (hours((b) => b.tags.contains(tag.id)) case final n when n > 0)
           (n, tag.name),
       if (hours((b) => b.reviews == BlockReviews.window) case final n
           when n > 0)
-        (n, 'Review window'),
+        (n, 'for reviews'),
     ];
     return LayoutBuilder(
       builder: (context, box) {
-        const gap = 12.0;
-        final least = MediaQuery.textScalerOf(context).scale(100);
-        final fit = max(1, (box.maxWidth + gap) ~/ (least + gap));
+        final least = MediaQuery.textScalerOf(context).scale(104);
+        final fit = max(1, box.maxWidth ~/ least);
         // One line where there is room. Otherwise lines of about the same
         // length, so that no number is left alone below a full line.
         final lines = (numbers.length / fit).ceil();
-        final columns = lines == 1
-            ? max(numbers.length, min(4, fit))
-            : (numbers.length / lines).ceil();
-        return Column(
-          spacing: 8,
-          children: [
-            for (var i = 0; i < numbers.length; i += columns)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: gap,
-                children: [
-                  for (var j = i; j < i + columns; j++)
-                    Expanded(
-                      child: j < numbers.length
-                          ? BigNumber(
-                              value: '${full(numbers[j].$1)} h',
-                              label: numbers[j].$2,
-                            )
-                          : const SizedBox(),
-                    ),
-                ],
-              ),
-          ],
+        final columns = (numbers.length / lines).ceil();
+        // As wide as their text rather than spread over the page, where they
+        // would look like they belong to the days below.
+        return Align(
+          alignment: AlignmentDirectional.centerStart,
+          heightFactor: 1,
+          child: Table(
+            defaultColumnWidth: const IntrinsicColumnWidth(),
+            children: [
+              for (var i = 0; i < numbers.length; i += columns)
+                TableRow(
+                  children: [
+                    for (var j = i; j < i + columns; j++)
+                      Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          end: j == i + columns - 1 ? 0 : 28,
+                          top: i == 0 ? 0 : 8,
+                        ),
+                        child: j < numbers.length
+                            ? ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: least * 1.5,
+                                ),
+                                child: BigNumber(
+                                  value: '${full(numbers[j].$1)} h',
+                                  label: numbers[j].$2,
+                                ),
+                              )
+                            : const SizedBox(),
+                      ),
+                  ],
+                ),
+            ],
+          ),
         );
       },
     );

@@ -53,18 +53,17 @@ void main() {
     expect(keys(view(layout).shown), ['b', 'c']);
     expect(keys(view(layout).hidden), ['a', 'd']);
     layout = view(layout).show('a');
-    expect(keys(view(layout).shown), ['a', 'b', 'c']);
+    expect(keys(view(layout).shown), ['b', 'c', 'a']);
     layout = view(layout).show('d');
-    expect(keys(view(layout).shown), ['a', 'b', 'c', 'd']);
-    layout = view(layout).hide('d');
-    expect(keys(view(layout).shown), ['a', 'b', 'c']);
-    layout = view(layout).show('d', first: true);
-    expect(keys(view(layout).shown), ['d', 'a', 'b', 'c']);
+    expect(keys(view(layout).shown), ['b', 'c', 'a', 'd']);
+    layout = view(layout).hide('b');
+    expect(keys(view(view(layout).show('b')).shown), ['c', 'a', 'd', 'b']);
+    layout = view(layout).show('b', first: true);
+    expect(keys(view(layout).shown), ['b', 'c', 'a', 'd']);
   });
 
-  test('hiding and showing in the old place leave the order alone', () {
+  test('hiding leaves the order alone', () {
     expect(view().hide('b').order, isEmpty);
-    expect(view(view().hide('b')).show('b').order, isEmpty);
     const stored = PageLayout(page: 'p', order: ['c', 'a']);
     expect(view(stored).hide('c').order, ['c', 'a']);
     expect(view(stored).hide('b').order, ['c', 'a']);
@@ -101,5 +100,26 @@ void main() {
     expect(keys(v.shown), ['c', 'a', 'x']);
     v = PageBlocks('p', blocks, v.hide('x'), privateHidden: true);
     expect(v.hidden, isEmpty);
+  });
+
+  test('moves to the row above and below', () {
+    final blocks = [
+      for (final key in ['a', 'b', 'c']) block(key),
+      block('wide', size: BlockSize.large),
+      for (final key in ['d', 'e', 'f']) block(key),
+    ];
+    List<String>? moved(String key, {required bool down}) {
+      final layout = PageBlocks('p', blocks, null).moveRow(key, 3, down: down);
+      return layout == null
+          ? null
+          : keys(PageBlocks('p', blocks, layout).shown);
+    }
+
+    expect(moved('a', down: false), isNull);
+    expect(moved('f', down: true), isNull);
+    expect(moved('a', down: true), ['b', 'c', 'wide', 'a', 'd', 'e', 'f']);
+    expect(moved('e', down: false), ['a', 'b', 'c', 'e', 'wide', 'd', 'f']);
+    expect(moved('wide', down: true), ['a', 'b', 'c', 'd', 'e', 'f', 'wide']);
+    expect(moved('wide', down: false), ['wide', 'a', 'b', 'c', 'd', 'e', 'f']);
   });
 }

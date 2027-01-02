@@ -77,7 +77,9 @@ void choosePlanningStyle(WidgetRef ref, PlanningStyle style) {
     final isVisible = view.shown.any((block) => block.key == key);
     if (!keys.contains(key) || isVisible == visible) return;
     if (!visible && !isNew) return;
-    final next = visible ? view.show(key, first: first) : view.hide(key);
+    final next = visible
+        ? view.show(key, first: first, inOldPlace: true)
+        : view.hide(key);
     layout = next;
     view = PageBlocks(todayPage, blocks, next);
   }

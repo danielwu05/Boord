@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/models.dart';
 import '../data/providers.dart';
+import 'block_grid.dart';
 import 'module.dart';
 import 'registry.dart';
 
@@ -68,19 +69,22 @@ class PageBlocks {
   PageLayout hide(String key) =>
       _layout.copyWith(hidden: {..._layout.hidden, key}.toList());
 
-  /// Puts a hidden block back in its old place, at the end if it never had one,
-  /// or [first].
-  PageLayout show(String key, {bool first = false}) => _layout.copyWith(
-    order: first
-        ? {key, ..._order}.toList()
-        : _order.contains(key)
-        ? _layout.order
-        : [..._order, key],
-    hidden: [
-      for (final other in _layout.hidden)
-        if (other != key) other,
-    ],
-  );
+  /// Puts a hidden block at the end of the page, or [first], or where it was
+  /// before with [inOldPlace].
+  PageLayout show(String key, {bool first = false, bool inOldPlace = false}) =>
+      _layout.copyWith(
+        order: first
+            ? {key, ..._order}.toList()
+            : inOldPlace && _order.contains(key)
+            ? _layout.order
+            : ([..._order]
+                ..remove(key)
+                ..add(key)),
+        hidden: [
+          for (final other in _layout.hidden)
+            if (other != key) other,
+        ],
+      );
 
   /// Puts a block in the place of [target], which makes way.
   PageLayout moveTo(String key, String target) {
@@ -90,6 +94,38 @@ class PageBlocks {
         ..remove(key)
         ..insert(place, key),
     );
+  }
+
+  /// How many of [columns] each of the [shown] blocks takes.
+  List<int> spans(int columns) => [
+    for (final block in shown)
+      switch (sizeOf(block)) {
+        BlockSize.small => 1,
+        BlockSize.medium => 2,
+        BlockSize.large => columns,
+      },
+  ];
+
+  /// Moves a block to the row above, or the one below with [down], when the
+  /// page has [columns]. Null when there is no such row.
+  PageLayout? moveRow(String key, int columns, {required bool down}) {
+    final cells = packBlocks(spans(columns), columns);
+    final from = shown.indexWhere((block) => block.key == key);
+    if (from < 0) return null;
+    final row = cells[from].row + (down ? 1 : -1);
+    final there = [
+      for (final (i, cell) in cells.indexed)
+        if (cell.row == row) i,
+    ];
+    if (there.isEmpty) return null;
+    // The one it is nearest to, or past the whole row when it needs one.
+    final target = cells[from].span == columns
+        ? (down ? there.last : there.first)
+        : there.lastWhere(
+            (i) => cells[i].column <= cells[from].column,
+            orElse: () => there.first,
+          );
+    return moveTo(key, shown[target].key);
   }
 
   /// Moves a block [steps] places among the shown ones, or returns null when it

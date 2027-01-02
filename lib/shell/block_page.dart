@@ -34,9 +34,9 @@ class _BlockPageState extends ConsumerState<BlockPage> {
   String? _dragged;
   PageLayout? _draft;
 
-  /// The block that just made way. It does not again until the pointer has
-  /// left it, or blocks of different sizes would keep swapping.
-  String? _passed;
+  /// The blocks that just made way. They do not again until the pointer has
+  /// left them, or blocks of different sizes would keep swapping.
+  Set<String> _passed = const {};
   bool _waitsForLayout = false;
   Offset _pointer = Offset.zero;
   EdgeDraggingAutoScroller? _scroller;
@@ -99,7 +99,7 @@ class _BlockPageState extends ConsumerState<BlockPage> {
           );
     setState(() {
       _dragged = key;
-      _passed = null;
+      _passed = const {};
       _draft = null;
     });
   }
@@ -115,23 +115,62 @@ class _BlockPageState extends ConsumerState<BlockPage> {
     Rect.fromCenter(center: _pointer, width: 1, height: 100),
   );
 
+  static Rect? _rectOf(BuildContext? context) {
+    final box = context?.findRenderObject();
+    return box is RenderBox && box.hasSize
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
+  }
+
   /// Moves the dragged block to the place under the pointer.
   void _drop() {
     final dragged = _dragged;
     if (dragged == null || _waitsForLayout) return;
-    String? target;
-    for (final block in _view.shown) {
-      final box = _cells[block.key]?.currentContext?.findRenderObject();
-      if (box is! RenderBox || !box.hasSize) continue;
-      if ((Offset.zero & box.size).contains(box.globalToLocal(_pointer))) {
-        target = block.key;
+    final shown = _view.shown;
+    final rects = [
+      for (final block in shown) _rectOf(_cells[block.key]?.currentContext),
+    ];
+    final from = shown.indexWhere((block) => block.key == dragged);
+    var at = rects.indexWhere((rect) => rect?.contains(_pointer) ?? false);
+    if (at < 0) {
+      // Beside or below the blocks: after the last one before the pointer.
+      at = rects.lastIndexWhere(
+        (rect) =>
+            rect != null &&
+            (rect.bottom <= _pointer.dy ||
+                rect.top <= _pointer.dy && rect.right <= _pointer.dx),
+      );
+      if (at < 0) {
+        _passed = const {};
+        return;
       }
+      // Coming from below, that is the place of the block after it.
+      if (at < from) at++;
     }
-    if (target != _passed) _passed = null;
-    if (target == null || target == dragged || target == _passed) return;
+    // A block as wide as the page passes the whole row, which it would split.
+    final row = {shown[at].key};
+    final width = from < 0 ? 0 : rects[from]?.width ?? 0;
+    if (width >= (context.size?.width ?? 0) - 1) {
+      final top = rects[at]?.top;
+      final step = at > from ? 1 : -1;
+      for (
+        var i = at + step;
+        i >= 0 && i < rects.length && i != from && rects[i]?.top == top;
+        i += step
+      ) {
+        at = i;
+      }
+      row.addAll([
+        for (final (i, rect) in rects.indexed)
+          if (i != from && rect?.top == top) shown[i].key,
+      ]);
+    }
+    final key = shown[at].key;
+    if (!_passed.contains(key)) _passed = const {};
+    if (key == dragged || _passed.contains(key)) return;
     setState(() {
-      _draft = _view.moveTo(dragged, target!);
-      _passed = target;
+      _draft = _view.moveTo(dragged, key);
+      _passed = row;
       _waitsForLayout = true;
     });
     WidgetsBinding.instance.addPostFrameCallback(
@@ -144,7 +183,10 @@ class _BlockPageState extends ConsumerState<BlockPage> {
     _scroller = null;
     if (_dragged == null) return;
     _save(_draft);
-    setState(() => _dragged = _draft = _passed = null);
+    setState(() {
+      _dragged = _draft = null;
+      _passed = const {};
+    });
   }
 
   void _stopEditing() {
@@ -155,13 +197,27 @@ class _BlockPageState extends ConsumerState<BlockPage> {
     });
   }
 
+  /// Adds a block at the end of the page and scrolls to it.
+  void _show(String key) {
+    _save(_view.show(key));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final added = _cells[key]?.currentContext;
+      if (added == null || !added.mounted) return;
+      Scrollable.ensureVisible(
+        added,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 250),
+      );
+    });
+  }
+
   Future<void> _add() async {
     final key = await showBorrdDialog<String>(
       context,
       title: 'Add a widget',
       builder: (_) => _AddList(pageId: _id),
     );
-    if (key != null && mounted) _save(_view.show(key));
+    if (key != null && mounted) _show(key);
   }
 
   @override
@@ -223,14 +279,7 @@ class _BlockPageState extends ConsumerState<BlockPage> {
             ),
           BlockGrid(
             columns: columns,
-            spans: [
-              for (final block in view.shown)
-                switch (view.sizeOf(block)) {
-                  BlockSize.small => 1,
-                  BlockSize.medium => 2,
-                  BlockSize.large => columns,
-                },
-            ],
+            spans: view.spans(columns),
             // Two columns leave gaps beside small blocks that nobody chose to
             // be small.
             mayFill: size == ScreenSize.tablet
@@ -248,7 +297,7 @@ class _BlockPageState extends ConsumerState<BlockPage> {
                     view,
                     block,
                     editing: editing,
-                    vertical: columns == 1,
+                    columns: columns,
                     first: i == 0,
                     last: i == view.shown.length - 1,
                   ),
@@ -260,7 +309,7 @@ class _BlockPageState extends ConsumerState<BlockPage> {
               padding: const EdgeInsets.only(top: 16),
               child: _HiddenBlocks(
                 blocks: view.hidden,
-                onShow: (block) => _save(_view.show(block.key)),
+                onShow: (block) => _show(block.key),
               ),
             ),
         ],
@@ -273,7 +322,7 @@ class _BlockPageState extends ConsumerState<BlockPage> {
     PageBlocks view,
     BlockDef block, {
     required bool editing,
-    required bool vertical,
+    required int columns,
     required bool first,
     required bool last,
   }) {
@@ -299,7 +348,15 @@ class _BlockPageState extends ConsumerState<BlockPage> {
             _Handle(
               block: block,
               size: view.sizeOf(block),
-              vertical: vertical,
+              vertical: columns == 1,
+              onUp: switch (view.moveRow(block.key, columns, down: false)) {
+                final layout? => () => _save(layout),
+                null => null,
+              },
+              onDown: switch (view.moveRow(block.key, columns, down: true)) {
+                final layout? => () => _save(layout),
+                null => null,
+              },
               onEarlier: first
                   ? null
                   : () => _save(_view.moveBy(block.key, -1)),
@@ -325,6 +382,8 @@ class _Handle extends StatelessWidget {
     required this.block,
     required this.size,
     required this.vertical,
+    required this.onUp,
+    required this.onDown,
     required this.onEarlier,
     required this.onLater,
     required this.onResize,
@@ -337,7 +396,7 @@ class _Handle extends StatelessWidget {
   final BlockDef block;
   final BlockSize size;
   final bool vertical;
-  final VoidCallback? onEarlier, onLater;
+  final VoidCallback? onUp, onDown, onEarlier, onLater;
   final VoidCallback onHide, onDragEnd;
   final ValueChanged<BlockSize> onResize;
   final ValueChanged<Offset> onDragStart, onDrag;
@@ -401,6 +460,20 @@ class _Handle extends StatelessWidget {
             small: true,
             onPressed: onLater,
           ),
+          if (!vertical) ...[
+            IconBtn(
+              Icons.arrow_upward,
+              label: 'Move ${block.title} up',
+              small: true,
+              onPressed: onUp,
+            ),
+            IconBtn(
+              Icons.arrow_downward,
+              label: 'Move ${block.title} down',
+              small: true,
+              onPressed: onDown,
+            ),
+          ],
           JoinSegments(
             child: Seg(
               options: [for (final size in BlockSize.values) (size, size.code)],

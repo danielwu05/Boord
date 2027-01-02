@@ -5,33 +5,30 @@ import 'package:flutter/widgets.dart';
 
 typedef BlockCell = ({int row, int column, int span});
 
-/// Places blocks of the given [spans] in rows of [columns]. Each goes to the
-/// first gap it fits in, so later small blocks fill the gaps that earlier ones
-/// leave. A block that [mayFill] and is alone in its row takes the whole row.
+/// Places blocks of the given [spans] in rows of [columns], in reading order: a
+/// block that does not fit beside the one before it starts the next row, and no
+/// later one jumps back up. So a block stays in the row it was moved to. A block
+/// that [mayFill] and is alone in its row takes the whole row.
 List<BlockCell> packBlocks(
   List<int> spans,
   int columns, {
   List<bool>? mayFill,
 }) {
-  final rows = <List<int?>>[];
+  final rows = <List<int>>[];
   final cells = <BlockCell>[];
+  var next = columns;
   for (final (i, wanted) in spans.indexed) {
     final span = min(wanted, columns);
-    var row = 0;
-    var column = -1;
-    for (; column < 0; row++) {
-      if (row == rows.length) rows.add(List.filled(columns, null));
-      for (var c = 0; c + span <= columns && column < 0; c++) {
-        final free = rows[row].skip(c).take(span).every((x) => x == null);
-        if (free) column = c;
-      }
+    if (next + span > columns) {
+      rows.add([]);
+      next = 0;
     }
-    rows[--row].fillRange(column, column + span, i);
-    cells.add((row: row, column: column, span: span));
+    rows.last.add(i);
+    cells.add((row: rows.length - 1, column: next, span: span));
+    next += span;
   }
   if (mayFill != null) {
-    for (final (row, items) in rows.indexed) {
-      final here = {...items.nonNulls};
+    for (final (row, here) in rows.indexed) {
       if (here.length == 1 && mayFill[here.single]) {
         cells[here.single] = (row: row, column: 0, span: columns);
       }

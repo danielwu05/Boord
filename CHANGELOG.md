@@ -12,6 +12,10 @@
   from before keep the colour they have.
 - A weekly block says whether reviews may use its time: keep free, allowed, or
   a review window. Blocks from before keep doing what their type did.
+- Edit layout moves widgets up and down as well, with arrows and by dragging,
+  also into empty space. A widget stays in the row it was put in, and a widget
+  that is added goes to the bottom of the page.
+- Weekly blocks have room around them and their text.
 - Lists, titles and buttons line up on every page. The search and + buttons
   end where the page's blocks end, also in wide windows.
 

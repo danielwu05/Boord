@@ -124,7 +124,7 @@ class _WeekGridState extends State<WeekGrid> {
     final tokens = BorrdTheme.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     final labels = scaler.scale(widget.time24 ? 44 : 56);
-    _rowHeight = scaler.scale(38.4);
+    _rowHeight = scaler.scale(44);
     // Blocks made elsewhere may lie outside the usual hours.
     _first = widget.blocks.fold(firstHour, (h, b) => min(h, b.hour));
     _last = widget.blocks.fold(
@@ -263,7 +263,9 @@ class _WeekGridState extends State<WeekGrid> {
     bool ghost = false,
   }) {
     final column = (block.day - widget.weekStart + 7) % 7;
-    final width = (_columnWidth - 3) / lane.of;
+    // Clear of the lines around it.
+    const beside = 4.0, above = 4.0;
+    final width = (_columnWidth - 2 * beside) / lane.of;
     final end = min(_last, block.hour + block.length);
     Widget child = _BlockBox(
       block: block,
@@ -293,10 +295,10 @@ class _WeekGridState extends State<WeekGrid> {
     }
     return Positioned(
       key: ValueKey(ghost ? 'copy' : 'block ${block.id}'),
-      left: column * _columnWidth + 1.5 + lane.lane * width,
-      width: width,
-      top: (block.hour - _first) * _rowHeight + 1,
-      height: (end - block.hour) * _rowHeight - 1,
+      left: column * _columnWidth + beside + lane.lane * width,
+      width: width - (lane.lane < lane.of - 1 ? 2 : 0),
+      top: (block.hour - _first) * _rowHeight + above,
+      height: (end - block.hour) * _rowHeight - 2 * above + 1,
       child: child,
     );
   }
@@ -370,32 +372,44 @@ class _BlockBox extends ConsumerWidget {
           borderWidth: held ? 2 : max(1, tokens.borderWidth),
           dashed: held || review,
           radius: radius,
-          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
           child: LayoutBuilder(
             builder: (context, box) {
-              final line = MediaQuery.textScalerOf(context).scale(11.5) * 1.2;
+              final line = (MediaQuery.textScalerOf(context).scale(11.5) * 1.2)
+                  .ceilToDouble();
+              // Narrow columns need their width for the words.
+              final beside = box.maxWidth < 110 ? 4.0 : 9.0;
+              final above = box.maxHeight < line * 3 ? 3.0 : 6.0;
               // A little less than a line may be missing to rounding.
-              final lines = max(1, ((box.maxHeight + 1) / line).floor());
-              return OpensInFull(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        blockName(block),
-                        maxLines: max(1, lines - 1),
-                        overflow: TextOverflow.ellipsis,
-                        style: name,
+              final lines = max(
+                1,
+                ((box.maxHeight - 2 * above + 1) / line).floor(),
+              );
+              return Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: beside,
+                  vertical: above,
+                ),
+                child: OpensInFull(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          blockName(block),
+                          maxLines: max(1, lines - 1),
+                          overflow: TextOverflow.ellipsis,
+                          style: name,
+                        ),
                       ),
-                    ),
-                    if (lines > 1)
-                      Text(
-                        time,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: name.copyWith(fontWeight: FontWeight.w400),
-                      ),
-                  ],
+                      if (lines > 1)
+                        Text(
+                          time,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: name.copyWith(fontWeight: FontWeight.w400),
+                        ),
+                    ],
+                  ),
                 ),
               );
             },

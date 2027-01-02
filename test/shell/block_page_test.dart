@@ -1,6 +1,7 @@
 import 'package:borrd/core/clock.dart';
 import 'package:borrd/data/providers.dart';
 import 'package:borrd/data/store.dart';
+import 'package:borrd/shell/block_grid.dart';
 import 'package:borrd/shell/registry.dart';
 import 'package:borrd/shell/shell.dart';
 import 'package:borrd/ui/ui.dart';
@@ -98,13 +99,13 @@ void main() {
     expect(order(tester), ['a', 'b', 'c']);
     await tester.tap(find.widgetWithText(Btn, 'Block diary'));
     await tester.pumpAndSettle();
-    expect(order(tester), ['diary', 'a', 'b', 'c']);
+    expect(order(tester), ['a', 'b', 'c', 'diary']);
 
     await tester.tap(find.text('Add widget'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListRow, 'Block spare'));
     await tester.pumpAndSettle();
-    expect(order(tester), ['diary', 'a', 'b', 'c', 'spare']);
+    expect(order(tester), ['a', 'b', 'c', 'diary', 'spare']);
     expect(
       find.text('Every block is on the page. Hide one to see it here.'),
       findsOneWidget,
@@ -167,6 +168,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(order(tester), ['a', 'b', 'c', 'diary']);
     expect(store.history(), hasLength(before + 1));
+  });
+
+  testWidgets('blocks move up and down between rows', (tester) async {
+    await show(tester);
+    await edit(tester);
+    double top(String key) => tester.getTopLeft(find.text('Title $key')).dy;
+    // Diary, a and b are in the first row, c is below them.
+    expect(top('diary'), top('a'));
+    expect(top('c'), greaterThan(top('a')));
+    await tapLabel(tester, 'Move Block a down');
+    expect(top('a'), greaterThan(top('b')));
+    await tapLabel(tester, 'Move Block a up');
+    expect(top('a'), lessThan(top('c') + 1));
+
+    // One as wide as the page, past the row below it.
+    final sizes = find.descendant(
+      of: find.ancestor(
+        of: find.byKey(const ValueKey('grip diary')),
+        matching: find.byType(Wrap),
+      ),
+      matching: find.text('L'),
+    );
+    await tester.tap(sizes.first);
+    await tester.pumpAndSettle();
+    await tapLabel(tester, 'Move Block diary down');
+    expect(top('diary'), greaterThan(top('b')));
+
+    // And by dragging a small one into the empty space below everything.
+    final grip = find.byKey(const ValueKey('grip b'));
+    await tester.ensureVisible(grip);
+    await tester.pumpAndSettle();
+    final drag = await tester.startGesture(tester.getCenter(grip));
+    final last = tester.getRect(find.byType(BlockGrid));
+    await drag.moveTo(last.bottomCenter + const Offset(0, 6));
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(order(tester).last, 'b');
+    expect(top('b'), greaterThan(top('diary')));
   });
 
   testWidgets('dragging works by touch on a page that scrolls', (tester) async {
