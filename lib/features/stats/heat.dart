@@ -80,7 +80,7 @@ class _HeatState extends ConsumerState<Heat> {
                       picked,
                       ink: tokens.ink,
                       empty: tokens.fill2,
-                      edge: Color.lerp(tokens.line, tokens.mute, 0.5)!,
+                      edge: tokens.mute,
                       accent: tokens.accent,
                       radius: tokens.r1 == 0 ? 0 : 3,
                     ),

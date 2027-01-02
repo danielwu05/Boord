@@ -92,7 +92,7 @@ class _MapGraphState extends ConsumerState<MapGraph> {
                           link.topic == widget.chosen,
                     ),
                 ],
-                color: tokens.line,
+                color: tokens.mute,
                 hot: tokens.ink,
               ),
               child: Stack(
@@ -140,8 +140,8 @@ class _Box extends ConsumerWidget {
       ringInside: true,
       builder: (context, active) => Framed(
         color: chosen || active ? tokens.fill2 : tokens.card,
-        borderColor: weak ? tokens.accent : (chosen ? tokens.ink : tokens.line),
-        borderWidth: chosen || weak ? 2 : max(1, tokens.borderWidth),
+        borderColor: weak ? tokens.accent : (chosen ? tokens.ink : tokens.mute),
+        borderWidth: chosen || weak ? 2.5 : max(1.5, tokens.borderWidth),
         dashed: weak,
         radius: tokens.r2,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
