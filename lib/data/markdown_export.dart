@@ -59,6 +59,13 @@ class _Export {
           return '- ${_named(goal.title)} (${goal.percent}%)\n';
         });
       },
+      () {
+        _list('Exams', _all(RecordTypes.exam), (exam) {
+          final topics = [for (final id in exam.topics) ?_topicNames[id]];
+          return '- ${exam.day}: ${_named(exam.name)}'
+              '${topics.isEmpty ? '' : ' (${topics.join(', ')})'}\n';
+        });
+      },
       () => _list('Events', _all(RecordTypes.calEvent), _event),
       _schedule,
       () => _list('Study sessions', _all(RecordTypes.studySession), _session),

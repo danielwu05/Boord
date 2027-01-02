@@ -10,6 +10,7 @@ const _typeNames = {
   Task.typeName: 'Task',
   Goal.typeName: 'Goal',
   CalEvent.typeName: 'Event',
+  Exam.typeName: 'Exam',
   ScheduleBlock.typeName: 'Schedule block',
   InboxItem.typeName: 'Inbox item',
   PageLayout.typeName: 'Page layout',
@@ -37,6 +38,9 @@ const _fieldNames = {
   'at': 'Time',
   'hour': 'Starts at',
   'length': 'Hours',
+  'isOn': 'Exam mode',
+  'target': 'Target recall',
+  'extraPass': 'Extra pass in the last 2 days',
   'buildsOn': 'Builds on',
   'answerMs': 'Time to answer',
   'time24': '24-hour time',
@@ -250,7 +254,7 @@ class FieldText {
           when value is int =>
         _oldColours[value % _oldColours.length],
       (_, 'due') ||
-      (DiaryEntry.typeName, 'day') ||
+      (DiaryEntry.typeName || Exam.typeName, 'day') ||
       (_, 'birthDate') => switch (_day(value)) {
         final d? => day(d),
         null => '$value',
@@ -269,7 +273,7 @@ class FieldText {
       (ScheduleBlock.typeName, 'hour') when value is int && value < 24 =>
         formatTime(DateTime(2000, 1, 1, value), time24: _settings.time24),
       (_, 'minutes') => '$value min',
-      (_, 'percent' || 'textSize') => '$value%',
+      (_, 'percent' || 'textSize' || 'target') => '$value%',
       (_, 'confidence') => _confidences[value] ?? '$value%',
       (_, 'corners') when value is num =>
         _corners[value.toDouble()] ??
@@ -292,7 +296,8 @@ class FieldText {
             _nameOf(Topic.typeName, value) ??
             _gone,
       (_, 'tags') => _names(Tag.typeName, value),
-      (Topic.typeName, 'buildsOn') => _names(Topic.typeName, value),
+      (Topic.typeName, 'buildsOn') ||
+      (Exam.typeName, 'topics') => _names(Topic.typeName, value),
       (_, 'tabs' || 'quickAccess' || 'startPage') => [
         for (final id in value is List ? value : [value])
           _pageTitles['$id'] ?? _words('$id'),

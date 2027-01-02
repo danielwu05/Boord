@@ -45,6 +45,13 @@ abstract final class RecordTypes {
     _compareIds,
   );
 
+  /// By day.
+  static const exam = RecordType<Exam>(
+    Exam.typeName,
+    Exam.fromRecord,
+    _compareExams,
+  );
+
   /// By start.
   static const calEvent = RecordType<CalEvent>(
     CalEvent.typeName,
@@ -153,6 +160,7 @@ abstract final class RecordTypes {
   static const all = <RecordType>[
     task,
     goal,
+    exam,
     calEvent,
     scheduleBlock,
     diary,
@@ -184,6 +192,8 @@ int _compareTasks(Task a, Task b) => _then(
   a,
   b,
 );
+
+int _compareExams(Exam a, Exam b) => _then(a.day.compareTo(b.day), a, b);
 
 int _compareEvents(CalEvent a, CalEvent b) =>
     _then(a.start.compareTo(b.start), a, b);

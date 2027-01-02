@@ -20,6 +20,7 @@ enum HistoryKind {
     Flashcard.typeName,
     Tag.typeName,
     StudySession.typeName,
+    Exam.typeName,
   ]),
   reviews('Reviews', Icons.replay_outlined, [Review.typeName]),
   diary('Diary', Icons.book_outlined, [DiaryEntry.typeName]),

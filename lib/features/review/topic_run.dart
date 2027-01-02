@@ -439,9 +439,10 @@ class _TopicRunState extends ConsumerState<TopicRun> with StepGuard {
           ),
         GradeBar(
           next: ref
-              .watch(reviewEngineProvider)
+              .watch(examDuesProvider)
               .preview(
                 ItemKind.topic,
+                topicId,
                 history.reviewsOf(ItemKind.topic, topicId),
                 now,
               ),

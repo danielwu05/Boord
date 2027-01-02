@@ -3,6 +3,7 @@ import 'dart:math';
 import '../core/day.dart';
 import '../data/models.dart';
 import 'engine.dart';
+import 'exams.dart';
 import 'history.dart';
 
 /// How many minutes one item is expected to take.
@@ -80,7 +81,7 @@ class ReviewQueue {
 /// reviewed today count toward it, and may return without a second place. Up to
 /// [newPerDay] new cards a day, in the order of [cards], take places that due
 /// items leave. Reviews dated after [now] wait for their time, as in
-/// [ReviewEngine.stateOf].
+/// [ReviewEngine.stateOf]. With [exams], exam mode makes some items due earlier.
 ReviewQueue buildQueue({
   required ReviewEngine engine,
   required Iterable<Flashcard> cards,
@@ -90,6 +91,7 @@ ReviewQueue buildQueue({
   required Day today,
   required int dailyCap,
   required int newPerDay,
+  ExamDues? exams,
 }) {
   final dayStart = today.at(0);
   final dayEnd = today.addDays(1).at(0);
@@ -112,7 +114,8 @@ ReviewQueue buildQueue({
       }
       return;
     }
-    if (!state.due.isBefore(dayEnd)) return;
+    final itsDue = exams?.due(kind, id, state) ?? state.due;
+    if (!itsDue.isBefore(dayEnd)) return;
     due.add(
       QueueItem(
         itemId: id,
@@ -121,7 +124,7 @@ ReviewQueue buildQueue({
           kind,
           history.lastReview(kind, id, now)!.method,
         ),
-        due: state.due,
+        due: itsDue,
         recall: engine.recall(state, now),
       ),
     );

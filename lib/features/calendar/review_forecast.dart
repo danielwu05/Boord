@@ -1,6 +1,7 @@
 import '../../core/day.dart';
 import '../../data/models.dart';
 import '../../review/engine.dart';
+import '../../review/exams.dart';
 import '../../review/history.dart';
 import '../../review/queue.dart';
 
@@ -32,6 +33,7 @@ class ReviewForecast {
     required Iterable<QueueItem> postponed,
     required ReviewHistory history,
     required DateTime now,
+    ExamDues? exams,
   }) {
     final late = {for (final item in postponed) (item.kind, item.itemId)};
     final tomorrow = _today.addDays(1).at(0);
@@ -46,9 +48,10 @@ class ReviewForecast {
           history.lastReview(kind, id, now)!.method,
         ),
         state: state,
+        due: exams?.due(kind, id, state) ?? state.due,
       );
-      if (!state.due.isBefore(tomorrow)) {
-        (_due[Day.of(state.due).diff(_today)] ??= []).add(item);
+      if (!item.due.isBefore(tomorrow)) {
+        (_due[Day.of(item.due).diff(_today)] ??= []).add(item);
       } else if (late.contains((kind, id))) {
         _waiting.add(item);
       }
@@ -92,7 +95,7 @@ class ReviewForecast {
     int compare(int a, int b) {
       final (one, other) = (_waiting[a], _waiting[b]);
       var order = recall[a].compareTo(recall[b]);
-      if (order == 0) order = one.state.due.compareTo(other.state.due);
+      if (order == 0) order = one.due.compareTo(other.due);
       return order != 0 ? order : one.id.compareTo(other.id);
     }
 
@@ -113,7 +116,7 @@ class ReviewForecast {
             itemId: item.id,
             kind: kind,
             method: item.method,
-            due: item.state.due,
+            due: item.due,
             recall: recall[i],
           ),
     ];
@@ -133,6 +136,7 @@ typedef _Item = ({
   String id,
   ReviewMethod method,
   MemoryState state,
+  DateTime due,
 });
 
 /// The [count] smallest of [all], in order. Sorting everything for each day

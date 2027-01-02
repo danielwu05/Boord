@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/calendar/calendar_module.dart';
 import '../features/cards/cards_module.dart';
 import '../features/diary/diary_module.dart';
+import '../features/exam/exam_module.dart';
 import '../features/gym/gym_module.dart';
 import '../features/habits/habits_module.dart';
 import '../features/history/history_module.dart';
@@ -28,6 +29,7 @@ const registry = <FeatureModule>[
   ReviewModule(),
   LogModule(),
   TopicsModule(),
+  ExamModule(),
   StatsModule(),
   DiaryModule(),
   HabitsModule(),
@@ -54,6 +56,7 @@ const todayOrder = [
   'gym',
   'todo',
   'quick',
+  'examc',
   'fcast',
 ];
 

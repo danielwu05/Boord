@@ -69,18 +69,30 @@ class ReviewEngine {
   /// repeated ids and reviews without a usable grade or time.
   MemoryState? stateOf(ItemKind kind, List<Review> reviews, DateTime now) {
     final card = _replay(kind, null, _known(reviews, now));
-    if (card == null) return null;
-    return MemoryState(
-      due: _due(card),
-      lastReview: card.lastReview!,
-      stability: card.stability!,
-      difficulty: card.difficulty!,
-    );
+    return card == null ? null : _state(card);
   }
+
+  MemoryState _state(fsrs.Card card) => MemoryState(
+    due: _due(card),
+    lastReview: card.lastReview!,
+    stability: card.stability!,
+    difficulty: card.difficulty!,
+  );
 
   /// When the item would be due after each grade (1 to 4) given at [now].
   /// Uses the same [reviews] as [stateOf].
   Map<int, DateTime> preview(
+    ItemKind kind,
+    List<Review> reviews,
+    DateTime now,
+  ) => previewStates(
+    kind,
+    reviews,
+    now,
+  ).map((grade, state) => MapEntry(grade, state.due));
+
+  /// The state after each grade (1 to 4) given at [now].
+  Map<int, MemoryState> previewStates(
     ItemKind kind,
     List<Review> reviews,
     DateTime now,
@@ -92,7 +104,7 @@ class ReviewEngine {
     final before = _replay(kind, null, known.take(known.length - ahead.length));
     return {
       for (final rating in fsrs.Rating.values)
-        rating.value: _due(
+        rating.value: _state(
           _replay(kind, _grade(kind, before, rating, now), ahead)!,
         ),
     };
@@ -109,6 +121,14 @@ class ReviewEngine {
         max(0, at.difference(state.lastReview).inMicroseconds) /
         Duration.microsecondsPerDay;
     return pow(1 + _factor * days / state.stability, _decay).toDouble();
+  }
+
+  /// When the recall of [state] falls to [target], which is between 0 and 1.
+  DateTime fallsTo(double target, MemoryState state) {
+    final days = state.stability * (pow(target, 1 / _decay) - 1) / _factor;
+    return state.lastReview.add(
+      Duration(minutes: (min(days, 36500) * Duration.minutesPerDay).round()),
+    );
   }
 
   static final double _decay = -fsrs.defaultParameters[20];

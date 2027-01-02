@@ -28,6 +28,18 @@ final Map<String, (Model, _Read)> _models = {
     const Goal(id: 'g1', title: 'B2 French', percent: 40),
     Goal.fromRecord,
   ),
+  'exam': (
+    Exam(
+      id: 'x1',
+      name: 'Final',
+      day: _day,
+      topics: ['t1'],
+      isOn: false,
+      target: 90,
+      extraPass: false,
+    ),
+    Exam.fromRecord,
+  ),
   'event': (
     CalEvent(
       id: 'e1',
@@ -262,6 +274,7 @@ void main() {
         switch (model) {
           Task m => m.copyWith(),
           Goal m => m.copyWith(),
+          Exam m => m.copyWith(),
           CalEvent m => m.copyWith(),
           ScheduleBlock m => m.copyWith(),
           DiaryEntry m => m.copyWith(),

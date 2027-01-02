@@ -12,6 +12,12 @@
   from before keep the colour they have.
 - A weekly block says whether reviews may use its time: keep free, allowed, or
   a review window. Blocks from before keep doing what their type did.
+- Exam mode: an exam with its day and topics brings their reviews closer
+  together until that day, with an extra pass in the last two days. It shows the
+  recall to expect with and without it, and the reviews of each day. Today can
+  count down to the next exam.
+- Topic map: which topics build on which, how well each is remembered, and what
+  to review first.
 - Edit layout moves widgets up and down as well, with arrows and by dragging,
   also into empty space. A widget stays in the row it was put in, and a widget
   that is added goes to the bottom of the page.

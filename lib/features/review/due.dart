@@ -57,6 +57,7 @@ Upcoming? watchUpcoming(
 }) {
   final history = ref.watch(reviewHistoryProvider);
   final engine = ref.watch(reviewEngineProvider);
+  final exams = ref.watch(examDuesProvider);
   final (dailyCap, newPerDay) = ref.watch(
     settingsProvider.select((s) => (s.dailyCap, s.newPerDay)),
   );
@@ -71,7 +72,7 @@ Upcoming? watchUpcoming(
       if (kind == ItemKind.card) unseen++;
       continue;
     }
-    final due = Day.of(state.due);
+    final due = Day.of(exams.due(kind, id, state));
     final day = due.compareTo(tomorrow) < 0 ? tomorrow : due;
     days[day] = (days[day] ?? 0) + 1;
   }

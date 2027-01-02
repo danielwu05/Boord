@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/module.dart';
+import 'map_page.dart';
 import 'topic_dialogs.dart';
 import 'topics_page.dart';
 
@@ -18,6 +19,13 @@ class TopicsModule extends FeatureModule {
       icon: Icons.topic_outlined,
       group: NavGroup.study,
       builder: _page,
+    ),
+    PageDef(
+      id: 'map',
+      title: 'Topic map',
+      icon: Icons.account_tree_outlined,
+      group: NavGroup.study,
+      builder: _map,
     ),
   ];
 
@@ -46,5 +54,6 @@ class TopicsModule extends FeatureModule {
     ];
   }
 
+  static Widget _map(BuildContext context) => const TopicMapPage();
   static Widget _page(BuildContext context) => const TopicsPage();
 }

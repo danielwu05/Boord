@@ -695,6 +695,7 @@ void main() {
       final items = <Model>[
         const Task(id: 'x', title: 'a'),
         const Goal(id: 'x', title: 'a'),
+        Exam(id: 'x', name: 'a', day: day),
         CalEvent(id: 'x', title: 'a', start: at, end: at),
         const ScheduleBlock(id: 'x', name: 'a', day: 1, hour: 2),
         DiaryEntry(day: day, text: 'a'),

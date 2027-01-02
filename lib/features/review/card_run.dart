@@ -249,9 +249,10 @@ class _CardRunState extends ConsumerState<CardRun> with StepGuard {
       if (_revealed) ...[
         GradeBar(
           next: ref
-              .watch(reviewEngineProvider)
+              .watch(examDuesProvider)
               .preview(
                 ItemKind.card,
+                card.id,
                 ref
                     .watch(reviewHistoryProvider)
                     .reviewsOf(ItemKind.card, card.id),

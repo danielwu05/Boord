@@ -294,6 +294,7 @@ final _forecastProvider = Provider.autoDispose<ReviewForecast>(
     postponed: ref.watch(reviewQueueProvider).postponed,
     history: ref.watch(reviewHistoryProvider),
     now: ref.watch(clockProvider).now(),
+    exams: ref.watch(examDuesProvider),
   ),
 );
 

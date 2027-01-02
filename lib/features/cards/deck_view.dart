@@ -111,11 +111,16 @@ class _CardLine extends ConsumerWidget {
         );
     final today = ref.watch(todayProvider);
     final order = ref.watch(settingsProvider.select((s) => s.dateFormat));
-    final when = state == null
+    final due = state == null
+        ? null
+        : Day.of(
+            ref.watch(examDuesProvider).due(ItemKind.card, card.id, state),
+          );
+    final when = due == null
         ? 'new'
-        : Day.of(state.due).compareTo(today) < 0
+        : due.compareTo(today) < 0
         ? 'overdue'
-        : 'due ${dayText(Day.of(state.due), today, order)}';
+        : 'due ${dayText(due, today, order)}';
     final tags = ref.watch(tagsProvider);
     final phone = ScreenSize.of(context) == ScreenSize.phone;
     // The editor shows all of it.

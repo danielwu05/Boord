@@ -78,6 +78,16 @@ void fillStore(Store store) {
         'title': title,
         'percent': const [64, 38, 50][i],
       }),
+    for (final (i, (name, days, topics)) in [
+      ('Thermodynamics final', 12, ['t0', 't3', 't5']),
+      ('Calculus II midterm', 26, ['t1', 't4']),
+    ].indexed)
+      Change.set('exam', 'x$i', {
+        'name': name,
+        'day': '${today.addDays(days)}',
+        'topics': topics,
+        'isOn': i == 0,
+      }),
     for (final (i, title) in [
       'Finish problem set 4',
       'Read chapter 7',

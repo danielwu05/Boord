@@ -68,6 +68,7 @@ class TopicsPart extends ConsumerWidget {
     final order = ref.watch(settingsProvider.select((s) => s.dateFormat));
     final dailyCap = ref.watch(settingsProvider.select((s) => s.dailyCap));
     final engine = ref.watch(reviewEngineProvider);
+    final exams = ref.watch(examDuesProvider);
     final history = ref.watch(reviewHistoryProvider);
     final now = ref.watch(clockProvider).now();
     final drafts = ref.watch(draftsProvider);
@@ -85,7 +86,7 @@ class TopicsPart extends ConsumerWidget {
       final state = history.stateOf(ItemKind.topic, review.itemId, engine, now);
       final again = state == null
           ? ''
-          : ' · next ${dayText(Day.of(state.due), today, order)}';
+          : ' · next ${dayText(Day.of(exams.due(ItemKind.topic, review.itemId, state)), today, order)}';
       return '${gradeNames[review.grade]}$again';
     }
 

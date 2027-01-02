@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/clock.dart';
 import '../core/day.dart';
 import '../review/engine.dart';
+import '../review/exams.dart';
 import '../review/history.dart';
 import '../review/queue.dart';
 import 'models.dart';
@@ -55,6 +56,9 @@ final taskRepoProvider = _repo(RecordTypes.task);
 
 final goalsProvider = _list(RecordTypes.goal);
 final goalRepoProvider = _repo(RecordTypes.goal);
+
+final examsProvider = _list(RecordTypes.exam);
+final examRepoProvider = _repo(RecordTypes.exam);
 
 final calEventsProvider = _list(RecordTypes.calEvent);
 final calEventRepoProvider = _repo(RecordTypes.calEvent);
@@ -216,6 +220,17 @@ final reviewEngineProvider = Provider<ReviewEngine>(
   ),
 );
 
+/// When exam mode makes items due.
+final examDuesProvider = Provider<ExamDues>((ref) {
+  final exams = ref.watch(examsProvider);
+  return ExamDues(
+    engine: ref.watch(reviewEngineProvider),
+    today: ref.watch(todayProvider),
+    exams: exams,
+    cards: exams.isEmpty ? const [] : ref.watch(flashcardsProvider),
+  );
+});
+
 /// What to review today.
 ///
 /// Cards that are being learned are in it before their time: show an item once
@@ -237,6 +252,7 @@ final reviewQueueProvider = Provider<ReviewQueue>((ref) {
     today: today,
     dailyCap: dailyCap,
     newPerDay: newPerDay,
+    exams: ref.watch(examDuesProvider),
   );
 
   var next = now.add(const Duration(minutes: 5));
