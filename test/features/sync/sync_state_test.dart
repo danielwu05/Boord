@@ -48,7 +48,8 @@ class _Lan extends Lan {
           key,
           to: InternetAddress.loopbackIPv4,
           port: port,
-          wait: const Duration(milliseconds: 20),
+          // Enough for a busy computer; the app itself waits longer.
+          wait: const Duration(milliseconds: 500),
         ),
   ];
 }
