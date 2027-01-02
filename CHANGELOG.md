@@ -29,6 +29,9 @@
   changed here. For this the Android app now may use the internet.
 - Notifications: a bell lists what needs you now (reviews, events, exams, habits
   and the diary), and the device can show the same reminders, with quiet hours.
+- Sync between devices, through a WebDAV server such as Nextcloud, the local
+  network, or both. Everything is encrypted with your passphrase before it
+  leaves the device. Another device joins with a code.
 - Events that last whole days no longer count as busy time.
 - Edit layout moves widgets up and down as well, with arrows and by dragging,
   also into empty space. A widget stays in the row it was put in, and a widget

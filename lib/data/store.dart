@@ -206,6 +206,75 @@ class Store {
       if (!knownIds.contains(id)) _load(id),
   ];
 
+  int get commitCount =>
+      _db.rows('SELECT count(*) FROM commits').single.single! as int;
+
+  /// The ids of every commit, oldest first.
+  List<String> commitIds() => _commitIds();
+
+  /// The commits with [ids] that are here, oldest first.
+  List<Commit> commitsWith(List<String> ids) => [
+    for (final row in _db.rows(
+      'SELECT id, body FROM commits WHERE id IN '
+      '(SELECT value FROM json_each(?)) ORDER BY hlc, id',
+      [jsonEncode(ids)],
+    ))
+      _read(row),
+  ];
+
+  /// The files of [vault] whose commits are all here.
+  Set<String> syncedFiles(String vault) => {
+    for (final row in _db.rows(
+      'SELECT DISTINCT file FROM synced WHERE vault = ?',
+      [vault],
+    ))
+      row.single! as String,
+  };
+
+  List<String> syncedIn(String vault, String file) => [
+    for (final row in _db.rows(
+      "SELECT commit_id FROM synced WHERE vault = ? AND file = ? "
+      "AND commit_id <> ''",
+      [vault, file],
+    ))
+      row.single! as String,
+  ];
+
+  /// Remembers that [file] of [vault] holds the commits with [ids].
+  void addSyncedFile(String vault, String file, List<String> ids) =>
+      _db.transaction(() {
+        // Also when it is empty, the file is known.
+        for (final id in ids.isEmpty ? const [''] : ids) {
+          _db.run('INSERT OR IGNORE INTO synced VALUES (?, ?, ?)', [
+            vault,
+            file,
+            id,
+          ]);
+        }
+      });
+
+  void forgetSyncedFile(String vault, String file) =>
+      _db.run('DELETE FROM synced WHERE vault = ? AND file = ?', [vault, file]);
+
+  /// Forgets the files of [vault] that are not in [files] any more, and every
+  /// other vault.
+  void keepSyncedFiles(String vault, Set<String> files) => _db.transaction(() {
+    _db.run('DELETE FROM synced WHERE vault <> ?', [vault]);
+    for (final file in syncedFiles(vault).difference(files)) {
+      forgetSyncedFile(vault, file);
+    }
+  });
+
+  /// The ids of the commits that no file of [vault] holds, oldest first.
+  List<String> unsyncedIds(String vault) => [
+    for (final row in _db.rows(
+      'SELECT id FROM commits WHERE id NOT IN '
+      '(SELECT commit_id FROM synced WHERE vault = ?) ORDER BY hlc, id',
+      [vault],
+    ))
+      row.single! as String,
+  ];
+
   /// The long texts that need the user to pick or join versions.
   ///
   /// A text is left out while a commit that replaced one of its versions is

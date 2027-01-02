@@ -15,6 +15,7 @@ import '../features/review/review_module.dart';
 import '../features/schedule/schedule_module.dart';
 import '../features/settings/settings_module.dart';
 import '../features/stats/stats_module.dart';
+import '../features/sync/sync_module.dart';
 import '../features/today/today_module.dart';
 import '../features/topics/topics_module.dart';
 import 'module.dart';
@@ -38,6 +39,7 @@ const registry = <FeatureModule>[
   GymModule(),
   LifeModule(),
   HistoryModule(),
+  SyncModule(),
   SettingsModule(),
 ];
 
@@ -54,6 +56,7 @@ const todayOrder = [
   'study',
   'tasks',
   'diary',
+  'sync',
   'note',
   'gym',
   'todo',

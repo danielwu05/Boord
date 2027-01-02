@@ -39,6 +39,8 @@ class StoreDatabase {
             );
             db.userVersion = _version;
           }
+          // Without a new version, so that an older borrd still opens the file.
+          db.execute(_synced);
         });
       });
       db.config.setIntConfig(_noCheckpointOnClose, 0);
@@ -178,6 +180,16 @@ class StoreDatabase {
       INSERT OR IGNORE INTO typed
         SELECT new.type, hlc, id FROM commits WHERE id = new.commit_id;
     END;
+  ''';
+
+  /// Which file of a sync holds which commit. Of this device only.
+  static const _synced = '''
+    CREATE TABLE IF NOT EXISTS synced(
+      vault TEXT NOT NULL,
+      file TEXT NOT NULL,
+      commit_id TEXT NOT NULL,
+      PRIMARY KEY(vault, file, commit_id)
+    ) WITHOUT ROWID;
   ''';
 
   static const derivedTables = [

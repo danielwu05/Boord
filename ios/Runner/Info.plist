@@ -26,6 +26,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Sync with your other devices in the same network.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Unlock borrd with Face ID.</string>
 	<key>UIApplicationSceneManifest</key>

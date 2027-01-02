@@ -55,6 +55,11 @@ class FailingStore implements Store {
   FailingStore(this.inner);
 
   final Store inner;
+
+  /// What no test here needs, such as syncing.
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
   bool failing = false;
 
   /// Only commits fail, not the values of this device.

@@ -21,7 +21,9 @@ Download the newest files from the project's releases.
   because borrd is not signed for Windows. Removing borrd in Windows' settings
   keeps your data.
 
-There is no sync between devices yet. A backup, in Settings, moves your data.
+Devices sync through a WebDAV server of yours, the local network, or both, set
+up in Settings. It is encrypted with your passphrase, which never leaves your
+devices.
 
 ## Building
 

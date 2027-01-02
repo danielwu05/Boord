@@ -34,7 +34,12 @@ class _BorrdAppState extends ConsumerState<BorrdApp> {
         ref.read(todayProvider.notifier).recheck();
         _wake();
       },
-      onHide: () => unawaited(ref.read(noticeSenderProvider).update()),
+      onHide: () {
+        for (final module in ref.read(modulesProvider)) {
+          module.leave(ref);
+        }
+        unawaited(ref.read(noticeSenderProvider).update());
+      },
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => _wake());
     _timer = Timer.periodic(const Duration(minutes: 10), (_) => _wake());

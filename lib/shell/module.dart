@@ -234,6 +234,9 @@ abstract class FeatureModule {
   /// is open, for work that is due by then. It must not take long or throw.
   void wake(WidgetRef ref) {}
 
+  /// Runs when the user leaves the app. As quick as [wake].
+  void leave(WidgetRef ref) {}
+
   /// The number on the page's navigation button; 0 shows none. Use `ref.watch`.
   int badge(Ref ref, String pageId) => 0;
 }
