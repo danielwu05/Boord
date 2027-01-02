@@ -14,10 +14,13 @@ import 'pump.dart';
 /// scrolling area longer than 50 screens. Text may only end in an ellipsis
 /// when a tap opens it: in an [ExpandableText], or inside a tappable parent
 /// and marked with [OpensInFull].
+///
+/// [after] runs each time before the check, such as to open a dialog.
 Future<void> expectNoOverflowEverywhere(
   WidgetTester tester,
-  WidgetBuilder builder,
-) async {
+  WidgetBuilder builder, {
+  Future<void> Function()? after,
+}) async {
   final problems = <String>{};
   for (final size in [phone, tablet, desktop]) {
     for (final scale in [1.0, 1.6]) {
@@ -35,6 +38,7 @@ Future<void> expectNoOverflowEverywhere(
           textScale: scale,
         );
         await tester.pump(const Duration(milliseconds: 300));
+        await after?.call();
         await _PageCheck(tester, (text) => problems.add('$at: $text')).run();
       } finally {
         FlutterError.onError = previous;

@@ -22,6 +22,8 @@
   around your calendar, and added to it in one step.
 - Focus timer: rounds of focus with breaks, on the study log and as a block on
   Today. Finished rounds are saved to the log.
+- Flashcards can be imported from Anki packages, CSV, text, JSON and Markdown,
+  with the review history of Anki, and exported to the same formats.
 - Edit layout moves widgets up and down as well, with arrows and by dragging,
   also into empty space. A widget stays in the row it was put in, and a widget
   that is added goes to the bottom of the page.

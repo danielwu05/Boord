@@ -16,6 +16,7 @@ import 'deck_view.dart';
 import 'decks.dart';
 import 'decks_block.dart';
 import 'tags_block.dart';
+import 'transfer_dialogs.dart';
 
 /// Decks to choose from, one deck with its cards, or the review of the cards.
 ///
@@ -148,6 +149,9 @@ class _CardsPageState extends ConsumerState<CardsPage> {
         PageTop(
           title: 'Flashcards',
           actions: [
+            Btn('Import', onPressed: () => showCardImport(context)),
+            if (decks.any((deck) => deck.cards.isNotEmpty))
+              Btn('Export', onPressed: () => showCardExport(context)),
             Btn('Add card', icon: Icons.add, primary: true, onPressed: _edit),
           ],
         ),
