@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -393,27 +395,39 @@ class _Hours extends ConsumerWidget {
           when n > 0)
         (n, 'Review window'),
     ];
-    final columns = ScreenSize.of(context) == ScreenSize.phone ? 2 : 4;
-    return Column(
-      spacing: 8,
-      children: [
-        for (var i = 0; i < numbers.length; i += columns)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 12,
-            children: [
-              for (var j = i; j < i + columns; j++)
-                Expanded(
-                  child: j < numbers.length
-                      ? BigNumber(
-                          value: '${full(numbers[j].$1)} h',
-                          label: numbers[j].$2,
-                        )
-                      : const SizedBox(),
-                ),
-            ],
-          ),
-      ],
+    return LayoutBuilder(
+      builder: (context, box) {
+        const gap = 12.0;
+        final least = MediaQuery.textScalerOf(context).scale(100);
+        final fit = max(1, (box.maxWidth + gap) ~/ (least + gap));
+        // One line where there is room. Otherwise lines of about the same
+        // length, so that no number is left alone below a full line.
+        final lines = (numbers.length / fit).ceil();
+        final columns = lines == 1
+            ? max(numbers.length, min(4, fit))
+            : (numbers.length / lines).ceil();
+        return Column(
+          spacing: 8,
+          children: [
+            for (var i = 0; i < numbers.length; i += columns)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: gap,
+                children: [
+                  for (var j = i; j < i + columns; j++)
+                    Expanded(
+                      child: j < numbers.length
+                          ? BigNumber(
+                              value: '${full(numbers[j].$1)} h',
+                              label: numbers[j].$2,
+                            )
+                          : const SizedBox(),
+                    ),
+                ],
+              ),
+          ],
+        );
+      },
     );
   }
 }

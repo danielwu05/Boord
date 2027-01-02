@@ -59,7 +59,7 @@ void main() {
     });
   }
 
-  for (final size in [phone, tablet, desktop]) {
+  for (final size in [phone, tablet, desktop, const Size(2400, 1300)]) {
     testWidgets('bars start at one place at ${size.width.toInt()}', (
       tester,
     ) async {
@@ -87,14 +87,14 @@ void main() {
       await open(tester, size: size);
       await go(tester, 'planner');
       final search = tester.getRect(find.bySemanticsLabel('Search'));
-      final beside = size == desktop
+      final beside = size.width >= desktop.width
           ? tester.getRect(find.widgetWithText(Btn, 'Task'))
           : tester.getRect(find.byType(BorrdLogo));
       expect(search.center.dy, moreOrLessEquals(beside.center.dy, epsilon: 2));
-      if (size != desktop) {
-        final block = tester.getRect(find.byType(Block).last);
-        expect(search.right, moreOrLessEquals(block.right, epsilon: 0.01));
-      }
+      final block = tester.getRect(find.byType(Block).last);
+      expect(search.right, moreOrLessEquals(block.right, epsilon: 0.01));
+      final capture = tester.getRect(find.bySemanticsLabel('Quick capture'));
+      expect(capture.right, moreOrLessEquals(block.right, epsilon: 0.01));
     });
   }
 
@@ -129,6 +129,33 @@ void main() {
     expect(
       tester.getCenter(find.text('Mon')).dy,
       tester.getCenter(find.text('Sun')).dy,
+    );
+  });
+
+  testWidgets('no hours are left alone below a full line', (tester) async {
+    for (final (size, lines) in [(phone, 2), (tablet, 1), (desktop, 1)]) {
+      await open(tester, size: size);
+      await go(tester, 'schedule');
+      final tops = <double, int>{};
+      for (final number in find.byType(BigNumber).evaluate()) {
+        final y = (number.renderObject! as RenderBox)
+            .localToGlobal(Offset.zero)
+            .dy;
+        tops[y] = (tops[y] ?? 0) + 1;
+      }
+      expect(tops, hasLength(lines), reason: '${size.width}');
+      expect(tops.values, everyElement(greaterThan(1)));
+    }
+  });
+
+  testWidgets('buttons beside search are level with it below a date too', (
+    tester,
+  ) async {
+    await open(tester);
+    await go(tester, 'today');
+    expect(
+      tester.getCenter(find.widgetWithText(Btn, 'Edit layout')).dy,
+      tester.getCenter(find.bySemanticsLabel('Search')).dy,
     );
   });
 }

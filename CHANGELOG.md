@@ -12,7 +12,8 @@
   from before keep the colour they have.
 - A weekly block says whether reviews may use its time: keep free, allowed, or
   a review window. Blocks from before keep doing what their type did.
-- Lists, titles and buttons line up on every page.
+- Lists, titles and buttons line up on every page. The search and + buttons
+  end where the page's blocks end, also in wide windows.
 
 ## 1.0.0
 

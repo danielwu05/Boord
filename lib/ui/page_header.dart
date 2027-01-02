@@ -26,6 +26,19 @@ class PageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final phone = ScreenSize.of(context) == ScreenSize.phone;
+    // In wide windows the actions are level with the top line, as the search
+    // button beside them is.
+    final besideSub = sub != null && !ScreenSize.of(context).isNarrow;
+    final line = sub == null
+        ? null
+        : Text(
+            sub!,
+            style: body(
+              context,
+              size: 14.4,
+              color: BorrdTheme.of(context).mute,
+            ),
+          );
     return Padding(
       padding: const EdgeInsets.only(bottom: 18),
       child: Column(
@@ -33,15 +46,7 @@ class PageHeader extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 4,
         children: [
-          if (sub != null)
-            Text(
-              sub!,
-              style: body(
-                context,
-                size: 14.4,
-                color: BorrdTheme.of(context).mute,
-              ),
-            ),
+          if (!besideSub) ?line,
           // As high as a button, so that titles are at the same place on pages
           // with and without one.
           ConstrainedBox(
@@ -52,16 +57,25 @@ class PageHeader extends StatelessWidget {
               minMain: 260,
               strict: true,
               runAtEnd: actionsAtEnd,
-              main: Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: display(
-                    context,
-                    size: phone ? 24 : 30.4,
-                    weight: FontWeight.w700,
+              atTop: besideSub,
+              main: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [
+                  if (besideSub) ?line,
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      style: display(
+                        context,
+                        size: phone ? 24 : 30.4,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
               trailing: actions.isEmpty
                   ? null

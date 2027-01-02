@@ -173,6 +173,11 @@ class _TabPart extends StatelessWidget {
 double _pageMargin(BuildContext context) =>
     (MediaQuery.sizeOf(context).width * 0.025).clamp(14.0, 32.0);
 
+/// Between a page's content and the sides of the area it is shown in, which is
+/// [width] wide. Very wide windows keep the content in the middle.
+double _pageSide(BuildContext context, double width) =>
+    max(_pageMargin(context), (width - 1600) / 2);
+
 const _brandHeight = 48.0;
 
 /// One page as the shell shows it: with its margins and scrolling, and with the
@@ -219,7 +224,7 @@ class PageHost extends ConsumerWidget {
 
     final layout = LayoutBuilder(
       builder: (context, box) {
-        final side = max(margin, (box.maxWidth - 1600) / 2);
+        final side = _pageSide(context, box.maxWidth);
         final around = EdgeInsets.fromLTRB(
           side + insets.left,
           margin + insets.top + (showBrand ? 0 : 6),
@@ -296,38 +301,42 @@ class _Floating extends StatelessWidget {
     final insets = MediaQuery.paddingOf(context);
     final margin = _pageMargin(context);
     final size = narrow ? 44.0 : 48.0;
-    // Below the edge of the page's blocks, or beside them in the free corner.
-    final right = (narrow ? margin : 14.0) + insets.right;
     // Level with the brand, or with the page's title where that is on top.
     final middle = showBrand ? margin + _brandHeight / 2 : margin + 6 + 44 / 2;
     return Positioned.fill(
       child: _TabPart(
         4,
-        child: Stack(
-          children: [
-            Positioned(
-              top: middle - size / 2 + insets.top,
-              right: right,
-              child: _RoundButton(
-                Icons.search,
-                label: 'Search',
-                size: size,
-                onTap: onSearch,
-              ),
-            ),
-            if (showCapture)
-              Positioned(
-                bottom: 14 + insets.bottom,
-                right: right,
-                child: _RoundButton(
-                  Icons.add,
-                  label: 'Quick capture',
-                  size: size,
-                  primary: true,
-                  onTap: () => openQuickCapture(context),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            // In line with the right edge of the page's blocks.
+            final right = _pageSide(context, box.maxWidth) + insets.right;
+            return Stack(
+              children: [
+                Positioned(
+                  top: middle - size / 2 + insets.top,
+                  right: right,
+                  child: _RoundButton(
+                    Icons.search,
+                    label: 'Search',
+                    size: size,
+                    onTap: onSearch,
+                  ),
                 ),
-              ),
-          ],
+                if (showCapture)
+                  Positioned(
+                    bottom: 14 + insets.bottom,
+                    right: right,
+                    child: _RoundButton(
+                      Icons.add,
+                      label: 'Quick capture',
+                      size: size,
+                      primary: true,
+                      onTap: () => openQuickCapture(context),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );

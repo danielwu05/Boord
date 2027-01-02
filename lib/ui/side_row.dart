@@ -9,7 +9,8 @@ enum SideRowSlot { leading, main, trailing }
 /// space that is left. When that is less than [minMain], the trailing part
 /// moves to a line of its own, with [runEnd] below it. A main part that needs
 /// less than [minMain] counts with what it needs, unless [strict] is set. With
-/// [runAtEnd], the trailing part is at the end of its own line as well.
+/// [runAtEnd], the trailing part is at the end of its own line as well. With
+/// [atTop], it is at the top of a shared line rather than in the middle.
 class SideRow
     extends SlottedMultiChildRenderObjectWidget<SideRowSlot, RenderBox> {
   const SideRow({
@@ -22,13 +23,14 @@ class SideRow
     this.runEnd = 0,
     this.strict = false,
     this.runAtEnd = false,
+    this.atTop = false,
     required this.minMain,
   });
 
   final Widget? leading, trailing;
   final Widget main;
   final double gap, runGap, runEnd, minMain;
-  final bool strict, runAtEnd;
+  final bool strict, runAtEnd, atTop;
 
   @override
   Iterable<SideRowSlot> get slots => SideRowSlot.values;
@@ -68,7 +70,8 @@ class _RenderSideRow extends RenderBox
         config.runEnd != old.runEnd ||
         config.minMain != old.minMain ||
         config.strict != old.strict ||
-        config.runAtEnd != old.runAtEnd) {
+        config.runAtEnd != old.runAtEnd ||
+        config.atTop != old.atTop) {
       markNeedsLayout();
     }
   }
@@ -121,7 +124,10 @@ class _RenderSideRow extends RenderBox
         place(
           trailing,
           oneLine
-              ? Offset(size.width - trail.width, (line - trail.height) / 2)
+              ? Offset(
+                  size.width - trail.width,
+                  _config.atTop ? 0 : (line - trail.height) / 2,
+                )
               : Offset(
                   _config.runAtEnd
                       ? size.width - trail.width
