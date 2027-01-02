@@ -165,7 +165,9 @@ class StudyPlan {
     final from = day.at(0), to = day.addDays(1).at(0);
     return [
       for (final event in events)
-        if (event.start.isBefore(to) && event.end.isAfter(from))
+        if (!event.isAllDay &&
+            event.start.isBefore(to) &&
+            event.end.isAfter(from))
           (start: event.start.toLocal(), end: event.end.toLocal()),
       for (final block in blocks)
         if (block.reviews != BlockReviews.allowed)

@@ -129,6 +129,15 @@ class CalEvent extends Model {
   /// Ids of its tags.
   final List<String> tags;
 
+  /// Whether it lasts whole days here, from midnight to midnight. Such events
+  /// say what a day is about, and leave its time free.
+  bool get isAllDay {
+    bool midnight(DateTime time) => time.hour == 0 && time.minute == 0;
+    return end.isAfter(start) &&
+        midnight(start.toLocal()) &&
+        midnight(end.toLocal());
+  }
+
   @override
   String get type => typeName;
 
@@ -153,6 +162,63 @@ class CalEvent extends Model {
     start: start ?? this.start,
     end: end ?? this.end,
     notes: notes ?? this.notes,
+    tags: tags ?? this.tags,
+  );
+}
+
+/// A calendar on the web that the user follows. Its events stay on each device
+/// and cannot be changed.
+class CalFeed extends Model {
+  const CalFeed({
+    required this.id,
+    required this.name,
+    required this.url,
+    this.isOn = true,
+    this.tags = const [],
+  });
+
+  factory CalFeed.fromRecord(Record r) => CalFeed(
+    id: r.id,
+    name: readText(r.fields['name']),
+    url: readText(r.fields['url']),
+    isOn: r.fields['isOn'] != false,
+    tags: readTexts(r.fields['tags']),
+  );
+
+  static const typeName = 'feed';
+
+  @override
+  final String id;
+  final String name;
+  final String url;
+
+  /// Whether its events are shown.
+  final bool isOn;
+
+  /// Ids of the tags that its events get.
+  final List<String> tags;
+
+  @override
+  String get type => typeName;
+
+  @override
+  Map<String, Object?> toFields() => {
+    'name': name,
+    'url': url,
+    'isOn': isOn,
+    'tags': tags,
+  };
+
+  CalFeed copyWith({
+    String? name,
+    String? url,
+    bool? isOn,
+    List<String>? tags,
+  }) => CalFeed(
+    id: id,
+    name: name ?? this.name,
+    url: url ?? this.url,
+    isOn: isOn ?? this.isOn,
     tags: tags ?? this.tags,
   );
 }

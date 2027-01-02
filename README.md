@@ -3,8 +3,8 @@
 An offline-first planner and study app for Android, Windows and Linux: tasks, calendar,
 flashcards with spaced reviews, study log, diary, habits and gym in one place.
 
-There is no account and no server. Your data stays on your device, and the
-Android app does not even have the permission to use the internet.
+There is no account and no server of ours. borrd works without the internet and
+uses it only for what you set up, such as a calendar you subscribe to.
 
 ## Installing
 

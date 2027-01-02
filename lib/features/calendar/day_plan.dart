@@ -8,6 +8,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/repo.dart';
 import '../../review/placement.dart';
+import 'feeds.dart';
 import 'review_forecast.dart';
 
 /// Something at a time of the day. [start] and [end] are local, and lie
@@ -150,7 +151,7 @@ final dayPlanProvider = Provider.autoDispose.family<DayPlan, Day>((ref, day) {
   // Once for all events, since local times are slow to work out.
   final from = day.at(0), to = day.addDays(1).at(0);
   final events = [
-    for (final event in ref.watch(calEventsProvider))
+    for (final event in ref.watch(allEventsProvider))
       if (touches(event, from, to)) event,
   ];
   final blocks = ref.watch(scheduleBlocksProvider);

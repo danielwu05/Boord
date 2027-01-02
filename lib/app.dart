@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,6 +7,7 @@ import 'data/providers.dart';
 import 'shell/app_frame.dart';
 import 'shell/app_message.dart';
 import 'shell/lock.dart';
+import 'shell/registry.dart';
 import 'shell/shell.dart';
 import 'theme/styles.dart';
 
@@ -18,6 +21,7 @@ class BorrdApp extends ConsumerStatefulWidget {
 
 class _BorrdAppState extends ConsumerState<BorrdApp> {
   late final AppLifecycleListener _lifecycle;
+  late final Timer _timer;
 
   @override
   void initState() {
@@ -25,12 +29,25 @@ class _BorrdAppState extends ConsumerState<BorrdApp> {
     // Timers stand still while the device sleeps, so the day may have changed.
     // At startup the provider reads the clock by itself.
     _lifecycle = AppLifecycleListener(
-      onResume: () => ref.read(todayProvider.notifier).recheck(),
+      onResume: () {
+        ref.read(todayProvider.notifier).recheck();
+        _wake();
+      },
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _wake());
+    _timer = Timer.periodic(const Duration(minutes: 10), (_) => _wake());
+  }
+
+  void _wake() {
+    if (!mounted) return;
+    for (final module in ref.read(modulesProvider)) {
+      module.wake(ref);
+    }
   }
 
   @override
   void dispose() {
+    _timer.cancel();
     _lifecycle.dispose();
     super.dispose();
   }

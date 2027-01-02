@@ -63,6 +63,9 @@ final examRepoProvider = _repo(RecordTypes.exam);
 final calEventsProvider = _list(RecordTypes.calEvent);
 final calEventRepoProvider = _repo(RecordTypes.calEvent);
 
+final calFeedsProvider = _list(RecordTypes.calFeed);
+final calFeedRepoProvider = _repo(RecordTypes.calFeed);
+
 final scheduleBlocksProvider = _list(RecordTypes.scheduleBlock);
 final scheduleBlockRepoProvider = _repo(RecordTypes.scheduleBlock);
 

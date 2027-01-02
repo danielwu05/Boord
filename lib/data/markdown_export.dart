@@ -67,6 +67,11 @@ class _Export {
         });
       },
       () => _list('Events', _all(RecordTypes.calEvent), _event),
+      () {
+        _list('Subscribed calendars', _all(RecordTypes.calFeed), (feed) {
+          return '- ${_named(feed.name)}: ${feed.url}\n';
+        });
+      },
       _schedule,
       () => _list('Study sessions', _all(RecordTypes.studySession), _session),
       _habits,

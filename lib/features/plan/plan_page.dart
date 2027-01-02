@@ -19,6 +19,7 @@ import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import '../exam/exam_data.dart';
 import '../topics/mastery.dart';
+import '../calendar/feeds.dart';
 import 'study_plan.dart';
 
 /// What was chosen last, kept while the app runs.
@@ -47,7 +48,7 @@ final _planProvider = Provider.autoDispose<StudyPlan>((ref) {
   return StudyPlan.of(
     setup,
     topics: [for (final (_, topic) in order) topic.id],
-    events: ref.watch(calEventsProvider),
+    events: ref.watch(allEventsProvider),
     blocks: ref.watch(scheduleBlocksProvider),
     now: ref.watch(clockProvider).now(),
     until: ref.watch(examsProvider).byId(setup.examId)?.day,

@@ -24,6 +24,10 @@
   Today. Finished rounds are saved to the log.
 - Flashcards can be imported from Anki packages, CSV, text, JSON and Markdown,
   with the review history of Anki, and exported to the same formats.
+- Calendar files: import and export `.ics` files, and subscribe to a calendar
+  by its link. Your device downloads it itself, and its events cannot be
+  changed here. For this the Android app now may use the internet.
+- Events that last whole days no longer count as busy time.
 - Edit layout moves widgets up and down as well, with arrows and by dragging,
   also into empty space. A widget stays in the row it was put in, and a widget
   that is added goes to the bottom of the page.

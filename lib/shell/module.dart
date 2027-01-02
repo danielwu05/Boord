@@ -179,6 +179,10 @@ abstract class FeatureModule {
   /// Use `ref.watch`, so that results stay current.
   List<SearchHit> search(Ref ref, String query) => const [];
 
+  /// Runs when the app opens, when it comes back, and every 10 minutes while it
+  /// is open, for work that is due by then. It must not take long or throw.
+  void wake(WidgetRef ref) {}
+
   /// The number on the page's navigation button; 0 shows none. Use `ref.watch`.
   int badge(Ref ref, String pageId) => 0;
 }

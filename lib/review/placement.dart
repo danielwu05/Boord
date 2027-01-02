@@ -47,7 +47,8 @@ List<PlacedReview> placeReviews({
   final windows = <PlacedReview>[];
   final busy = <PlacedReview>[
     for (final e in events)
-      PlacedReview(start: e.start.toLocal(), end: e.end.toLocal()),
+      if (!e.isAllDay)
+        PlacedReview(start: e.start.toLocal(), end: e.end.toLocal()),
     if (notBefore != null)
       PlacedReview(
         start: DateTime.fromMillisecondsSinceEpoch(0),

@@ -8,6 +8,7 @@ import '../../shell/module.dart';
 import 'agenda_block.dart';
 import 'calendar_page.dart';
 import 'event_editor.dart';
+import 'feeds.dart';
 
 class CalendarModule extends FeatureModule {
   const CalendarModule();
@@ -24,6 +25,9 @@ class CalendarModule extends FeatureModule {
   ];
 
   static Widget _page(BuildContext context) => const CalendarPage();
+
+  @override
+  void wake(WidgetRef ref) => ref.read(feedStatesProvider.notifier).refresh();
 
   @override
   List<BlockDef> get todayBlocks => const [
@@ -59,7 +63,7 @@ class CalendarModule extends FeatureModule {
     );
     final start = ref.watch(todayProvider).at(0);
     final found = [
-      for (final event in ref.watch(calEventsProvider))
+      for (final event in ref.watch(allEventsProvider))
         if (textMatches(event.title, query) || textMatches(event.notes, query))
           event,
     ];
@@ -72,7 +76,7 @@ class CalendarModule extends FeatureModule {
           title: event.title.trim().isEmpty ? 'Untitled event' : event.title,
           sub:
               '${formatDate(Day.of(event.start), order)} · '
-              '${formatTime(event.start, time24: time24)}',
+              '${event.isAllDay ? 'All day' : formatTime(event.start, time24: time24)}',
           pageId: 'calendar',
           args: event,
         ),

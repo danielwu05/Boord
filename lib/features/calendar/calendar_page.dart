@@ -17,11 +17,13 @@ import '../../shell/try_write.dart';
 import '../../shell/undo.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
+import 'calendar_files.dart';
 import 'calendar_size.dart';
 import 'calendar_text.dart';
 import 'day_plan.dart';
 import 'day_view.dart';
 import 'event_editor.dart';
+import 'feeds.dart';
 import 'month_view.dart';
 import 'week_view.dart';
 
@@ -81,7 +83,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       if (!mounted) return;
       ref.read(calendarLookProvider.notifier).show(CalendarView.day);
       if (event != null &&
-          ref.read(calEventRepoProvider).get(event.id) != null) {
+          (isFromFeed(event) ||
+              ref.read(calEventRepoProvider).get(event.id) != null)) {
         _edit(event);
       }
     });
@@ -93,6 +96,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   }
 
   Future<void> _edit(CalEvent event) async {
+    if (isFromFeed(event)) return showFeedEvent(context, event);
     final repo = ref.read(calEventRepoProvider);
     final change = await editEvent(context, event);
     if (!mounted) return;
@@ -187,6 +191,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               value: view,
               onChanged: look.show,
             ),
+            Btn('Files', onPressed: () => showCalendarFiles(context, off)),
             Btn('Schedule', onPressed: () => goTo(context, 'schedule')),
             Btn('Event', icon: Icons.add, primary: true, onPressed: _add),
           ],

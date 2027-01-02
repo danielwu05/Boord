@@ -59,6 +59,13 @@ abstract final class RecordTypes {
     _compareEvents,
   );
 
+  /// Oldest first.
+  static const calFeed = RecordType<CalFeed>(
+    CalFeed.typeName,
+    CalFeed.fromRecord,
+    _compareIds,
+  );
+
   /// By weekday from Monday, then hour.
   static const scheduleBlock = RecordType<ScheduleBlock>(
     ScheduleBlock.typeName,
@@ -162,6 +169,7 @@ abstract final class RecordTypes {
     goal,
     exam,
     calEvent,
+    calFeed,
     scheduleBlock,
     diary,
     habit,

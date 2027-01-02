@@ -13,6 +13,7 @@ enum HistoryKind {
   ]),
   calendar('Calendar', Icons.calendar_today_outlined, [
     CalEvent.typeName,
+    CalFeed.typeName,
     ScheduleBlock.typeName,
   ]),
   study('Study', Icons.school_outlined, [

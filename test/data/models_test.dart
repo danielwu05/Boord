@@ -40,6 +40,16 @@ final Map<String, (Model, _Read)> _models = {
     ),
     Exam.fromRecord,
   ),
+  'feed': (
+    const CalFeed(
+      id: 'f1',
+      name: 'Timetable',
+      url: 'https://example.com/a.ics',
+      isOn: false,
+      tags: ['g1'],
+    ),
+    CalFeed.fromRecord,
+  ),
   'event': (
     CalEvent(
       id: 'e1',
@@ -275,6 +285,7 @@ void main() {
           Task m => m.copyWith(),
           Goal m => m.copyWith(),
           Exam m => m.copyWith(),
+          CalFeed m => m.copyWith(),
           CalEvent m => m.copyWith(),
           ScheduleBlock m => m.copyWith(),
           DiaryEntry m => m.copyWith(),

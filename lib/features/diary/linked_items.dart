@@ -7,6 +7,7 @@ import '../../data/repo.dart';
 import '../../shell/format.dart';
 import '../../shell/nav.dart';
 import '../../ui/ui.dart';
+import '../calendar/feeds.dart';
 
 /// The study sessions and events of [day].
 class LinkedItems extends ConsumerWidget {
@@ -23,7 +24,7 @@ class LinkedItems extends ConsumerWidget {
     ];
     // Also events that began on an earlier day and go on.
     final events = [
-      for (final event in ref.watch(calEventsProvider))
+      for (final event in ref.watch(allEventsProvider))
         if (Day.of(event.start) == day ||
             event.start.isBefore(end) && event.end.isAfter(start))
           event,
