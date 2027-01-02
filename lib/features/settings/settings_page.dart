@@ -128,6 +128,9 @@ class SettingsPage extends StatefulWidget {
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
+/// As high as the shell's round buttons with their margin.
+const _besideButtons = 84.0;
+
 class _SettingsPageState extends State<SettingsPage> {
   final _keys = {for (final s in settingsSections) s.key: GlobalKey()};
   String? _shown;
@@ -140,7 +143,13 @@ class _SettingsPageState extends State<SettingsPage> {
     _shown = wanted;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final section = _keys[wanted]?.currentContext;
-      if (section != null && section.mounted) Scrollable.ensureVisible(section);
+      if (section == null || !section.mounted) return;
+      Scrollable.ensureVisible(section);
+      // Below the round buttons, which float over the top of the page.
+      final position = Scrollable.of(section).position;
+      position.jumpTo(
+        max(position.minScrollExtent, position.pixels - _besideButtons),
+      );
     });
   }
 
