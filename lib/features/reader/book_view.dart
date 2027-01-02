@@ -359,7 +359,7 @@ class _BookViewState extends ConsumerState<BookView> {
                               onPressed: _marks,
                             ),
                             Btn(
-                              'Speed reader',
+                              'Speed',
                               small: true,
                               onPressed: () => setState(() => _isFast = true),
                             ),

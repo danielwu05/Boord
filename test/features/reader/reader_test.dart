@@ -225,7 +225,7 @@ void main() {
 
   testWidgets('the speed reader goes on to the next part', (tester) async {
     await addNovel(tester);
-    await press(tester, 'Speed reader');
+    await press(tester, 'Speed');
     expect(find.textContaining('Word 1 of 8'), findsOneWidget);
     await tester.choose('Play');
     await tester.pump();
@@ -264,7 +264,7 @@ void main() {
       [(3, 'one'), (4, 'two')],
     );
 
-    await press(tester, 'Speed reader');
+    await press(tester, 'Speed');
     expect(find.textContaining('Word 1 of 3'), findsOneWidget);
     await press(tester, 'Back to the book');
     await close(tester);
@@ -329,7 +329,7 @@ void main() {
           if (selects) {
             await selectText(tester, 'lamp');
           } else {
-            await press(tester, 'Speed reader');
+            await press(tester, 'Speed');
             await press(tester, 'More settings');
           }
         },
