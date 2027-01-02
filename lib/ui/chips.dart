@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/widgets.dart';
 
 import '../theme/borrd_theme.dart';
+import '../theme/contrast.dart';
 import 'expandable_text.dart';
 import 'framed.dart';
 import 'pressable.dart';
@@ -30,7 +31,7 @@ class ChipLabel extends StatelessWidget {
       style: body(context, size: 12, color: color),
       frame: (text) => Framed(
         color: dot?.withValues(alpha: 0.14),
-        borderColor: dot ?? color,
+        borderColor: dot == null ? color : edgeOf(context, dot),
         borderWidth: 1.5,
         dashed: !accent && dot == null,
         radius: tokens.r1,
@@ -55,6 +56,13 @@ class ChipLabel extends StatelessWidget {
   }
 }
 
+/// [color] for an outline, which can be seen on a card whatever colour the user
+/// picked.
+Color edgeOf(BuildContext context, Color color) {
+  final tokens = BorrdTheme.of(context);
+  return standOut(color, card: tokens.card, ink: tokens.ink);
+}
+
 /// A coloured dot, such as a tag's colour.
 class Dot extends StatelessWidget {
   const Dot({super.key, required this.color, this.size = 12});
@@ -63,15 +71,22 @@ class Dot extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: size,
-    child: DecoratedBox(
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final edge = edgeOf(context, color);
+    return SizedBox.square(
+      dimension: size,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: color,
+          shape: BoxShape.circle,
+          border: edge == color ? null : Border.all(color: edge),
+        ),
+      ),
+    );
+  }
 }
 
-/// An event in a calendar, in the [color] of its category.
+/// An event in a calendar, in the [color] of its first tag.
 class EventChip extends StatelessWidget {
   const EventChip({
     super.key,
@@ -94,7 +109,7 @@ class EventChip extends StatelessWidget {
     final style = body(context, size: 12.8);
     Widget frame(Widget text, {bool active = false}) => Framed(
       color: color.withValues(alpha: active ? 0.28 : 0.14),
-      borderColor: color,
+      borderColor: edgeOf(context, color),
       borderWidth: max(1, tokens.borderWidth),
       radius: tokens.r2,
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),

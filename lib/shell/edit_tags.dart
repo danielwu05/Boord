@@ -5,8 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/models.dart';
 import '../data/providers.dart';
 import '../data/repo.dart';
-import '../data/settings.dart';
-import '../theme/borrd_theme.dart';
 import '../ui/ui.dart';
 import 'colour_button.dart';
 import 'confirm.dart';
@@ -18,28 +16,17 @@ import 'unsaved.dart';
 
 /// Opens [editTags]. Nothing while there is nothing to edit.
 class EditTagsPill extends ConsumerWidget {
-  const EditTagsPill({super.key, this.categories = const {}});
-
-  /// The calendar's categories, whose colours can be changed too, with names.
-  final Map<Category, String> categories;
+  const EditTagsPill({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
-      categories.isEmpty &&
-          ref.watch(tagsProvider.select((tags) => tags.isEmpty))
+      ref.watch(tagsProvider.select((tags) => tags.isEmpty))
       ? const SizedBox.shrink()
-      : TagPill(
-          'Edit tags',
-          dashed: true,
-          onTap: () => editTags(context, categories),
-        );
+      : TagPill('Edit tags', dashed: true, onTap: () => editTags(context));
 }
 
 /// Renames, colours and deletes tags. New names are stored when the dialog closes.
-Future<void> editTags(
-  BuildContext context, [
-  Map<Category, String> categories = const {},
-]) async {
+Future<void> editTags(BuildContext context) async {
   final container = ProviderScope.containerOf(context, listen: false);
   final names = <String, String>{};
   // What can be stored of them.
@@ -57,7 +44,7 @@ Future<void> editTags(
   await showBorrdDialog<void>(
     context,
     title: 'Edit tags',
-    builder: (_) => _EditTags(names, categories),
+    builder: (_) => _EditTags(names),
   );
   done();
   final changed = renamed();
@@ -96,11 +83,10 @@ String? _problem(List<Tag> tags, Map<String, String> names, Tag tag) {
 }
 
 class _EditTags extends ConsumerStatefulWidget {
-  const _EditTags(this.names, this.categories);
+  const _EditTags(this.names);
 
   /// What is typed, by the id of the tag.
   final Map<String, String> names;
-  final Map<Category, String> categories;
 
   @override
   ConsumerState<_EditTags> createState() => _EditTagsState();
@@ -116,17 +102,23 @@ class _EditTagsState extends ConsumerState<_EditTags> {
         .read(flashcardsProvider)
         .where((card) => card.tags.contains(tag.id))
         .length;
+    final blocks = ref
+        .read(scheduleBlocksProvider)
+        .where((block) => block.tags.contains(tag.id))
+        .length;
     String count(int n, String what) => '${full(n)} $what${n == 1 ? '' : 's'}';
     final used = [
       if (events > 0) count(events, 'event'),
+      if (blocks > 0) count(blocks, 'weekly block'),
       if (cards > 0) count(cards, 'card'),
-    ].join(' and ');
+    ];
     final sure = await confirm(
       context,
       title: 'Delete the tag "${tag.name}"?',
       text: used.isEmpty
           ? 'Nothing uses it.'
-          : '$used ${events + cards == 1 ? 'has' : 'have'} this tag. Only the '
+          : '${used.join(', ')} ${events + blocks + cards == 1 ? 'has' : 'have'} '
+                'this tag. Only the '
                 'tag goes away.',
       action: 'Delete',
     );
@@ -139,54 +131,27 @@ class _EditTagsState extends ConsumerState<_EditTags> {
     );
   }
 
-  void _colour(Tag tag, int color) => tryWrite(
+  void _colour(Tag tag, Color color) => tryWrite(
     context,
     () => ref
         .read(tagRepoProvider)
         .save(
-          tag.copyWith(colorIndex: color),
+          tag.copyWith(color: rgbOf(color)),
           base: tag,
           message:
               'Changed the colour of the tag "${tag.name}" to '
-              '${tagColorName(color).toLowerCase()}',
+              '${hexOf(color)}',
         ),
   );
-
-  void _colourCategory(Category category, String name, int color) =>
-      tryWrite(context, () {
-        final repo = ref.read(settingsRepoProvider);
-        final now = repo.get(Settings.recordId) ?? const Settings();
-        repo.save(
-          now.withColor(category, color),
-          base: now,
-          message:
-              'Changed the colour of $name to '
-              '${tagColorName(color).toLowerCase()}',
-        );
-      });
 
   @override
   Widget build(BuildContext context) {
     final tags = ref.watch(tagsProvider);
-    final settings = ref.watch(settingsProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
-        for (final MapEntry(key: category, value: name)
-            in widget.categories.entries)
-          Row(
-            spacing: 10,
-            children: [
-              ColourButton(
-                index: settings.colorOf(category),
-                what: name,
-                onPicked: (color) => _colourCategory(category, name, color),
-              ),
-              Expanded(child: Text(name, style: body(context))),
-            ],
-          ),
-        if (tags.isEmpty && widget.categories.isEmpty) const Empty('No tags.'),
+        if (tags.isEmpty) const Empty('No tags.'),
         for (final tag in tags)
           Column(
             key: ValueKey(tag.id),
@@ -197,7 +162,7 @@ class _EditTagsState extends ConsumerState<_EditTags> {
                 spacing: 10,
                 children: [
                   ColourButton(
-                    index: tag.colorIndex,
+                    colour: tagColor(tag),
                     what: 'the tag ${tag.name}',
                     onPicked: (color) => _colour(tag, color),
                   ),

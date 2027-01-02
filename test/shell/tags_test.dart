@@ -5,6 +5,7 @@ import 'package:borrd/data/store.dart';
 import 'package:borrd/core/clock.dart';
 import 'package:borrd/shell/edit_tags.dart';
 import 'package:borrd/shell/tags.dart';
+import 'package:borrd/theme/contrast.dart';
 import 'package:borrd/theme/styles.dart';
 import 'package:borrd/ui/ui.dart';
 import 'package:flutter/material.dart';
@@ -13,33 +14,41 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/pump.dart';
 
-double _contrast(Color a, Color b) {
-  final x = a.computeLuminance() + 0.05, y = b.computeLuminance() + 0.05;
-  return x > y ? x / y : y / x;
-}
-
 void main() {
-  test('every tag colour stands out in every style', () {
+  test('the outline of any colour stands out in every style', () {
     for (final style in StyleId.values) {
       for (final brightness in Brightness.values) {
-        final card = resolveStyle(id: style, brightness: brightness).card;
-        for (final (color, name) in tagColors) {
+        final tokens = resolveStyle(id: style, brightness: brightness);
+        final colours = {
+          for (final rgb in Tag.firstTagColors) Color(0xff000000 | rgb),
+        };
+        for (final color in {
+          ...colours,
+          tokens.card,
+          const Color(0xffffffff),
+          const Color(0xffffff00),
+          const Color(0xff000000),
+        }) {
+          final edge = standOut(color, card: tokens.card, ink: tokens.ink);
           expect(
-            _contrast(color, card),
-            greaterThanOrEqualTo(3),
-            reason: '$name in ${style.name} ${brightness.name}',
+            contrast(edge, tokens.card),
+            greaterThanOrEqualTo(leastContrast),
+            reason: '$color in ${style.name} ${brightness.name}',
           );
+          // The ones new tags start with are used as they are.
+          if (colours.contains(color)) expect(edge, color);
         }
       }
     }
   });
 
-  test('a new tag gets a colour that is used least', () {
-    Tag tag(int i) => Tag(id: '$i', name: '$i', colorIndex: i);
-    expect(nextTagColor([]), 0);
-    expect(nextTagColor([tag(0), tag(2)]), 1);
-    final all = [for (var i = 0; i < tagColors.length; i++) tag(i)];
-    expect(nextTagColor([...all, tag(0)]), 1);
+  test('a new tag starts with a colour that is used least', () {
+    const first = Tag.firstTagColors;
+    Tag tag(int i) => Tag(id: '$i', name: '$i', color: first[i]);
+    expect(nextTagColor([]), first[0]);
+    expect(nextTagColor([tag(0), tag(2)]), first[1]);
+    final all = [for (var i = 0; i < first.length; i++) tag(i)];
+    expect(nextTagColor([...all, tag(0)]), first[1]);
   });
 
   testWidgets('the user picks the colour of a tag', (tester) async {
@@ -72,19 +81,34 @@ void main() {
           ),
         )
         .color;
-    expect(dot(), tagColors[0].$1);
+    expect(dot(), const Color(0xff2f7de1));
     await tester.tap(find.text('Edit tags'));
     await tester.pumpAndSettle();
     // A name that is being changed survives.
     await tester.enterText(find.byType(EditableText), 'Exams');
-    await tester.tap(find.bySemanticsLabel('Colour of the tag Exam: Blue'));
+    await tester.tap(find.bySemanticsLabel('Colour of the tag Exam: #2f7de1'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Pink'));
+    // Top right of the area is the purest shade of the hue.
+    final area = find.byKey(const Key('colour area'));
+    await tester.tapAt(tester.getTopRight(area) + const Offset(-1, 1));
+    await tester.pump();
+    final code = tester.widget<EditableText>(find.byType(EditableText).last);
+    final picked = readHex(code.controller.text)!;
+    final shade = HSVColor.fromColor(picked);
+    expect(shade.saturation, greaterThan(0.98));
+    expect(shade.value, greaterThan(0.98));
+    expect(shade.hue, closeTo(214, 2));
+    // Nothing is stored before the user wants it.
+    expect(repo.get(exam.id)!.color, exam.color);
+    await tester.tap(find.text('Use this colour'));
     await tester.pumpAndSettle();
-    expect(repo.get(exam.id)!.colorIndex, 3);
+    expect(repo.get(exam.id)!.color, rgbOf(picked));
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    expect(repo.get(exam.id), exam.copyWith(name: 'Exams', colorIndex: 3));
-    expect(dot(), tagColors[3].$1);
+    expect(
+      repo.get(exam.id),
+      exam.copyWith(name: 'Exams', color: rgbOf(picked)),
+    );
+    expect(dot(), picked);
   });
 }

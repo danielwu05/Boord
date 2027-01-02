@@ -99,7 +99,7 @@ void main() {
       store.commit('newer', [
         const Change.set('block', 'b', {
           'name': 'Gym',
-          'category': 'sport',
+          'reviews': 'sport',
           'day': 1,
           'hour': 7,
           'colour': 'red',
@@ -107,15 +107,15 @@ void main() {
       ]);
       final blocks = repos.of(RecordTypes.scheduleBlock);
       final block = blocks.get('b')!;
-      expect(block.category, Category.personal);
+      expect(block.reviews, BlockReviews.none);
       blocks.save(block, message: 'm');
       expect(commits(), 1);
       blocks.save(block.copyWith(name: 'Swim'), message: 'm');
       expect(written(), {'name'});
-      expect(store.get('block', 'b')!.fields['category'], 'sport');
+      expect(store.get('block', 'b')!.fields['reviews'], 'sport');
       expect(store.get('block', 'b')!.fields['colour'], 'red');
-      blocks.save(block.copyWith(category: Category.study), message: 'm');
-      expect(store.get('block', 'b')!.fields['category'], 'study');
+      blocks.save(block.copyWith(reviews: BlockReviews.allowed), message: 'm');
+      expect(store.get('block', 'b')!.fields['reviews'], 'allowed');
     });
 
     test('keeps what the item shows when one field is read from another', () {

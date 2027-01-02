@@ -44,7 +44,9 @@ class TagPill extends StatelessWidget {
                 dotColor?.withValues(alpha: 0.14) ?? const Color(0x00000000),
                 active ? tokens.fill2 : tokens.card,
               ),
-        borderColor: selected ? tokens.ink : (dotColor ?? tokens.line),
+        borderColor: selected
+            ? tokens.ink
+            : (dotColor == null ? tokens.line : edgeOf(context, dotColor!)),
         borderWidth: max(1, tokens.borderWidth),
         dashed: dashed,
         radius: radius,

@@ -56,12 +56,21 @@ void main() {
     await show(tester);
     await press(tester, slot('Tuesday', '09:00'));
     await tester.enterText(input('Name'), 'Lab');
-    await press(tester, find.text('Class'));
+    await press(tester, find.text('+ Tag'));
+    await tester.enterText(find.byType(EditableText).last, 'Chemistry');
+    await press(tester, find.text('Review window'));
     await press(tester, find.text('Add block'));
     final lab = data.blocks.single;
     expect((lab.name, lab.day, lab.hour, lab.length), ('Lab', 1, 9, 1));
-    expect(lab.category, Category.classes);
-    expect(data.messages, ['Added "Lab" on Tue 09:00']);
+    // The tag was saved with the block, though Add was not pressed.
+    final tag = data.repos.of(RecordTypes.tag).all().single;
+    expect(tag.name, 'Chemistry');
+    expect(lab.tags, [tag.id]);
+    expect(lab.reviews, BlockReviews.window);
+    expect(data.messages, [
+      'Added "Lab" on Tue 09:00',
+      'Added the tag "Chemistry"',
+    ]);
   });
 
   testWidgets('a new block that was not touched is not added', (tester) async {
@@ -422,7 +431,7 @@ void main() {
   ) async {
     final data = TestData();
     data.save(const Settings().copyWith(weekStart: WeekStart.sunday));
-    data.block('Gym', 6, 8, length: 2, category: Category.personal);
+    data.block('Gym', 6, 8, length: 2, reviews: BlockReviews.none);
     await show(tester);
     expect(
       tester.getTopLeft(find.text('Sun')).dx,
@@ -453,7 +462,7 @@ void main() {
 
   testWidgets('the placement switches are saved', (tester) async {
     final data = TestData();
-    data.block('Reviews', 5, 19, length: 2, category: Category.review);
+    data.block('Reviews', 5, 19, length: 2, reviews: BlockReviews.window);
     data.cards('Physics', 3);
     await show(tester, edit: false);
     expect(
@@ -478,8 +487,13 @@ void main() {
   group('fits everywhere', () {
     void fill(TestData data) {
       for (var day = 0; day < 7; day++) {
-        data.block('$_long $day', day, 8, category: Category.values[day % 4]);
-        data.block(_long, day, 10, length: 3, category: Category.review);
+        data.block(
+          '$_long $day',
+          day,
+          8,
+          reviews: BlockReviews.values[day % 3],
+        );
+        data.block(_long, day, 10, length: 3, reviews: BlockReviews.window);
       }
       for (var i = 0; i < 3; i++) {
         data.block('$_long $i', 5, 15 + i, length: 2);
@@ -521,15 +535,21 @@ void main() {
       testWidgets('shot $name ${brightness.name}', (tester) async {
         final data = TestData();
         for (final day in [0, 2, 4]) {
-          data.block('Gym', day, 7, category: Category.personal);
+          data.block('Gym', day, 7, reviews: BlockReviews.none);
           data.block('Thermodynamics lecture', day, 9, length: 2);
         }
         for (var day = 0; day < 7; day++) {
-          data.block('Reviews', day, 19, category: Category.review);
-          data.block('Study', day, 16, length: 2, category: Category.study);
+          data.block('Reviews', day, 19, reviews: BlockReviews.window);
+          data.block(
+            'Study',
+            day,
+            16,
+            length: 2,
+            reviews: BlockReviews.allowed,
+          );
         }
         data.block('Reading club', 5, 11, length: 2);
-        data.block('Lunch', 5, 12, category: Category.personal);
+        data.block('Lunch', 5, 12, reviews: BlockReviews.none);
         await pumpAt(
           tester,
           inShell(const SchedulePage()),

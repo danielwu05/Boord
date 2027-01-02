@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/models.dart';
 import '../data/providers.dart';
+import '../data/repo.dart';
 import '../ui/ui.dart';
 import 'colour_button.dart';
 import 'problem.dart';
@@ -20,6 +21,12 @@ Tag? tagNamed(List<Tag> tags, String name) {
   return null;
 }
 
+/// The tag whose name was typed in a [NewTag] but not added, which saving adds
+/// to [batch]: the one of [all] with this name, or a new one.
+Tag typedTag(Batch batch, List<Tag> all, String name, int? color) =>
+    tagNamed(all, name) ??
+    batch.save(Tag(id: '', name: name, color: color ?? nextTagColor(all)));
+
 /// "Tag" with a plus, which turns into a text box for the name of a new tag.
 class NewTag extends ConsumerStatefulWidget {
   const NewTag({
@@ -34,7 +41,7 @@ class NewTag extends ConsumerStatefulWidget {
   /// A name that was typed before. The text box is open when there is one.
   final String text;
 
-  /// The colour that was picked before, if any.
+  /// The colour that was picked before, if any, as in [Tag.color].
   final int? color;
 
   /// Called with the colour picked for the tag, and null once it is added.
@@ -84,11 +91,7 @@ class _NewTagState extends ConsumerState<NewTag> {
           ref
               .read(tagRepoProvider)
               .save(
-                Tag(
-                  id: '',
-                  name: name,
-                  colorIndex: _color ?? nextTagColor(tags),
-                ),
+                Tag(id: '', name: name, color: _color ?? nextTagColor(tags)),
                 message: 'Added the tag "$name"',
               );
     } catch (e) {
@@ -122,11 +125,14 @@ class _NewTagState extends ConsumerState<NewTag> {
                 spacing: 8,
                 children: [
                   ColourButton(
-                    index: _color ?? nextTagColor(ref.watch(tagsProvider)),
+                    colour: Color(
+                      0xff000000 |
+                          (_color ?? nextTagColor(ref.watch(tagsProvider))),
+                    ),
                     what: 'the new tag',
                     onPicked: (color) {
-                      setState(() => _color = color);
-                      widget.onColor?.call(color);
+                      setState(() => _color = rgbOf(color));
+                      widget.onColor?.call(_color);
                     },
                   ),
                   Expanded(

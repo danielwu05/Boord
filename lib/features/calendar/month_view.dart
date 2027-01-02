@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/day.dart';
-import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shell/format.dart';
 import '../../shell/tags.dart';
@@ -25,7 +24,7 @@ class MonthView extends ConsumerWidget {
   });
 
   final Day day;
-  final Set<Object> off;
+  final Set<String> off;
   final ValueChanged<Day> onDay;
 
   @override
@@ -86,7 +85,7 @@ class _NothingMatches extends ConsumerWidget {
   const _NothingMatches(this.days, this.off);
 
   final List<Day> days;
-  final Set<Object> off;
+  final Set<String> off;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -108,7 +107,7 @@ class _DayCell extends ConsumerWidget {
 
   final Day day;
   final int month;
-  final Set<Object> off;
+  final Set<String> off;
   final ValueChanged<Day> onDay;
 
   @override
@@ -122,12 +121,12 @@ class _DayCell extends ConsumerWidget {
       for (final item in shownItems(plan, off))
         if (item is! PlannedReview) item,
     ];
-    final hasReviews = plan.reviewCount > 0 && !off.contains(Category.review);
+    final hasReviews = plan.reviewCount > 0;
     final width = max(1.0, tokens.borderWidth);
     final size = ref.watch(calendarSizeProvider) / 100;
     final named = max(2, (2 * size).ceil());
 
-    final reviewColor = watchCategoryColor(ref, Category.review);
+    final tags = ref.watch(tagsProvider);
     Widget line(
       String text,
       Color color, {
@@ -135,7 +134,7 @@ class _DayCell extends ConsumerWidget {
       bool weekly = false,
     }) => Framed(
       color: color.withValues(alpha: weekly ? 0.2 : 0.14),
-      borderColor: weekly ? tokens.line : color,
+      borderColor: weekly ? tokens.line : edgeOf(context, color),
       borderWidth: 1,
       dashed: review,
       radius: min(tokens.r2, 8),
@@ -187,7 +186,7 @@ class _DayCell extends ConsumerWidget {
                             style: body(context, size: 12, color: tokens.mute),
                           ),
                         ),
-                      if (hasReviews) Dot(color: reviewColor, size: 8),
+                      if (hasReviews) Dot(color: tokens.accent, size: 8),
                     ],
                   )
                 : Column(
@@ -196,11 +195,11 @@ class _DayCell extends ConsumerWidget {
                     children: [
                       number,
                       if (hasReviews)
-                        line('Reviews', reviewColor, review: true),
+                        line('Reviews', tokens.accent, review: true),
                       for (final item in items.take(named))
                         line(
                           itemName(item),
-                          watchCategoryColor(ref, item.category),
+                          colorOfTags(context, item.tags, tags),
                           weekly: item is PlannedBlock,
                         ),
                       if (items.length > named)

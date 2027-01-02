@@ -13,7 +13,6 @@ class EventDraft {
   EventDraft(this.event, {required this.time24, String? notes})
     : title = event.title,
       notes = notes ?? event.notes,
-      category = event.category,
       tags = [...event.tags],
       startDay = Day.of(event.start),
       endDay = Day.of(event.end),
@@ -27,15 +26,14 @@ class EventDraft {
   final bool time24;
 
   String title, notes;
-  Category category;
 
   /// Ids of its tags.
-  final List<String> tags;
+  List<String> tags;
 
   /// The name of a tag that was typed but not added yet. Saving adds it.
   String newTag = '';
 
-  /// The colour picked for it, or null for the next one.
+  /// The colour picked for it, or null for the next one. See [Tag.color].
   int? newTagColor;
   Day startDay, endDay;
 
@@ -50,7 +48,6 @@ class EventDraft {
   List<Object?> get _values => [
     title,
     notes,
-    category,
     startDay,
     endDay,
     startTime,
@@ -125,7 +122,6 @@ class EventDraft {
     return event.copyWith(
       title: title.trim(),
       notes: notes,
-      category: category,
       tags: [...tags],
       start: from,
       end: to.isBefore(from) ? from : to,

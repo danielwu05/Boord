@@ -43,9 +43,9 @@ class CalendarModule extends FeatureModule {
           final now = container.read(clockProvider).now();
           final change = await editEvent(context, newEvent(now));
           if (change case EventSaved(:final event)) {
-            container
-                .read(calendarLookProvider.notifier)
-                .reveal(event.category);
+            event.tags.forEach(
+              container.read(calendarLookProvider.notifier).reveal,
+            );
           }
         },
       ),

@@ -46,7 +46,7 @@ class _PlacementBlockState extends ConsumerState<PlacementBlock> {
     );
     final hours = ref
         .watch(scheduleBlocksProvider)
-        .where((b) => b.category == Category.review)
+        .where((b) => b.reviews == BlockReviews.window)
         .fold(0, (sum, b) => sum + b.length);
     final (:due, :left) = ref.watch(
       dayPlanProvider(ref.watch(todayProvider))
@@ -96,7 +96,7 @@ class _PlacementBlockState extends ConsumerState<PlacementBlock> {
             (s, on) => s.copyWith(useFreeTime: on),
           ),
           toggle(
-            'Keep classes and personal blocks free',
+            'Leave blocks marked "Keep free" alone',
             protect,
             (s, on) => s.copyWith(protectBusy: on),
           ),

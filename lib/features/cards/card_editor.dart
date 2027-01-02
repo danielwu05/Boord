@@ -8,7 +8,7 @@ import '../../shell/confirm.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import '../review/controls.dart';
-import '../../shell/tags.dart';
+import '../../shell/tag_picker.dart';
 import 'card_draft.dart';
 import '../../shell/new_tag.dart';
 
@@ -185,16 +185,12 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
   List<String> _tagsFor(Batch batch) {
     final name = _draft.newTag.trim();
     if (name.isEmpty) return _draft.tags;
-    final all = ref.read(tagsProvider);
-    final tag =
-        tagNamed(all, name) ??
-        batch.save(
-          Tag(
-            id: '',
-            name: name,
-            colorIndex: _draft.newTagColor ?? nextTagColor(all),
-          ),
-        );
+    final tag = typedTag(
+      batch,
+      ref.read(tagsProvider),
+      name,
+      _draft.newTagColor,
+    );
     return {..._draft.tags, tag.id}.toList();
   }
 
@@ -280,7 +276,6 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
   @override
   Widget build(BuildContext context) {
     final topics = ref.watch(topicsProvider);
-    final tags = ref.watch(tagsProvider);
     final isNew = _draft.base == null;
     final complete = _hasTexts && _hasTopic(topics);
     final quiet = body(context, size: 13.6, color: BorrdTheme.of(context).mute);
@@ -348,29 +343,14 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
           ),
         Field(
           label: 'Tags',
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final tag in tags)
-                TagPill(
-                  tag.name,
-                  dotColor: tagColor(tag),
-                  selected: _draft.tags.contains(tag.id),
-                  onTap: () => _change(() => _toggle(tag.id)),
-                ),
-              NewTag(
-                key: ValueKey(_round),
-                text: _draft.newTag,
-                color: _draft.newTagColor,
-                onTyped: (text) => _change(() => _draft.newTag = text),
-                onColor: (color) => _change(() => _draft.newTagColor = color),
-                onAdded: (tag) => _change(() {
-                  if (!_draft.tags.contains(tag.id)) _toggle(tag.id);
-                }),
-              ),
-            ],
+          child: TagPicker(
+            key: ValueKey(_round),
+            selected: _draft.tags,
+            onChanged: (ids) => _change(() => _draft.tags = ids),
+            text: _draft.newTag,
+            color: _draft.newTagColor,
+            onTyped: (text) => _change(() => _draft.newTag = text),
+            onColor: (color) => _change(() => _draft.newTagColor = color),
           ),
         ),
         if (_saved case final saved?)
@@ -414,11 +394,4 @@ class _CardEditorState extends ConsumerState<_CardEditor> {
       ],
     );
   }
-
-  void _toggle(String tagId) => _draft.tags = _draft.tags.contains(tagId)
-      ? [
-          for (final id in _draft.tags)
-            if (id != tagId) id,
-        ]
-      : [..._draft.tags, tagId];
 }

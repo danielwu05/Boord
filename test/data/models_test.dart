@@ -34,7 +34,6 @@ final Map<String, (Model, _Read)> _models = {
       title: 'Lab',
       start: _at,
       end: _at.add(const Duration(hours: 2)),
-      category: Category.classes,
       notes: 'Bring coat',
     ),
     CalEvent.fromRecord,
@@ -46,7 +45,8 @@ final Map<String, (Model, _Read)> _models = {
       day: 6,
       hour: 22,
       length: 2,
-      category: Category.study,
+      tags: ['g1'],
+      reviews: BlockReviews.allowed,
     ),
     ScheduleBlock.fromRecord,
   ),
@@ -73,7 +73,7 @@ final Map<String, (Model, _Read)> _models = {
     ),
     Flashcard.fromRecord,
   ),
-  'tag': (const Tag(id: 'x', name: 'Exam', colorIndex: 2), Tag.fromRecord),
+  'tag': (const Tag(id: 'x', name: 'Exam', color: 0xffe100), Tag.fromRecord),
   'review': (
     Review(
       id: 'r1',
@@ -201,17 +201,30 @@ void main() {
     expect(back, task);
   });
 
+  test('reads tags and blocks from before tags had any colour', () {
+    Tag tag(Map<String, Object?> fields) =>
+        Tag.fromRecord(Record(type: 'tag', id: 't', fields: fields));
+    expect(tag({'colorIndex': 3}).color, 0xd6409f);
+    expect(tag({'colorIndex': 3, 'color': '#123456'}).color, 0x123456);
+    expect(tag({'color': 'blue'}).color, 0x2f7de1);
+    BlockReviews reviews(Map<String, Object?> fields) =>
+        ScheduleBlock.fromRecord(Record(type: 'block', id: 'b', fields: fields))
+            .reviews;
+    expect(reviews({'category': 'review'}), BlockReviews.window);
+    expect(reviews({'category': 'study'}), BlockReviews.allowed);
+    expect(reviews({'category': 'classes'}), BlockReviews.none);
+    expect(
+      reviews({'category': 'review', 'reviews': 'none'}),
+      BlockReviews.none,
+    );
+  });
+
   test('defaults', () {
     expect(const Task(id: 't', title: '').minutes, 15);
     final event = CalEvent.fromRecord(
-      Record(
-        type: 'event',
-        id: 'e',
-        fields: {'start': _at.toIso8601String(), 'category': 'cooking'},
-      ),
+      Record(type: 'event', id: 'e', fields: {'start': _at.toIso8601String()}),
     );
     expect(event.end, _at.add(const Duration(hours: 1)));
-    expect(event.category, Category.personal);
     final backwards = CalEvent.fromRecord(
       Record(
         type: 'event',

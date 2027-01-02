@@ -4,7 +4,7 @@ import 'package:borrd/data/providers.dart';
 import 'package:borrd/data/repo.dart';
 import 'package:borrd/data/settings.dart';
 import 'package:borrd/data/store.dart';
-import 'package:borrd/features/settings/contrast.dart';
+import 'package:borrd/theme/contrast.dart';
 import 'package:borrd/features/settings/settings_module.dart';
 import 'package:borrd/features/settings/settings_page.dart';
 import 'package:borrd/features/settings/style_grid.dart';

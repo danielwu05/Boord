@@ -56,11 +56,15 @@ class TestData {
   T save<T extends Model>(T item) =>
       repos.commit('test', (batch) => batch.save(item));
 
+  /// The id of a new tag.
+  String tag(String name, [int color = 0x2f7de1]) =>
+      save(Tag(id: '', name: name, color: color)).id;
+
   CalEvent event(
     String title,
     DateTime start,
     DateTime end, {
-    Category category = Category.personal,
+    List<String> tags = const [],
     String notes = '',
   }) => save(
     CalEvent(
@@ -68,7 +72,7 @@ class TestData {
       title: title,
       start: start.toUtc(),
       end: end.toUtc(),
-      category: category,
+      tags: tags,
       notes: notes,
     ),
   );
@@ -78,7 +82,8 @@ class TestData {
     int day,
     int hour, {
     int length = 1,
-    Category category = Category.classes,
+    List<String> tags = const [],
+    BlockReviews reviews = BlockReviews.none,
   }) => save(
     ScheduleBlock(
       id: '',
@@ -86,7 +91,8 @@ class TestData {
       day: day,
       hour: hour,
       length: length,
-      category: category,
+      tags: tags,
+      reviews: reviews,
     ),
   );
 

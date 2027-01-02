@@ -44,7 +44,7 @@ void main() {
     int day,
     int hour, {
     int length = 1,
-    Category category = Category.classes,
+    BlockReviews reviews = BlockReviews.none,
   }) => container
       .read(scheduleBlockRepoProvider)
       .save(
@@ -54,7 +54,7 @@ void main() {
           day: day,
           hour: hour,
           length: length,
-          category: category,
+          reviews: reviews,
         ),
         message: 'm',
       );
@@ -150,7 +150,7 @@ void main() {
 
   test('follows the placement settings', () async {
     newCards(topic('Physics').id, 20);
-    block('Window', 2, 18, category: Category.review);
+    block('Window', 2, 18, reviews: BlockReviews.window);
     expect(lines(await plan(_today)), ['18:00 Window', '18:00 Reviews']);
     expect((await plan(_today)).withoutUsedWindows.map((i) => i.title), [
       'Reviews',

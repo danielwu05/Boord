@@ -136,15 +136,8 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
               ]),
       );
 
-  void _add(int day, int hour) => _edit(
-    ScheduleBlock(
-      id: '',
-      name: '',
-      day: day,
-      hour: hour,
-      category: Category.study,
-    ),
-  );
+  void _add(int day, int hour) =>
+      _edit(ScheduleBlock(id: '', name: '', day: day, hour: hour));
 
   Future<void> _tap(ScheduleBlock block) async {
     if (_editing) {
@@ -333,6 +326,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
 
   Widget _dayList(List<ScheduleBlock> blocks, int weekStart, bool time24) {
     final shown = blocks.where((b) => b.day == _day).toList();
+    final tags = ref.watch(tagsProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -356,10 +350,22 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
               ],
             ),
             text: blockName(block),
-            trailing: ChipLabel(
-              typeNames[block.category]!,
-              dotColor: watchCategoryColor(ref, block.category),
-            ),
+            trailing: blockFacts(block, tags).isEmpty
+                ? null
+                : Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      OpensInFull(
+                        child: TagChips(ids: block.tags, tags: tags),
+                      ),
+                      if (block.reviews == BlockReviews.window)
+                        ChipLabel(
+                          'Review window',
+                          dotColor: BorrdTheme.of(context).accent,
+                        ),
+                    ],
+                  ),
             onTap: () => _tap(block),
           ),
         if (shown.isEmpty) Empty('Nothing on ${longWeekday(_day)} yet.'),
@@ -368,33 +374,46 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
   }
 }
 
-/// Hours a week by type.
-class _Hours extends StatelessWidget {
+/// Hours a week: in total, for each tag in use, and set aside for reviews.
+class _Hours extends ConsumerWidget {
   const _Hours(this.blocks);
 
   final List<ScheduleBlock> blocks;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    int hours(bool Function(ScheduleBlock block) counts) =>
+        blocks.where(counts).fold(0, (sum, block) => sum + block.length);
     final numbers = [
-      for (final MapEntry(key: type, value: name) in typeNames.entries)
-        Expanded(
-          child: BigNumber(
-            value:
-                '${full(blocks.where((b) => b.category == type).fold(0, (sum, b) => sum + b.length))} h',
-            label: name,
-          ),
-        ),
+      (hours((_) => true), 'In total'),
+      for (final tag in ref.watch(tagsProvider))
+        if (hours((b) => b.tags.contains(tag.id)) case final n when n > 0)
+          (n, tag.name),
+      if (hours((b) => b.reviews == BlockReviews.window) case final n
+          when n > 0)
+        (n, 'Review window'),
     ];
-    Row row(List<Widget> children) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 12,
-      children: children,
-    );
-    if (ScreenSize.of(context) != ScreenSize.phone) return row(numbers);
+    final columns = ScreenSize.of(context) == ScreenSize.phone ? 2 : 4;
     return Column(
       spacing: 8,
-      children: [row(numbers.sublist(0, 2)), row(numbers.sublist(2))],
+      children: [
+        for (var i = 0; i < numbers.length; i += columns)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              for (var j = i; j < i + columns; j++)
+                Expanded(
+                  child: j < numbers.length
+                      ? BigNumber(
+                          value: '${full(numbers[j].$1)} h',
+                          label: numbers[j].$2,
+                        )
+                      : const SizedBox(),
+                ),
+            ],
+          ),
+      ],
     );
   }
 }

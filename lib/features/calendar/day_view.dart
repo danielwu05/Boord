@@ -26,7 +26,7 @@ class DayView extends ConsumerWidget {
   });
 
   final Day day;
-  final Set<Object> off;
+  final Set<String> off;
   final ValueChanged<CalEvent> onEvent;
   final ValueChanged<DateTime> onAdd;
 
@@ -58,7 +58,7 @@ class DayView extends ConsumerWidget {
           ),
       ],
     );
-    final unplaced = hasUnplacedOnly(plan, off);
+    final unplaced = hasUnplacedOnly(plan);
     return Block(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

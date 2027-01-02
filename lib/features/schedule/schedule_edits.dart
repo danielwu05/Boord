@@ -110,7 +110,8 @@ ScheduleBlock copyOf(ScheduleBlock block) => ScheduleBlock(
   day: block.day,
   hour: block.hour,
   length: block.length,
-  category: block.category,
+  tags: block.tags,
+  reviews: block.reviews,
 );
 
 /// Where each block of one day goes, so that blocks at the same time stand side

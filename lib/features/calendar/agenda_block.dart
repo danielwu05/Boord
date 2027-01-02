@@ -142,7 +142,7 @@ class _AgendaBlockState extends ConsumerState<AgendaBlock> {
     final inWindow = plan.items.any(
       (item) =>
           item is PlannedBlock &&
-          item.category == Category.review &&
+          item.block.reviews == BlockReviews.window &&
           !item.start.isAfter(first.start) &&
           item.end.isAfter(first.start),
     );

@@ -155,8 +155,7 @@ class _FixedLine extends ConsumerWidget {
       ))
         if (switch (item) {
           PlannedEvent() => true,
-          PlannedBlock(:final category) =>
-            category == Category.classes || category == Category.personal,
+          PlannedBlock(:final block) => block.reviews == BlockReviews.none,
           PlannedReview() => false,
         })
           item,

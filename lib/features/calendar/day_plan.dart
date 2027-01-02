@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' hide Category;
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/day.dart';
@@ -20,7 +20,6 @@ sealed class PlanItem {
 
   /// As the user typed it, so it can be empty.
   String get title;
-  Category get category;
 
   /// Ids of its tags.
   List<String> get tags => const [];
@@ -35,8 +34,6 @@ final class PlannedEvent extends PlanItem {
 
   @override
   String get title => event.title;
-  @override
-  Category get category => event.category;
   @override
   List<String> get tags => event.tags;
 
@@ -56,7 +53,7 @@ final class PlannedBlock extends PlanItem {
   @override
   String get title => block.name;
   @override
-  Category get category => block.category;
+  List<String> get tags => block.tags;
 
   @override
   bool operator ==(Object other) =>
@@ -74,8 +71,6 @@ final class PlannedReview extends PlanItem {
 
   @override
   String get title => 'Reviews';
-  @override
-  Category get category => Category.review;
 
   @override
   bool operator ==(Object other) =>
@@ -125,7 +120,7 @@ class DayPlan {
     return [
       for (final item in items)
         if (item is! PlannedBlock ||
-            item.category != Category.review ||
+            item.block.reviews != BlockReviews.window ||
             !reviews.any(
               (r) => r.start.isBefore(item.end) && item.start.isBefore(r.end),
             ))

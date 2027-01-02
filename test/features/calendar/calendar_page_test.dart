@@ -12,7 +12,7 @@ import 'package:borrd/features/calendar/calendar_size.dart';
 import 'package:borrd/features/calendar/plan_chips.dart';
 import 'package:borrd/features/calendar/week_view.dart';
 import 'package:borrd/shell/registry.dart';
-import 'package:borrd/shell/tags.dart';
+import 'package:borrd/theme/borrd_theme.dart';
 import 'package:borrd/ui/ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -104,36 +104,54 @@ void main() {
     expect(find.textContaining('Finals'), findsOneWidget);
   });
 
-  testWidgets('the categories have colours to change, also without tags', (
-    tester,
-  ) async {
+  testWidgets('there are no tags until the user makes some', (tester) async {
     final data = TestData();
     data.event('Lecture', testDay.at(12), testDay.at(13));
     await show(tester);
-    Color color() => tester.widget<EventChip>(find.byType(EventChip)).color;
-    expect(color(), colorAt(const Settings().personalColor));
-    await press(tester, find.text('Edit tags'));
-    await press(tester, find.bySemanticsLabel('Colour of Personal: Green'));
-    await press(tester, find.text('Orange'));
-    await press(tester, find.text('Done'));
-    expect(color(), colorAt(1));
-    final pill = tester.widget<TagPill>(
-      find.widgetWithText(TagPill, 'Personal'),
-    );
-    expect(pill.dotColor, colorAt(1));
+    final pills = tester.widgetList<TagPill>(find.byType(TagPill));
+    expect(pills.map((pill) => pill.text), ['+ Tag']);
+    expect(find.text('Show all'), findsNothing);
   });
 
-  testWidgets('a tag gets its colour while it is made', (tester) async {
+  testWidgets('events and blocks have the colour of their first tag', (
+    tester,
+  ) async {
+    final data = TestData();
+    final exam = data.tag('Exam', 0x123456), lab = data.tag('Lab', 0x654321);
+    data.event('Finals', testDay.at(12), testDay.at(13), tags: [exam, lab]);
+    data.block('Chemistry', testDay.weekday, 15, tags: [lab]);
+    data.event('Nap', testDay.at(17), testDay.at(18), tags: ['gone']);
+    await show(tester);
+    Color event(String text) =>
+        tester.widget<EventChip>(find.widgetWithText(EventChip, text)).color;
+    expect(event('12:00 Finals'), const Color(0xff123456));
+    expect(
+      tester.widget<WeeklyChip>(find.byType(WeeklyChip)).color,
+      const Color(0xff654321),
+    );
+    final tokens = BorrdTheme.of(tester.element(find.byType(EventChip).first));
+    expect(event('17:00 Nap'), tokens.mute);
+  });
+
+  testWidgets('a tag gets any colour while it is made', (tester) async {
     final data = TestData();
     List<Tag> tags() => data.repos.of(RecordTypes.tag).all();
+    Future<void> mix(String code) async {
+      await press(
+        tester,
+        find.bySemanticsLabel(RegExp('Colour of the new tag')),
+      );
+      await tester.enterText(input('Colour code'), code);
+      await press(tester, find.text('Use this colour'));
+    }
+
     await show(tester);
     await press(tester, find.text('+ Tag'));
-    await press(tester, find.bySemanticsLabel(RegExp('Colour of the new tag')));
-    await press(tester, find.text('Red'));
+    await mix('#12ab9f');
     await tester.enterText(find.byType(EditableText), 'Exam');
     await tester.pump();
     await press(tester, find.text('Add'));
-    expect(tags().single.colorIndex, 6);
+    expect(tags().single.color, 0x12ab9f);
 
     // Also when the event is saved without pressing Add.
     await press(tester, find.text('Event'));
@@ -142,8 +160,7 @@ void main() {
       tester,
       find.descendant(of: dialog, matching: find.text('+ Tag')),
     );
-    await press(tester, find.bySemanticsLabel(RegExp('Colour of the new tag')));
-    await press(tester, find.text('Gold'));
+    await mix('fedcba');
     await tester.enterText(
       find.descendant(of: dialog, matching: find.byType(EditableText)),
       'Lab',
@@ -151,7 +168,7 @@ void main() {
     await tester.enterText(find.byType(EditableText).first, 'Finals');
     await tester.pump();
     await press(tester, find.text('Add event'));
-    expect(tags().last.colorIndex, 7);
+    expect(tags().last.color, 0xfedcba);
   });
 
   testWidgets('tags fit everywhere', (tester) async {
@@ -209,6 +226,7 @@ void main() {
 
   testWidgets('adds an event as one commit', (tester) async {
     final data = TestData();
+    final health = data.tag('Health');
     await show(tester);
     await press(tester, find.text('Event'));
     await tester.enterText(input('Title'), 'Dentist');
@@ -216,14 +234,15 @@ void main() {
     await tester.pump();
     // The end moved along.
     expect(find.text('16:00'), findsOneWidget);
-    await press(tester, find.text('Study').last);
+    await press(tester, find.text('Health').last);
     await press(tester, find.text('Add event'));
     final event = data.events.single;
     expect(event.title, 'Dentist');
     expect(event.start, testDay.at(15).toUtc());
     expect(event.end, testDay.at(16).toUtc());
-    expect(event.category, Category.study);
-    expect(data.messages, ['Added the event "Dentist"']);
+    expect(event.tags, [health]);
+    expect(data.messages.first, 'Added the event "Dentist"');
+    expect(data.messages, hasLength(2));
     expect(find.text('15:00 Dentist'), findsOneWidget);
   });
 
@@ -485,15 +504,16 @@ void main() {
     expect(find.text('Mon 14 Dec – Sun 20 Dec'), findsOneWidget);
   });
 
-  testWidgets('a new event of a category that is off turns it on', (
-    tester,
-  ) async {
-    TestData();
+  testWidgets('a new event with a tag that is off turns it on', (tester) async {
+    TestData()
+      ..tag('Health')
+      ..tag('Study');
     await show(tester);
-    await press(tester, find.text('Personal'));
+    await press(tester, find.text('Health'));
     await press(tester, find.text('Study'));
     await press(tester, find.text('Event'));
     await tester.enterText(input('Title'), 'Dentist');
+    await press(tester, find.text('Health').last);
     await press(tester, find.text('Add event'));
     expect(find.text('10:00 Dentist').hitTestable(), findsNothing);
     expect(find.text('11:00 Dentist'), findsOneWidget);
@@ -508,14 +528,15 @@ void main() {
       tester,
     ) async {
       final data = TestData();
-      data.event('Gym', testDay.at(8), testDay.at(9));
+      final sport = data.tag('Sport');
+      data.event('Gym', testDay.at(8), testDay.at(9), tags: [sport]);
       await show(tester, size: size);
       for (final view in ['Day', 'Week', 'Month']) {
         await press(tester, find.text(view));
         expect(find.text('Nothing matches the filters'), findsNothing);
-        await press(tester, find.text('Personal'));
+        await press(tester, find.widgetWithText(TagPill, 'Sport'));
         expect(find.text('Nothing matches the filters'), findsOneWidget);
-        await press(tester, find.text('Personal'));
+        await press(tester, find.widgetWithText(TagPill, 'Sport'));
       }
     });
   }
@@ -612,17 +633,16 @@ void main() {
     );
   });
 
-  testWidgets('an event moved to a category that is off turns it on', (
-    tester,
-  ) async {
+  testWidgets('an event given a tag that is off turns it on', (tester) async {
     final data = TestData();
+    final study = data.tag('Study');
     data.event('Exam', testDay.at(12), testDay.at(13));
     await show(tester);
     await press(tester, find.text('Study'));
     await press(tester, find.text('12:00 Exam'));
     await press(tester, find.text('Study').last);
     await press(tester, find.text('Save'));
-    expect(data.events.single.category, Category.study);
+    expect(data.events.single.tags, [study]);
     expect(find.text('12:00 Exam'), findsOneWidget);
   });
 
@@ -652,19 +672,21 @@ void main() {
     tester,
   ) async {
     final data = TestData();
-    data.event('Gym', testDay.at(8), testDay.at(9));
-    data.block('Algebra', testDay.weekday, 11);
+    final sport = data.tag('Sport'), maths = data.tag('Maths');
+    data.event('Gym', testDay.at(8), testDay.at(9), tags: [sport]);
+    data.block('Algebra', testDay.weekday, 11, tags: [maths]);
     data.cards('Physics', 4);
     await show(tester);
     Btn all() => tester.widget(find.widgetWithText(Btn, 'Show all'));
     expect(all().onPressed, isNull);
     expect(find.text('08:00 Gym'), findsOneWidget);
     expect(find.text('10:00 Reviews · 4'), findsOneWidget);
-    await press(tester, find.text('Personal'));
-    await press(tester, find.widgetWithText(TagPill, 'Reviews'));
+    await press(tester, find.text('Sport'));
     expect(find.text('08:00 Gym'), findsNothing);
-    expect(find.text('10:00 Reviews · 4'), findsNothing);
     expect(find.text('11:00 Algebra'), findsOneWidget);
+    await press(tester, find.text('Maths'));
+    expect(find.text('11:00 Algebra'), findsNothing);
+    expect(find.text('10:00 Reviews · 4'), findsOneWidget);
     await press(tester, find.text('Show all'));
     expect(all().onPressed, isNull);
     expect(find.text('08:00 Gym'), findsOneWidget);
@@ -880,11 +902,24 @@ void main() {
   });
 
   group('fits everywhere', () {
-    void fill(TestData data) {
+    void fill(TestData data, {bool reviews = true}) {
+      final tags = [for (var i = 0; i < 2; i++) data.tag('The longest tag that the app will take $i')];
       for (var i = 0; i < 4; i++) {
-        data.event(_long, testDay.at(9 + i), testDay.addDays(i % 3).at(12 + i));
-        data.block('$_long $i', i, 9 + i, category: Category.values[i]);
+        data.event(
+          _long,
+          testDay.at(9 + i),
+          testDay.addDays(i % 3).at(12 + i),
+          tags: tags,
+        );
+        data.block(
+          '$_long $i',
+          i,
+          9 + i,
+          tags: tags,
+          reviews: BlockReviews.values[i % 3],
+        );
       }
+      if (!reviews) return;
       for (var i = 0; i < 6; i++) {
         data.cards('$_long $i', 3);
       }
@@ -921,7 +956,7 @@ void main() {
 
     for (final view in CalendarView.values) {
       testWidgets('${view.name}, all filtered', (tester) async {
-        fill(TestData());
+        fill(TestData(), reviews: false);
         await expectNoOverflowEverywhere(
           tester,
           (_) => inShell(_Showing(view, open: false, off: true)),
@@ -968,9 +1003,15 @@ void main() {
           final data = TestData();
           for (final day in [0, 2, 4]) {
             data.block('Thermodynamics lecture', day, 9, length: 2);
-            data.block('Study', day, 16, length: 2, category: Category.study);
+            data.block(
+              'Study',
+              day,
+              16,
+              length: 2,
+              reviews: BlockReviews.allowed,
+            );
           }
-          data.block('Reviews', 5, 19, category: Category.review);
+          data.block('Reviews', 5, 19, reviews: BlockReviews.window);
           data.event('Dentist', testDay.at(11), testDay.at(12));
           data.event('Reading club', testDay.at(11), testDay.at(13));
           data.event('Trip to Lyon', testDay.at(20), Day(2026, 12, 28).at(11));
@@ -1015,7 +1056,7 @@ class _Showing extends ConsumerStatefulWidget {
   final CalendarView view;
   final bool open;
 
-  /// Whether every category is filtered out.
+  /// Whether every tag is filtered out.
   final bool off;
 
   @override
@@ -1028,7 +1069,11 @@ class _ShowingState extends ConsumerState<_Showing> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final look = ref.read(calendarLookProvider.notifier)..show(widget.view);
-      if (widget.off) Category.values.forEach(look.toggle);
+      if (widget.off) {
+        for (final tag in ref.read(tagsProvider)) {
+          look.toggle(tag.id);
+        }
+      }
     });
     if (widget.open) _openReviews(3);
   }

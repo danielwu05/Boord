@@ -451,7 +451,7 @@ void main() {
               name: 'Calculus',
               day: today.weekday,
               hour: 8,
-              category: Category.classes,
+              reviews: BlockReviews.none,
             ),
           )
           ..save(
@@ -460,7 +460,7 @@ void main() {
               name: 'Library',
               day: today.weekday,
               hour: 10,
-              category: Category.study,
+              reviews: BlockReviews.allowed,
             ),
           );
       });

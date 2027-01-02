@@ -7,15 +7,19 @@ import 'helpers.dart';
 
 final _day = Day(2026, 5, 20); // a Wednesday
 
-ScheduleBlock _block(Category category, int hour, int length, {int day = 2}) =>
-    ScheduleBlock(
-      id: '$category$day$hour',
-      name: '',
-      day: day,
-      hour: hour,
-      length: length,
-      category: category,
-    );
+ScheduleBlock _block(
+  BlockReviews reviews,
+  int hour,
+  int length, {
+  int day = 2,
+}) => ScheduleBlock(
+  id: '$reviews$day$hour',
+  name: '',
+  day: day,
+  hour: hour,
+  length: length,
+  reviews: reviews,
+);
 
 CalEvent _event(DateTime start, DateTime end) =>
     CalEvent(id: '$start', title: '', start: start.toUtc(), end: end.toUtc());
@@ -47,7 +51,7 @@ List<String> _times(List<PlacedReview> placed) {
 }
 
 void main() {
-  final window = _block(Category.review, 18, 2);
+  final window = _block(BlockReviews.window, 18, 2);
 
   test('review windows come first, then the earliest free time', () {
     expect(_times(_place(60, blocks: [window])), ['18:00-19:00']);
@@ -83,9 +87,9 @@ void main() {
   test('never covers a class or personal block, nor any event', () {
     final blocks = [
       window,
-      _block(Category.classes, 19, 3),
-      _block(Category.personal, 7, 2),
-      _block(Category.study, 10, 1),
+      _block(BlockReviews.none, 19, 3),
+      _block(BlockReviews.none, 7, 2),
+      _block(BlockReviews.allowed, 10, 1),
     ];
     final events = [_event(_day.at(9, 15), _day.at(9, 45))];
     final placed = _place(2000, blocks: blocks, events: events);
@@ -95,7 +99,7 @@ void main() {
   test('classes and personal blocks can be opened up, events cannot', () {
     final placed = _place(
       2000,
-      blocks: [_block(Category.classes, 7, 4)],
+      blocks: [_block(BlockReviews.none, 7, 4)],
       events: [_event(_day.at(8), _day.at(9))],
       protectBusy: false,
     );
@@ -103,7 +107,7 @@ void main() {
   });
 
   test('blocks count only on their weekday', () {
-    final other = _block(Category.review, 18, 2, day: 3);
+    final other = _block(BlockReviews.window, 18, 2, day: 3);
     expect(_place(30, blocks: [other], useFreeTime: false), isEmpty);
     expect(
       _times(
@@ -114,7 +118,7 @@ void main() {
   });
 
   test('a block past midnight continues on the next day', () {
-    final night = _block(Category.review, 22, 4);
+    final night = _block(BlockReviews.window, 22, 4);
     expect(
       _place(500, blocks: [night], useFreeTime: false).single.minutes,
       120,
@@ -125,7 +129,7 @@ void main() {
       ),
       ['00:00-02:00'],
     );
-    final sunday = _block(Category.review, 23, 2, day: 6);
+    final sunday = _block(BlockReviews.window, 23, 2, day: 6);
     expect(
       _place(
         500,
@@ -140,7 +144,7 @@ void main() {
   test('overlapping windows are used once', () {
     final placed = _place(
       500,
-      blocks: [window, _block(Category.review, 19, 2)],
+      blocks: [window, _block(BlockReviews.window, 19, 2)],
       useFreeTime: false,
     );
     expect(_times(placed), ['18:00-21:00']);
@@ -184,7 +188,7 @@ void main() {
 
   test('real minutes are placed when a window spans a clock change', () {
     for (final day in everyDay()) {
-      final early = _block(Category.review, 0, 5, day: day.weekday);
+      final early = _block(BlockReviews.window, 0, 5, day: day.weekday);
       final placed = _place(
         1000,
         day: day,

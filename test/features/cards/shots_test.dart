@@ -29,7 +29,7 @@ void main() {
     world = World();
     final tags = [
       for (final (i, name) in ['Exam', 'Physics', 'Languages'].indexed)
-        world.save(Tag(id: '', name: name, colorIndex: i)).id,
+        world.save(Tag(id: '', name: name, color: Tag.firstTagColors[i])).id,
     ];
     entropy = world.topic(
       'Laws of thermodynamics',

@@ -5,7 +5,6 @@ import 'package:flutter/material.dart' show Color, ThemeMode;
 import '../core/day.dart';
 import '../theme/styles.dart';
 import 'models/model.dart';
-import 'models/planner.dart' show Category;
 import 'record.dart';
 
 enum WeekStart {
@@ -62,10 +61,6 @@ class Settings extends Model {
         useFreeTime: true,
         protectBusy: true,
         diaryPreviews: false,
-        classesColor: 0,
-        studyColor: 4,
-        personalColor: 2,
-        reviewColor: 3,
       );
 
   const Settings._({
@@ -92,10 +87,6 @@ class Settings extends Model {
     required this.useFreeTime,
     required this.protectBusy,
     required this.diaryPreviews,
-    required this.classesColor,
-    required this.studyColor,
-    required this.personalColor,
-    required this.reviewColor,
   });
 
   factory Settings.fromRecord(Record r) => Settings._read(r.fields);
@@ -139,10 +130,6 @@ class Settings extends Model {
       useFreeTime: _readBool(f['useFreeTime'], d.useFreeTime),
       protectBusy: _readBool(f['protectBusy'], d.protectBusy),
       diaryPreviews: _readBool(f['diaryPreviews'], d.diaryPreviews),
-      classesColor: readInt(f['classesColor'], or: d.classesColor),
-      studyColor: readInt(f['studyColor'], or: d.studyColor),
-      personalColor: readInt(f['personalColor'], or: d.personalColor),
-      reviewColor: readInt(f['reviewColor'], or: d.reviewColor),
     );
   }
 
@@ -224,28 +211,11 @@ class Settings extends Model {
   /// Place reviews in free time when the windows are full.
   final bool useFreeTime;
 
-  /// Keep classes and personal blocks free of reviews.
+  /// Keep blocks that are not for reviews free of reviews.
   final bool protectBusy;
 
   /// Show the diary's text where it is previewed outside the diary.
   final bool diaryPreviews;
-
-  /// The colours of the calendar's categories, as positions in `tagColors`.
-  final int classesColor, studyColor, personalColor, reviewColor;
-
-  int colorOf(Category category) => switch (category) {
-    Category.classes => classesColor,
-    Category.study => studyColor,
-    Category.personal => personalColor,
-    Category.review => reviewColor,
-  };
-
-  Settings withColor(Category category, int color) => switch (category) {
-    Category.classes => copyWith(classesColor: color),
-    Category.study => copyWith(studyColor: color),
-    Category.personal => copyWith(personalColor: color),
-    Category.review => copyWith(reviewColor: color),
-  };
 
   @override
   String get id => recordId;
@@ -278,10 +248,6 @@ class Settings extends Model {
     'useFreeTime': useFreeTime,
     'protectBusy': protectBusy,
     'diaryPreviews': diaryPreviews,
-    'classesColor': classesColor,
-    'studyColor': studyColor,
-    'personalColor': personalColor,
-    'reviewColor': reviewColor,
   };
 
   Settings copyWith({
@@ -308,10 +274,6 @@ class Settings extends Model {
     bool? useFreeTime,
     bool? protectBusy,
     bool? diaryPreviews,
-    int? classesColor,
-    int? studyColor,
-    int? personalColor,
-    int? reviewColor,
   }) {
     // Reading the values back is what keeps them in range.
     return Settings._read(
@@ -339,10 +301,6 @@ class Settings extends Model {
         useFreeTime: useFreeTime ?? this.useFreeTime,
         protectBusy: protectBusy ?? this.protectBusy,
         diaryPreviews: diaryPreviews ?? this.diaryPreviews,
-        classesColor: classesColor ?? this.classesColor,
-        studyColor: studyColor ?? this.studyColor,
-        personalColor: personalColor ?? this.personalColor,
-        reviewColor: reviewColor ?? this.reviewColor,
       ).toFields(),
     );
   }

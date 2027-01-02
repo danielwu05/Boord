@@ -92,17 +92,12 @@ class Goal extends Model {
   );
 }
 
-/// What a calendar event or schedule block is for. A schedule block of
-/// category [review] is a review window.
-enum Category { classes, study, personal, review }
-
 class CalEvent extends Model {
   const CalEvent({
     required this.id,
     required this.title,
     required this.start,
     required this.end,
-    this.category = Category.personal,
     this.notes = '',
     this.tags = const [],
   });
@@ -117,11 +112,6 @@ class CalEvent extends Model {
       title: readText(r.fields['title']),
       start: start,
       end: end.isBefore(start) ? start : end,
-      category: readEnum(
-        Category.values,
-        r.fields['category'],
-        Category.personal,
-      ),
       notes: readText(r.fields['notes']),
       tags: readTexts(r.fields['tags']),
     );
@@ -134,7 +124,6 @@ class CalEvent extends Model {
   final String title;
   final DateTime start;
   final DateTime end;
-  final Category category;
   final String notes;
 
   /// Ids of its tags.
@@ -148,7 +137,6 @@ class CalEvent extends Model {
     'title': title,
     'start': writeInstant(start),
     'end': writeInstant(end),
-    'category': category.name,
     'notes': notes,
     'tags': tags,
   };
@@ -157,7 +145,6 @@ class CalEvent extends Model {
     String? title,
     DateTime? start,
     DateTime? end,
-    Category? category,
     String? notes,
     List<String>? tags,
   }) => CalEvent(
@@ -165,11 +152,15 @@ class CalEvent extends Model {
     title: title ?? this.title,
     start: start ?? this.start,
     end: end ?? this.end,
-    category: category ?? this.category,
     notes: notes ?? this.notes,
     tags: tags ?? this.tags,
   );
 }
+
+/// What may happen with reviews during a block: [none] keeps it free of them,
+/// [allowed] lets them be planned there when there is no better time, and
+/// [window] is time set aside for them.
+enum BlockReviews { none, allowed, window }
 
 /// A block that repeats every week.
 class ScheduleBlock extends Model {
@@ -179,7 +170,8 @@ class ScheduleBlock extends Model {
     required this.day,
     required this.hour,
     this.length = 1,
-    this.category = Category.personal,
+    this.tags = const [],
+    this.reviews = BlockReviews.none,
   });
 
   factory ScheduleBlock.fromRecord(Record r) => ScheduleBlock(
@@ -188,10 +180,16 @@ class ScheduleBlock extends Model {
     day: readInt(r.fields['day'], max: 6),
     hour: readInt(r.fields['hour'], max: 23),
     length: readInt(r.fields['length'], or: 1, min: 1, max: 24),
-    category: readEnum(
-      Category.values,
-      r.fields['category'],
-      Category.personal,
+    tags: readTexts(r.fields['tags']),
+    reviews: readEnum(
+      BlockReviews.values,
+      r.fields['reviews'],
+      // Blocks had a category before, which said this too.
+      switch (r.fields['category']) {
+        'review' => BlockReviews.window,
+        'study' => BlockReviews.allowed,
+        _ => BlockReviews.none,
+      },
     ),
   );
 
@@ -209,7 +207,10 @@ class ScheduleBlock extends Model {
 
   /// Whole hours.
   final int length;
-  final Category category;
+
+  /// Ids of its tags.
+  final List<String> tags;
+  final BlockReviews reviews;
 
   @override
   String get type => typeName;
@@ -220,7 +221,8 @@ class ScheduleBlock extends Model {
     'day': day,
     'hour': hour,
     'length': length,
-    'category': category.name,
+    'tags': tags,
+    'reviews': reviews.name,
   };
 
   ScheduleBlock copyWith({
@@ -228,14 +230,16 @@ class ScheduleBlock extends Model {
     int? day,
     int? hour,
     int? length,
-    Category? category,
+    List<String>? tags,
+    BlockReviews? reviews,
   }) => ScheduleBlock(
     id: id,
     name: name ?? this.name,
     day: day ?? this.day,
     hour: hour ?? this.hour,
     length: length ?? this.length,
-    category: category ?? this.category,
+    tags: tags ?? this.tags,
+    reviews: reviews ?? this.reviews,
   );
 }
 

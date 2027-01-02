@@ -100,34 +100,57 @@ class Flashcard extends Model {
 }
 
 class Tag extends Model {
-  const Tag({required this.id, required this.name, this.colorIndex = 0});
+  const Tag({required this.id, required this.name, this.color = 0x2f7de1});
 
   factory Tag.fromRecord(Record r) => Tag(
     id: r.id,
     name: readText(r.fields['name']),
-    colorIndex: readInt(r.fields['colorIndex']),
+    color:
+        _rgb(r.fields['color']) ??
+        firstTagColors[readInt(r.fields['colorIndex']) % firstTagColors.length],
   );
 
   static const typeName = 'tag';
+
+  /// Each new tag starts with one of these, until the user picks another. Tags
+  /// from before colours could be picked freely store a position in this list
+  /// as `colorIndex`, so only add to the end.
+  static const firstTagColors = [
+    0x2f7de1,
+    0xd9660b,
+    0x2e9447,
+    0xd6409f,
+    0x8e5ce0,
+    0x12918a,
+    0xdc3d43,
+    0xa87d00,
+    0x9a6a45,
+    0x7a7d85,
+  ];
+
+  static int? _rgb(Object? value) =>
+      value is String && RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(value)
+      ? int.parse(value.substring(1), radix: 16)
+      : null;
 
   @override
   final String id;
   final String name;
 
-  /// Position in `tagColors`. Take it modulo their number.
-  final int colorIndex;
+  /// Any colour, as `0xrrggbb`.
+  final int color;
 
   @override
   String get type => typeName;
 
   @override
-  Map<String, Object?> toFields() => {'name': name, 'colorIndex': colorIndex};
+  Map<String, Object?> toFields() => {
+    'name': name,
+    'color': '#${color.toRadixString(16).padLeft(6, '0')}',
+  };
 
-  Tag copyWith({String? name, int? colorIndex}) => Tag(
-    id: id,
-    name: name ?? this.name,
-    colorIndex: colorIndex ?? this.colorIndex,
-  );
+  Tag copyWith({String? name, int? color}) =>
+      Tag(id: id, name: name ?? this.name, color: color ?? this.color);
 }
 
 /// What a [Review] is about.

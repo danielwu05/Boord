@@ -5,7 +5,6 @@ import '../../data/record.dart';
 import '../../data/settings.dart';
 import '../../data/store.dart';
 import '../../shell/format.dart';
-import '../../shell/tags.dart';
 
 const _typeNames = {
   Task.typeName: 'Task',
@@ -46,7 +45,9 @@ const _fieldNames = {
   'userName': 'Your name',
   'lifeYears': 'Years in weeks of life',
   'accent': 'Accent colour',
+  'color': 'Colour',
   'colorIndex': 'Colour',
+  'reviews': 'Reviews in this time',
   'classesColor': 'Colour of classes',
   'studyColor': 'Colour of study',
   'personalColor': 'Colour of personal',
@@ -55,7 +56,7 @@ const _fieldNames = {
   'startPage': 'Open the app on',
   'useWindows': 'Reviews in review windows',
   'useFreeTime': 'Reviews in free time',
-  'protectBusy': 'Classes and personal blocks stay free',
+  'protectBusy': 'Blocks marked "Keep free" are left alone',
   'diaryPreviews': 'Diary text in previews',
   'tabs': 'Tab bar',
   'due': 'Due',
@@ -121,6 +122,21 @@ const _kinds = {
   'session': 'Study session',
   'topic': 'Topic',
 };
+
+/// Blocks and events had a category, and tags a colour from a list, before tags
+/// took over. The history still has those changes.
+const _oldColours = [
+  'Blue',
+  'Orange',
+  'Green',
+  'Pink',
+  'Purple',
+  'Teal',
+  'Red',
+  'Gold',
+  'Brown',
+  'Grey',
+];
 const _categories = {
   'classes': 'Class',
   'study': 'Study',
@@ -232,7 +248,7 @@ class FieldText {
             'reviewColor',
       )
           when value is int =>
-        tagColorName(value),
+        _oldColours[value % _oldColours.length],
       (_, 'due') ||
       (DiaryEntry.typeName, 'day') ||
       (_, 'birthDate') => switch (_day(value)) {
@@ -263,6 +279,11 @@ class FieldText {
       (_, 'dailyCap') when value == 0 => 'No limit',
       (_, 'grade') => _grades[value] ?? '$value',
       (_, 'mood') => _moods[value] ?? '$value',
+      (ScheduleBlock.typeName, 'reviews') => switch (value) {
+        'window' => 'Review window',
+        'allowed' => 'Allowed',
+        _ => 'Kept free',
+      },
       (_, 'goalId') => _nameOf(Goal.typeName, value) ?? _gone,
       (_, 'topicId') => _nameOf(Topic.typeName, value) ?? _gone,
       (_, 'habitId') => _nameOf(Habit.typeName, value) ?? _gone,
@@ -270,10 +291,7 @@ class FieldText {
         _nameOf(Flashcard.typeName, value) ??
             _nameOf(Topic.typeName, value) ??
             _gone,
-      (Flashcard.typeName || CalEvent.typeName, 'tags') => _names(
-        Tag.typeName,
-        value,
-      ),
+      (_, 'tags') => _names(Tag.typeName, value),
       (Topic.typeName, 'buildsOn') => _names(Topic.typeName, value),
       (_, 'tabs' || 'quickAccess' || 'startPage') => [
         for (final id in value is List ? value : [value])

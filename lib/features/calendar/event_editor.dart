@@ -6,8 +6,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/repo.dart';
 import '../../shell/day_input.dart';
-import '../../shell/new_tag.dart';
-import '../../shell/tags.dart';
+import '../../shell/tag_picker.dart';
 import '../../shell/unsaved.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
@@ -192,47 +191,14 @@ class _EditorState extends State<_Editor> {
           ),
         ),
         Field(
-          label: 'Category',
-          child: Seg<Category>(
-            options: [
-              (Category.classes, 'Class'),
-              (Category.study, 'Study'),
-              (Category.personal, 'Personal'),
-              if (draft.event.category == Category.review)
-                (Category.review, 'Review'),
-            ],
-            value: draft.category,
-            onChanged: (c) => setState(() => draft.category = c),
-          ),
-        ),
-        Field(
           label: 'Tags',
-          child: Consumer(
-            builder: (context, ref, _) => Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (final tag in ref.watch(tagsProvider))
-                  TagPill(
-                    tag.name,
-                    dotColor: tagColor(tag),
-                    selected: draft.tags.contains(tag.id),
-                    onTap: () => setState(() {
-                      if (!draft.tags.remove(tag.id)) draft.tags.add(tag.id);
-                    }),
-                  ),
-                NewTag(
-                  text: draft.newTag,
-                  color: draft.newTagColor,
-                  onTyped: (text) => setState(() => draft.newTag = text),
-                  onColor: (color) => draft.newTagColor = color,
-                  onAdded: (tag) => setState(() {
-                    if (!draft.tags.contains(tag.id)) draft.tags.add(tag.id);
-                  }),
-                ),
-              ],
-            ),
+          child: TagPicker(
+            selected: draft.tags,
+            onChanged: (ids) => setState(() => draft.tags = ids),
+            text: draft.newTag,
+            color: draft.newTagColor,
+            onTyped: (text) => setState(() => draft.newTag = text),
+            onColor: (color) => draft.newTagColor = color,
           ),
         ),
         _DayAndTime(

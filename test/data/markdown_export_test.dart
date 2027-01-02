@@ -58,7 +58,6 @@ void main() {
         title: 'Exam',
         start: DateTime(2026, 12, 28, 9),
         end: DateTime(2026, 12, 28, 11),
-        category: Category.classes,
         notes: 'Bring a pen.',
       ),
     );
@@ -109,10 +108,10 @@ void main() {
       'Goals.md': '# Goals\n\n- Pass (40%)\n',
       'Events.md':
           '# Events\n\n## Exam\n\n'
-          '2026-12-28 09:00 to 2026-12-28 11:00, Classes\n\nBring a pen.\n\n',
+          '2026-12-28 09:00 to 2026-12-28 11:00\n\nBring a pen.\n\n',
       'Weekly schedule.md':
           '# Weekly schedule\n\n## Tuesday\n\n'
-          '- 09:00 to 11:00: Lecture (Personal)\n',
+          '- 09:00 to 11:00: Lecture\n',
       'Study sessions.md':
           '# Study sessions\n\n'
           '## 2026-12-26 12:00: Deleted topic\n\n5 min\n\n'

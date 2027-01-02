@@ -42,7 +42,7 @@ class PlanChip extends ConsumerWidget {
       for (final id in item.tags)
         if (all.byId(id) != null) id,
     ];
-    final color = watchCategoryColor(ref, item.category);
+    final color = colorOfTags(context, item.tags, all);
     return switch (item) {
       PlannedEvent(:final event) => EventChip(
         text: text,
@@ -50,7 +50,9 @@ class PlanChip extends ConsumerWidget {
         tags: tags.isEmpty
             ? null
             : range
-            ? TagChips(ids: tags, tags: all)
+            ? OpensInFull(
+                child: TagChips(ids: tags, tags: all),
+              )
             : TagDots(ids: tags, tags: all),
         onTap: () => onEvent(event),
       ),
@@ -128,7 +130,7 @@ class _ReviewChipState extends ConsumerState<ReviewChip> {
   @override
   Widget build(BuildContext context) {
     final tokens = BorrdTheme.of(context);
-    final color = watchCategoryColor(ref, Category.review);
+    final color = tokens.accent;
     final style = body(context, size: 12.8);
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -140,7 +142,7 @@ class _ReviewChipState extends ConsumerState<ReviewChip> {
           radius: tokens.r2,
           builder: (_, active) => Framed(
             color: color.withValues(alpha: active ? 0.28 : 0.1),
-            borderColor: color,
+            borderColor: edgeOf(context, color),
             borderWidth: max(1, tokens.borderWidth),
             dashed: true,
             radius: tokens.r2,
@@ -240,7 +242,7 @@ class _ReviewDetailsState extends ConsumerState<_ReviewDetails> {
               'Recall about ${(recall * 100).round()}% by then',
               style: quiet,
             ),
-          DashedLine(color: watchCategoryColor(ref, Category.review)),
+          DashedLine(color: edgeOf(context, tokens.accent)),
         ],
       ),
     );
@@ -258,7 +260,7 @@ class DayChips extends StatelessWidget {
   });
 
   final DayPlan plan;
-  final Set<Object> off;
+  final Set<String> off;
   final ValueChanged<CalEvent> onEvent;
 
   @override
@@ -267,7 +269,7 @@ class DayChips extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 6,
     children: [
-      if (hasUnplacedOnly(plan, off))
+      if (hasUnplacedOnly(plan))
         ReviewChip.unplaced(plan, key: const ValueKey('unplaced')),
       for (final item in shownItems(plan, off))
         PlanChip(key: itemKey(item), item: item, plan: plan, onEvent: onEvent),
@@ -278,19 +280,18 @@ class DayChips extends StatelessWidget {
 
 /// Whether there are reviews to show, but no time for any of them, or none that
 /// the daily limit still allows.
-bool hasUnplacedOnly(DayPlan plan, Set<Object> off) =>
+bool hasUnplacedOnly(DayPlan plan) =>
     plan.reviewCount + plan.waitingReviews > 0 &&
-    !off.contains(Category.review) &&
     !plan.items.any((item) => item is PlannedReview);
 
 /// Whether the filters leave nothing of a day that has something.
-bool hidesAll(DayPlan plan, Set<Object> off) =>
+bool hidesAll(DayPlan plan, Set<String> off) =>
     plan.items.length + plan.reviewCount + plan.waitingReviews > 0 &&
     !showsAny(plan, off);
 
 /// Whether the filters leave something of a day.
-bool showsAny(DayPlan plan, Set<Object> off) =>
-    hasUnplacedOnly(plan, off) || shownItems(plan, off).isNotEmpty;
+bool showsAny(DayPlan plan, Set<String> off) =>
+    hasUnplacedOnly(plan) || shownItems(plan, off).isNotEmpty;
 
 /// Keeps what is open while the plan changes around it.
 Key itemKey(PlanItem item) => ValueKey(switch (item) {

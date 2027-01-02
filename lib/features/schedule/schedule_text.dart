@@ -1,17 +1,24 @@
 import 'package:intl/intl.dart';
 
 import '../../data/models.dart';
+import '../../data/repo.dart';
 import '../../shell/format.dart';
 
 /// The hours the schedule offers: from 07:00 until 23:00.
 const firstHour = 7, lastHour = 23;
 
-const typeNames = {
-  Category.classes: 'Class',
-  Category.study: 'Study',
-  Category.personal: 'Personal',
-  Category.review: 'Review window',
+/// What may happen with reviews during a block.
+const reviewNames = {
+  BlockReviews.none: 'Keep free',
+  BlockReviews.allowed: 'Allowed',
+  BlockReviews.window: 'Review window',
 };
+
+/// What [block] is: its tags, and whether it is time for reviews.
+List<String> blockFacts(ScheduleBlock block, List<Tag> tags) => [
+  for (final id in block.tags) ?tags.byId(id)?.name,
+  if (block.reviews == BlockReviews.window) 'Review window',
+];
 
 String blockName(ScheduleBlock block) =>
     block.name.trim().isEmpty ? 'Untitled' : block.name;

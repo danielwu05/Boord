@@ -1,19 +1,10 @@
 import 'package:intl/intl.dart';
 
 import '../../core/day.dart';
-import '../../data/models.dart';
 import '../../data/settings.dart';
 import '../../shell/format.dart';
 import '../../ui/ui.dart' show full;
 import 'day_plan.dart';
-
-/// The calendar's filters, in order.
-const filterNames = {
-  Category.classes: 'Classes',
-  Category.study: 'Study',
-  Category.personal: 'Personal',
-  Category.review: 'Reviews',
-};
 
 const nothingMatches = 'Nothing matches the filters';
 
@@ -60,11 +51,11 @@ bool hasNoSlot(PlanItem item, Day day) =>
     item.start.isBefore(day.at(0)) ||
     itemTime(item, day, time24: true) == 'All day';
 
-/// What the filters leave of [plan]. [off] has the categories and the ids of
-/// the tags that are filtered out.
-List<PlanItem> shownItems(DayPlan plan, Set<Object> off) => [
+/// What the filters leave of [plan]. [off] has the ids of the tags that are
+/// filtered out.
+List<PlanItem> shownItems(DayPlan plan, Set<String> off) => [
   for (final item in plan.withoutUsedWindows)
-    if (!off.contains(item.category) && !item.tags.any(off.contains)) item,
+    if (!item.tags.any(off.contains)) item,
 ];
 
 /// The first day of the week around [day].

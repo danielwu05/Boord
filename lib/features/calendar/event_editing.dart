@@ -2,7 +2,6 @@ import '../../data/models.dart';
 import '../../data/repo.dart';
 import '../../data/store.dart';
 import '../../shell/new_tag.dart';
-import '../../shell/tags.dart';
 import 'event_draft.dart';
 
 /// What became of an event in the editor.
@@ -111,15 +110,7 @@ class EventEditing {
     final name = draft.newTag.trim();
     if (name.isEmpty) return event;
     final all = _repos.of(RecordTypes.tag).all();
-    final tag =
-        tagNamed(all, name) ??
-        batch.save(
-          Tag(
-            id: '',
-            name: name,
-            colorIndex: draft.newTagColor ?? nextTagColor(all),
-          ),
-        );
+    final tag = typedTag(batch, all, name, draft.newTagColor);
     return event.copyWith(tags: {...event.tags, tag.id}.toList());
   }
 

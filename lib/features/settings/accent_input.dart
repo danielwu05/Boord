@@ -7,7 +7,7 @@ import '../../data/providers.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'colour_picker.dart';
-import 'contrast.dart';
+import '../../theme/contrast.dart';
 import 'save_settings.dart';
 import 'style_grid.dart';
 

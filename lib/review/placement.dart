@@ -28,10 +28,10 @@ const _freeUntil = 23;
 
 /// Finds time on [day] for [minutes] of reviews, earliest first.
 ///
-/// Review windows (schedule blocks of category review) are filled first, then
-/// free time from 07:00 to 23:00. Events are never covered. Classes and
-/// personal blocks are left alone while [protectBusy] is on; study blocks may
-/// be used, since reviewing is studying. Nothing starts before [notBefore].
+/// Review windows (see [BlockReviews.window]) are filled first, then free time
+/// from 07:00 to 23:00. Events are never covered. Blocks with
+/// [BlockReviews.none] are left alone while [protectBusy] is on. Nothing starts
+/// before [notBefore].
 ///
 /// Returns only what fits; see [unplacedMinutes] for the rest.
 List<PlacedReview> placeReviews({
@@ -62,12 +62,12 @@ List<PlacedReview> placeReviews({
         start: from.at(b.hour),
         end: from.at(b.hour + b.length),
       );
-      switch (b.category) {
-        case Category.review:
+      switch (b.reviews) {
+        case BlockReviews.window:
           windows.add(time);
-        case Category.classes || Category.personal:
+        case BlockReviews.none:
           if (protectBusy) busy.add(time);
-        case Category.study:
+        case BlockReviews.allowed:
           break;
       }
     }

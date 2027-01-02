@@ -32,8 +32,8 @@ final calendarLookProvider = NotifierProvider<CalendarLook, CalendarLookState>(
   CalendarLook.new,
 );
 
-/// [off] has the categories and the ids of the tags that are filtered out.
-typedef CalendarLookState = ({CalendarView view, Set<Object> off});
+/// [off] has the ids of the tags that are filtered out.
+typedef CalendarLookState = ({CalendarView view, Set<String> off});
 
 class CalendarLook extends Notifier<CalendarLookState> {
   @override
@@ -41,16 +41,16 @@ class CalendarLook extends Notifier<CalendarLookState> {
 
   void show(CalendarView view) => state = (view: view, off: state.off);
 
-  void toggle(Object category) => state = (
+  void toggle(String tag) => state = (
     view: state.view,
-    off: state.off.contains(category)
-        ? state.off.difference({category})
-        : {...state.off, category},
+    off: state.off.contains(tag)
+        ? state.off.difference({tag})
+        : {...state.off, tag},
   );
 
-  /// Turns a category or tag back on, for something that was just put in it.
-  void reveal(Object category) {
-    if (state.off.contains(category)) toggle(category);
+  /// Turns a tag back on, for something that was just given it.
+  void reveal(String tag) {
+    if (state.off.contains(tag)) toggle(tag);
   }
 
   void showAll() => state = (view: state.view, off: const {});
@@ -100,9 +100,6 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       case null:
         break;
       case EventSaved(event: final saved):
-        if (event.id.isEmpty || saved.category != event.category) {
-          ref.read(calendarLookProvider.notifier).reveal(saved.category);
-        }
         for (final tag in saved.tags) {
           if (event.id.isEmpty || !event.tags.contains(tag)) {
             ref.read(calendarLookProvider.notifier).reveal(tag);
@@ -167,7 +164,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     // A deleted tag has no button to show its events again.
     final off = {
       for (final one in chosen)
-        if (one is! String || tags.byId(one) != null) one,
+        if (tags.byId(one) != null) one,
     };
     final look = ref.read(calendarLookProvider.notifier);
     final today = ref.watch(todayProvider);
@@ -261,7 +258,7 @@ class _Changed implements Exception {
   String toString() => '"$title" was changed since.';
 }
 
-class _Filters extends ConsumerWidget {
+class _Filters extends StatelessWidget {
   const _Filters({
     required this.tags,
     required this.off,
@@ -270,71 +267,34 @@ class _Filters extends ConsumerWidget {
   });
 
   final List<Tag> tags;
-  final Set<Object> off;
-  final ValueChanged<Object> onToggle;
+  final Set<String> off;
+  final ValueChanged<String> onToggle;
   final VoidCallback onAll;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final pills = [
-      for (final MapEntry(key: category, value: name) in filterNames.entries)
-        TagPill(
-          name,
-          dotColor: watchCategoryColor(ref, category),
-          selected: !off.contains(category),
-          onTap: () => onToggle(category),
-        ),
-    ];
-    final own = [
-      for (final tag in tags)
-        TagPill(
-          tag.name,
-          dotColor: tagColor(tag),
-          selected: !off.contains(tag.id),
-          onTap: () => onToggle(tag.id),
-        ),
-      const NewTag(),
-      const EditTagsPill(categories: filterNames),
-    ];
-    final all = Btn(
-      'Show all',
-      small: true,
-      onPressed: off.isEmpty ? null : onAll,
-    );
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: 'Show in calendar',
-      child: ScreenSize.of(context) != ScreenSize.phone
-          ? Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [...pills, ...own, all],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: [
-                for (var i = 0; i < pills.length; i += 2)
-                  Row(
-                    spacing: 8,
-                    children: [
-                      Expanded(child: pills[i]),
-                      Expanded(child: pills[i + 1]),
-                    ],
-                  ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: own,
-                ),
-                all,
-              ],
-            ),
-    );
-  }
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    explicitChildNodes: true,
+    label: 'Show in calendar',
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final tag in tags)
+          TagPill(
+            tag.name,
+            dotColor: tagColor(tag),
+            selected: !off.contains(tag.id),
+            onTap: () => onToggle(tag.id),
+          ),
+        const NewTag(),
+        const EditTagsPill(),
+        if (tags.isNotEmpty)
+          Btn('Show all', small: true, onPressed: off.isEmpty ? null : onAll),
+      ],
+    ),
+  );
 }
 
 /// What is shown, with buttons to go back and forth.

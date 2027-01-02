@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- The calendar and the schedule work by tags alone. The fixed types (class,
+  study, personal, review) are gone, and there are no tags until you make them.
+  Events and weekly blocks take the colour of their first tag.
+- Any colour for a tag: point at it, use the sliders, or type its code. Tags
+  from before keep the colour they have.
+- A weekly block says whether reviews may use its time: keep free, allowed, or
+  a review window. Blocks from before keep doing what their type did.
+- Lists, titles and buttons line up on every page.
+
 ## 1.0.0
 
 The first release, for Android, Windows and Linux.

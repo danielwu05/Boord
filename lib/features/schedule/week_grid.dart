@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
+import '../../data/providers.dart';
 import '../../shell/tags.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
@@ -337,10 +338,13 @@ class _BlockBox extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = BorrdTheme.of(context);
-    final review = block.category == Category.review;
+    final review = block.reviews == BlockReviews.window;
+    final tags = ref.watch(tagsProvider);
     final time = blockTime(block, time24: time24);
     final radius = min(tokens.r2, 8.0);
-    final color = watchCategoryColor(ref, block.category);
+    final color = review && block.tags.isEmpty
+        ? tokens.accent
+        : colorOfTags(context, block.tags, tags);
     final name = body(
       context,
       size: 11.5,
@@ -348,9 +352,12 @@ class _BlockBox extends ConsumerWidget {
     ).copyWith(height: 1.2);
     return Pressable(
       onTap: onTap,
-      label:
-          '${blockName(block)}, ${longWeekday(block.day)}, $time, '
-          '${typeNames[block.category]}',
+      label: [
+        blockName(block),
+        longWeekday(block.day),
+        time,
+        ...blockFacts(block, tags),
+      ].join(', '),
       radius: radius,
       builder: (context, active) => Opacity(
         opacity: held ? 0.75 : 1,
@@ -359,7 +366,7 @@ class _BlockBox extends ConsumerWidget {
             color.withValues(alpha: active ? 0.3 : 0.16),
             tokens.card,
           ),
-          borderColor: held ? tokens.accent : color,
+          borderColor: held ? tokens.accent : edgeOf(context, color),
           borderWidth: held ? 2 : max(1, tokens.borderWidth),
           dashed: held || review,
           radius: radius,

@@ -33,13 +33,6 @@ const _weekdays = [
   'Sunday',
 ];
 
-const _categories = {
-  Category.classes: 'Classes',
-  Category.study: 'Study',
-  Category.personal: 'Personal',
-  Category.review: 'Reviews',
-};
-
 const _grades = {1: 'Again', 2: 'Hard', 3: 'Good', 4: 'Easy'};
 
 class _Export {
@@ -180,10 +173,18 @@ class _Export {
 
   String _event(CalEvent event) =>
       '## ${_named(event.title)}\n\n'
-      '${_time(event.start)} to ${_time(event.end)}, '
-      '${_categories[event.category]}\n\n'
+      '${_time(event.start)} to ${_time(event.end)}\n\n'
       '${_tags(event.tags)}'
       '${_text(event, 'notes', event.notes)}';
+
+  /// What is special about [block], in brackets, or nothing.
+  String _blockFacts(ScheduleBlock block) {
+    final facts = [
+      if (block.reviews == BlockReviews.window) 'review window',
+      for (final id in block.tags) ?_tagNames[id],
+    ];
+    return facts.isEmpty ? '' : ' (${facts.join(', ')})';
+  }
 
   void _schedule() {
     var weekday = -1;
@@ -193,8 +194,8 @@ class _Export {
           : '${weekday < 0 ? '' : '\n'}## ${_weekdays[block.day]}\n\n';
       weekday = block.day;
       return '$start- ${_hour(block.hour)} to '
-          '${_hour(block.hour + block.length)}: ${_named(block.name)} '
-          '(${_categories[block.category]})\n';
+          '${_hour(block.hour + block.length)}: ${_named(block.name)}'
+          '${_blockFacts(block)}\n';
     });
   }
 

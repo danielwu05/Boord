@@ -885,7 +885,7 @@ void main() {
       repos
           .of(RecordTypes.tag)
           .save(
-            const Tag(id: '', name: 'Exam', colorIndex: 3),
+            const Tag(id: '', name: 'Exam', color: 0xd6409f),
             message: 'Added a tag',
           );
       await show(tester);
@@ -899,7 +899,7 @@ void main() {
       await tap(tester, find.text('Added a tag'));
       expect(find.text('Exam'), findsWidgets);
       expect(find.text('Colour'), findsOneWidget);
-      expect(find.text('Pink'), findsOneWidget);
+      expect(find.text('#d6409f'), findsOneWidget);
     });
 
     testWidgets('of layouts name the blocks', (tester) async {

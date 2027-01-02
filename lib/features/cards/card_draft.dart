@@ -40,7 +40,7 @@ class CardDraft {
     if (entry.containsKey('topicId')) this.topicId = text('topicId');
     newTopic = text('newTopic') ?? '';
     newTag = text('newTag') ?? '';
-    newTagColor = readIntOrNull(entry['newTagColor']);
+    newTagColor = readIntOrNull(entry['newTagRgb']);
     if (entry['tags'] case final List<Object?> ids) {
       tags = ids.whereType<String>().toList();
     }
@@ -156,7 +156,7 @@ class CardDraft {
       if (_was.isNotEmpty) 'was': {..._was},
       'newTopic': newTopic,
       'newTag': newTag,
-      'newTagColor': ?newTagColor,
+      'newTagRgb': ?newTagColor,
     };
     _kept.saveSoon();
   }

@@ -12,18 +12,6 @@ import 'accent_input.dart';
 import 'save_settings.dart';
 import 'style_grid.dart';
 
-/// `#e0115f`
-String hexOf(Color color) =>
-    '#${(color.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0')}';
-
-/// Reads `#e0115f` or `e0115f`.
-Color? readHex(String text) {
-  final match = RegExp(r'^#?([0-9a-fA-F]{6})$').firstMatch(text.trim());
-  return match == null
-      ? null
-      : Color(0xff000000 | int.parse(match[1]!, radix: 16));
-}
-
 /// Picks a custom accent: the colours of the nine styles, three sliders, or a
 /// typed code. The app changes along with it.
 class ColourPicker extends ConsumerStatefulWidget {
@@ -37,12 +25,10 @@ class _ColourPickerState extends ConsumerState<ColourPicker> {
   late final SaveSoon _saveSoon;
   Object? _problem;
   late final Repo<Settings> _repo;
-  late final TextEditingController _code;
-  late HSLColor _colour;
+  late Color _colour;
 
   /// Whether [_colour] is a custom accent rather than the style's own.
   late bool _custom;
-  bool _typo = false;
 
   /// The mode on screen, whose accents are offered.
   late Brightness _brightness;
@@ -71,108 +57,38 @@ class _ColourPickerState extends ConsumerState<ColourPicker> {
     _repo = ref.read(settingsRepoProvider);
     final accent = ref.read(settingsProvider).accent;
     _custom = accent != null;
-    _colour = HSLColor.fromColor(accent ?? tokens.accent);
-    _code = TextEditingController(text: hexOf(accent ?? tokens.accent));
+    _colour = accent ?? tokens.accent;
   }
 
   @override
   void dispose() {
     _saveSoon.dispose();
-    _code.dispose();
     super.dispose();
   }
 
-  void _pick(HSLColor colour, {bool typed = false}) {
+  void _pick(Color colour) {
     setState(() {
       _colour = colour;
       _custom = true;
-      _typo = false;
-      if (!typed) _code.text = hexOf(colour.toColor());
     });
-    final accent = colour.toColor();
     _saveSoon(
       () => saveSettings(
         _repo,
-        'Changed the accent to ${hexOf(accent)}',
-        (s) => s.copyWith(accent: accent),
+        'Changed the accent to ${hexOf(colour)}',
+        (s) => s.copyWith(accent: colour),
       ),
     );
   }
 
-  void _type(String text) {
-    final colour = readHex(text);
-    if (colour == null) {
-      setState(() => _typo = true);
-    } else {
-      _pick(HSLColor.fromColor(colour), typed: true);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final tokens = BorrdTheme.of(context);
-    final now = _colour.toColor();
-    String percent(double value) => '${(value * 100).round()}%';
+    final now = _colour;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
         _presets(now),
-        _slider(
-          'Hue',
-          _colour.hue,
-          360,
-          (value) => '${value.round()}°',
-          _colour.withHue,
-        ),
-        _slider(
-          'Saturation',
-          _colour.saturation,
-          1,
-          percent,
-          _colour.withSaturation,
-        ),
-        _slider(
-          'Lightness',
-          _colour.lightness,
-          1,
-          percent,
-          _colour.withLightness,
-        ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          spacing: 12,
-          children: [
-            Expanded(
-              child: Field(
-                label: 'Colour code',
-                child: TextInput(
-                  controller: _code,
-                  hint: hexOf(now),
-                  onChanged: _type,
-                  onSubmitted: (_) => _saveSoon.flush(),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: BesideInput(
-                child: Framed(
-                  color: now,
-                  borderColor: tokens.line,
-                  radius: tokens.r2,
-                  child: const SizedBox.square(dimension: 42),
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (_typo)
-          Text(
-            'A colour code has six digits or letters from a to f, such as '
-            '${hexOf(now)}.',
-            style: body(context, size: 13.6),
-          ),
+        ColourMixer(colour: _colour, onChanged: _pick, onDone: _saveSoon.flush),
         AccentWarning(_custom ? now : null),
         if (_problem != null) NotSaved(_problem),
       ],
@@ -194,7 +110,7 @@ class _ColourPickerState extends ConsumerState<ColourPicker> {
             in presets.entries.toList().reversed)
           Pressable(
             onTap: () {
-              _pick(HSLColor.fromColor(colour));
+              _pick(colour);
               _saveSoon.flush();
             },
             label: 'The colour of ${styleNames[id]!.$1}',
@@ -211,44 +127,6 @@ class _ColourPickerState extends ConsumerState<ColourPicker> {
               child: Dot(color: colour, size: 24),
             ),
           ),
-      ],
-    );
-  }
-
-  Widget _slider(
-    String label,
-    double value,
-    double max,
-    String Function(double) say,
-    HSLColor Function(double) change,
-  ) {
-    final tokens = BorrdTheme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ExcludeSemantics(
-          child: Text(
-            '$label · ${say(value)}',
-            style: body(context, size: 14.4),
-          ),
-        ),
-        MergeSemantics(
-          child: Semantics(
-            label: label,
-            child: Material(
-              type: MaterialType.transparency,
-              child: Slider(
-                value: value.clamp(0, max),
-                max: max,
-                activeColor: tokens.ink,
-                inactiveColor: tokens.line,
-                semanticFormatterCallback: say,
-                onChanged: (value) => _pick(change(value)),
-                onChangeEnd: (_) => _saveSoon.flush(),
-              ),
-            ),
-          ),
-        ),
       ],
     );
   }

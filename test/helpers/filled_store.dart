@@ -107,7 +107,6 @@ void fillStore(Store store) {
         'title': title,
         'start': at(day, hour),
         'end': at(day, hour + length),
-        'category': const ['classes', 'personal', 'study'][i % 3],
         'notes': '',
         'tags': [if (i == 0) 'g1'],
       }),
@@ -127,7 +126,12 @@ void fillStore(Store store) {
         'day': day,
         'hour': hour,
         'length': length,
-        'category': category,
+        'reviews': category == 'review'
+            ? 'window'
+            : category == 'study'
+            ? 'allowed'
+            : 'none',
+        'tags': ['g${hour % 3}'],
       }),
     for (final (i, name) in habits.indexed) ...[
       Change.set('habit', 'h$i', {'name': name, 'order': i}),

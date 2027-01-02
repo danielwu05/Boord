@@ -29,7 +29,7 @@ class WeekView extends StatelessWidget {
   });
 
   final Day first;
-  final Set<Object> off;
+  final Set<String> off;
   final ValueChanged<CalEvent> onEvent;
   final ValueChanged<Day> onDay;
 
@@ -76,7 +76,7 @@ class _DayCard extends ConsumerWidget {
   });
 
   final Day day;
-  final Set<Object> off;
+  final Set<String> off;
   final ValueChanged<CalEvent> onEvent;
   final ValueChanged<Day> onDay;
 
@@ -134,7 +134,7 @@ class AgendaView extends StatelessWidget {
   });
 
   final Day first;
-  final Set<Object> off;
+  final Set<String> off;
   final ValueChanged<CalEvent> onEvent;
   final ValueChanged<Day> onDay;
 
@@ -165,7 +165,7 @@ class _AgendaDay extends ConsumerWidget {
   });
 
   final Day day;
-  final Set<Object> off;
+  final Set<String> off;
   final ValueChanged<CalEvent> onEvent;
   final ValueChanged<Day> onDay;
 
@@ -178,7 +178,7 @@ class _AgendaDay extends ConsumerWidget {
     final today = ref.watch(todayProvider);
     final items = shownItems(plan, off);
     final tags = ref.watch(tagsProvider);
-    final unplaced = hasUnplacedOnly(plan, off);
+    final unplaced = hasUnplacedOnly(plan);
     final name = formatShortDay(day, settings.order);
     String time(PlanItem item) => itemTime(item, day, time24: settings.time24);
     final times = [
@@ -216,7 +216,9 @@ class _AgendaDay extends ConsumerWidget {
                   spacing: 6,
                   children: [
                     Dot(
-                      color: watchCategoryColor(ref, item.category),
+                      color: item is PlannedReview
+                          ? BorrdTheme.of(context).accent
+                          : colorOfTags(context, item.tags, tags),
                       size: 10,
                     ),
                     Flexible(child: ColumnText(time(item), among: times)),

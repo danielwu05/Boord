@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../shell/new_tag.dart';
+import '../../shell/tag_picker.dart';
 import '../../shell/unsaved.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
@@ -27,9 +29,33 @@ Future<void> editBlock(
   // The page can be gone when the dialog closes, but this is not.
   final above = Navigator.of(context, rootNavigator: true).context;
   var edited = block;
+  // A tag that was typed but not added yet. Saving adds it.
+  var newTag = '';
+  int? newTagColor;
   String? problem;
+  final container = ProviderScope.containerOf(context, listen: false);
   bool tryTo(BlockAction action) {
+    final name = newTag.trim();
+    if (name.length > longestTag) {
+      problem = 'A tag can have up to $longestTag letters.';
+      return false;
+    }
     try {
+      if (name.isNotEmpty && action != BlockAction.delete) {
+        final tag = container
+            .read(reposProvider)
+            .commit(
+              'Added the tag "$name"',
+              (batch) => typedTag(
+                batch,
+                container.read(tagsProvider),
+                name,
+                newTagColor,
+              ),
+            );
+        edited = edited.copyWith(tags: {...edited.tags, tag.id}.toList());
+        newTag = '';
+      }
       store(edited, action);
       return true;
     } catch (e) {
@@ -38,7 +64,8 @@ Future<void> editBlock(
     }
   }
 
-  final done = watchUnsaved(context, () => edited != block);
+  bool changed() => edited != block || newTag.trim().isNotEmpty;
+  final done = watchUnsaved(context, changed);
   try {
     while (above.mounted) {
       final finished = await showBorrdDialog<bool>(
@@ -47,12 +74,16 @@ Future<void> editBlock(
         builder: (_) => _BlockEditor(
           edited,
           problem: problem,
+          newTag: newTag,
+          newTagColor: newTagColor,
           onChanged: (b) => edited = b,
+          onTag: (text) => newTag = text,
+          onTagColor: (color) => newTagColor = color,
           onAction: (action) => tryTo(action) ? null : problem,
         ),
       );
       if (finished ?? false) return;
-      if (edited == block || tryTo(BlockAction.keep)) return;
+      if (!changed() || tryTo(BlockAction.keep)) return;
     }
   } finally {
     done();
@@ -63,7 +94,11 @@ class _BlockEditor extends ConsumerStatefulWidget {
   const _BlockEditor(
     this.block, {
     required this.problem,
+    required this.newTag,
+    required this.newTagColor,
     required this.onChanged,
+    required this.onTag,
+    required this.onTagColor,
     required this.onAction,
   });
 
@@ -76,6 +111,12 @@ class _BlockEditor extends ConsumerStatefulWidget {
   final String? Function(BlockAction action) onAction;
   final ValueChanged<ScheduleBlock> onChanged;
 
+  /// What was typed and picked for a new tag.
+  final String newTag;
+  final int? newTagColor;
+  final ValueChanged<String> onTag;
+  final ValueChanged<int?> onTagColor;
+
   @override
   ConsumerState<_BlockEditor> createState() => _BlockEditorState();
 }
@@ -83,6 +124,8 @@ class _BlockEditor extends ConsumerStatefulWidget {
 class _BlockEditorState extends ConsumerState<_BlockEditor> {
   late ScheduleBlock _block = widget.block;
   late String? _problem = widget.problem;
+  late String _newTag = widget.newTag;
+  late int? _newTagColor = widget.newTagColor;
 
   void _change(ScheduleBlock block) {
     setState(() => _block = block);
@@ -176,14 +219,31 @@ class _BlockEditorState extends ConsumerState<_BlockEditor> {
           ],
         ),
         Field(
-          label: 'Type',
-          child: Seg<Category>(
+          label: 'Tags',
+          child: TagPicker(
+            selected: _block.tags,
+            onChanged: (ids) => _change(_block.copyWith(tags: ids)),
+            text: _newTag,
+            color: _newTagColor,
+            onTyped: (text) {
+              _newTag = text;
+              widget.onTag(text);
+            },
+            onColor: (color) {
+              _newTagColor = color;
+              widget.onTagColor(color);
+            },
+          ),
+        ),
+        Field(
+          label: 'Reviews in this time',
+          child: Seg<BlockReviews>(
             options: [
-              for (final MapEntry(:key, :value) in typeNames.entries)
+              for (final MapEntry(:key, :value) in reviewNames.entries)
                 (key, value),
             ],
-            value: _block.category,
-            onChanged: (c) => _change(_block.copyWith(category: c)),
+            value: _block.reviews,
+            onChanged: (r) => _change(_block.copyWith(reviews: r)),
           ),
         ),
         if (overlap != null)
@@ -262,8 +322,18 @@ Future<bool> showBlock(
         children: [
           Text(
             'Every ${longWeekday(block.day)}, '
-            '${blockTime(block, time24: time24)}\n'
-            '${typeNames[block.category]}',
+            '${blockTime(block, time24: time24)}',
+          ),
+          Consumer(
+            builder: (context, ref, _) {
+              final facts = [
+                ...blockFacts(block, ref.watch(tagsProvider)),
+                if (block.reviews == BlockReviews.allowed) 'Reviews allowed',
+              ];
+              return facts.isEmpty
+                  ? const SizedBox.shrink()
+                  : Text(facts.join(' · '));
+            },
           ),
           Btn('Edit', onPressed: () => Navigator.pop(context, true)),
         ],
