@@ -40,6 +40,28 @@ final Map<String, (Model, _Read)> _models = {
     ),
     Exam.fromRecord,
   ),
+  'book': (
+    Book(
+      id: 'b1',
+      title: 'Optics',
+      author: 'A. Hale',
+      kind: BookKind.pdf,
+      place: const TextPlace(4, 120),
+      percent: 35,
+      readAt: _at,
+    ),
+    Book.fromRecord,
+  ),
+  'highlight': (
+    const Highlight(
+      id: 'h1',
+      bookId: 'b1',
+      place: TextPlace(4, 120),
+      text: 'Light bends',
+      note: 'Why?',
+    ),
+    Highlight.fromRecord,
+  ),
   'feed': (
     const CalFeed(
       id: 'f1',
@@ -300,6 +322,8 @@ void main() {
           GymDay m => m.copyWith(),
           GymSession m => m.copyWith(),
           PageLayout m => m.copyWith(),
+          Book m => m.copyWith(),
+          Highlight m => m.copyWith(),
           _ => throw StateError('no copy for $model'),
         },
     ];

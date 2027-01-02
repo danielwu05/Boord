@@ -11,6 +11,7 @@ import '../features/life/life_module.dart';
 import '../features/log/log_module.dart';
 import '../features/plan/plan_module.dart';
 import '../features/planner/planner_module.dart';
+import '../features/reader/reader_module.dart';
 import '../features/review/review_module.dart';
 import '../features/schedule/schedule_module.dart';
 import '../features/settings/settings_module.dart';
@@ -34,6 +35,7 @@ const registry = <FeatureModule>[
   ReviewModule(),
   LogModule(),
   TopicsModule(),
+  ReaderModule(),
   ExamModule(),
   StatsModule(),
   DiaryModule(),

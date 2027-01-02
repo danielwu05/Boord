@@ -115,6 +115,9 @@ data from there afterwards. Use an emulator.
 
 ## Known limits
 
+- **Books:** their files are not synced, and are not part of a backup or an
+  export. Books with copy protection and PDFs with a password cannot be opened.
+  A highlight in an EPUB stays within one paragraph.
 - The app lock keeps people out of the app. It does not encrypt the data.
 - A forgotten PIN cannot be recovered. Where the device has a fingerprint or
   face unlock, that can replace it.

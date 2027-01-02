@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Reader: a library of your PDF and EPUB books. borrd remembers where you
+  stopped. Select a passage to highlight it, add a note or make a flashcard.
+  The text of an EPUB can be made bigger or smaller.
+- Speed reader: any book with text, word by word, with your own speed and
+  pauses. Long words can come in pieces.
+- Your place, highlights and notes sync. The files of the books stay on the
+  device you added them to; add the same file on another device to read there.
+
 ## 1.1.0
 
 - A Stats page: what you remembered, study time, reviews per day, the reviews

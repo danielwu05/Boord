@@ -105,6 +105,12 @@ final gymDayRepoProvider = _repo(RecordTypes.gymDay);
 final gymSessionsProvider = _list(RecordTypes.gymSession);
 final gymSessionRepoProvider = _repo(RecordTypes.gymSession);
 
+final booksProvider = _list(RecordTypes.book);
+final bookRepoProvider = _repo(RecordTypes.book);
+
+final highlightsProvider = _list(RecordTypes.highlight);
+final highlightRepoProvider = _repo(RecordTypes.highlight);
+
 final pageLayoutsProvider = _list(RecordTypes.pageLayout);
 final pageLayoutRepoProvider = _repo(RecordTypes.pageLayout);
 

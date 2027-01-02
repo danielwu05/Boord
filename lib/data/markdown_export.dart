@@ -53,6 +53,7 @@ class _Export {
       _diary,
       _topicNotes,
       _cards,
+      _books,
       _tasks,
       () {
         _list('Goals', _all(RecordTypes.goal), (goal) {
@@ -165,6 +166,26 @@ class _Export {
       }
       _files['Flashcards/${names.take(title)}.md'] = '$text';
     });
+  }
+
+  /// What was marked in each book. The books themselves are files of their own.
+  void _books() {
+    final names = _Names();
+    final marks = _all(RecordTypes.highlight);
+    for (final book in _all(RecordTypes.book)) {
+      final part = book.kind == BookKind.pdf ? 'Page' : 'Part';
+      final text = StringBuffer('# ${_named(book.title)}\n\n')
+        ..write(book.author.isEmpty ? '' : '${book.author}\n\n')
+        ..write('${book.kind.name.toUpperCase()}, ${book.percent}% read\n\n');
+      for (final mark in marks) {
+        if (mark.bookId != book.id) continue;
+        text
+          ..write('## $part ${mark.place.part + 1}\n\n')
+          ..write('> ${mark.text.replaceAll('\n', '\n> ')}\n\n')
+          ..write(mark.note.isEmpty ? '' : '${mark.note}\n\n');
+      }
+      _files['Books/${names.take(_named(book.title))}.md'] = '$text';
+    }
   }
 
   void _tasks() {

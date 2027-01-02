@@ -25,6 +25,8 @@ const _typeNames = {
   HabitCheck.typeName: 'Habit check',
   GymDay.typeName: 'Gym day',
   GymSession.typeName: 'Workout',
+  Book.typeName: 'Book',
+  Highlight.typeName: 'Highlight',
   Settings.typeName: 'Settings',
 };
 
@@ -33,6 +35,10 @@ String typeName(String type) => _typeNames[type] ?? 'Item';
 const _fieldNames = {
   'doneAt': 'Done',
   'goalId': 'Goal',
+  'bookId': 'Book',
+  'readAt': 'Last read',
+  'part': 'Page or chapter',
+  'readPercent': 'Read so far',
   'topicId': 'Topic',
   'habitId': 'Habit',
   'itemId': 'About',
@@ -88,7 +94,9 @@ String fieldName(String field) => _fieldNames[field] ?? _words(field);
 /// Whether a field only serves the app itself, so that showing it would say
 /// nothing, such as places in a list.
 bool isInternal(String type, String field) => switch ((type, field)) {
-  (Habit.typeName, 'order') || (PageLayout.typeName, 'page') => true,
+  (Habit.typeName, 'order') ||
+  (PageLayout.typeName, 'page') ||
+  (Book.typeName || Highlight.typeName, 'place') => true,
   _ => false,
 };
 
@@ -213,9 +221,10 @@ class FieldText {
     return switch (type) {
       Task.typeName ||
       Goal.typeName ||
-      CalEvent.typeName => name(fields['title']),
+      CalEvent.typeName ||
+      Book.typeName => name(fields['title']),
       Flashcard.typeName => name(fields['front']),
-      InboxItem.typeName => name(fields['text']),
+      InboxItem.typeName || Highlight.typeName => name(fields['text']),
       DiaryEntry.typeName => switch (dayAt(id.indexOf(':'))) {
         final d? => day(d),
         null => null,
@@ -273,17 +282,16 @@ class FieldText {
         final d? => day(d),
         null => '$value',
       },
-      (_, 'doneAt' || 'at' || 'start' || 'end') => switch (readInstantOrNull(
-        value,
-      )) {
-        final t? => time(t),
-        null => '$value',
-      },
+      (_, 'doneAt' || 'readAt' || 'at' || 'start' || 'end') =>
+        switch (readInstantOrNull(value)) {
+          final t? => time(t),
+          null => '$value',
+        },
       (_, 'day') => _weekday(value) ?? '$value',
       (ScheduleBlock.typeName, 'hour') when value is int && value < 24 =>
         formatTime(DateTime(2000, 1, 1, value), time24: _settings.time24),
       (_, 'minutes') => '$value min',
-      (_, 'percent' || 'textSize' || 'target') => '$value%',
+      (_, 'percent' || 'readPercent' || 'textSize' || 'target') => '$value%',
       (_, 'confidence') => _confidences[value] ?? '$value%',
       (_, 'corners') when value is num =>
         _corners[value.toDouble()] ??
@@ -298,6 +306,9 @@ class FieldText {
         'allowed' => 'Allowed',
         _ => 'Kept free',
       },
+      (_, 'part') when value is int => '${value + 1}',
+      (_, 'kind') when type == Book.typeName => '$value'.toUpperCase(),
+      (_, 'bookId') => _nameOf(Book.typeName, value) ?? _gone,
       (_, 'goalId') => _nameOf(Goal.typeName, value) ?? _gone,
       (_, 'topicId') => _nameOf(Topic.typeName, value) ?? _gone,
       (_, 'habitId') => _nameOf(Habit.typeName, value) ?? _gone,

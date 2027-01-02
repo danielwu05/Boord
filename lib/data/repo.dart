@@ -157,6 +157,20 @@ abstract final class RecordTypes {
     _compareIds,
   );
 
+  /// The one read last first, then those never read, by title.
+  static const book = RecordType<Book>(
+    Book.typeName,
+    Book.fromRecord,
+    _compareBooks,
+  );
+
+  /// By book, then in the order of its text.
+  static const highlight = RecordType<Highlight>(
+    Highlight.typeName,
+    Highlight.fromRecord,
+    _compareHighlights,
+  );
+
   /// At most one record, with the id [Settings.recordId].
   static const settings = RecordType<Settings>(
     Settings.typeName,
@@ -182,6 +196,8 @@ abstract final class RecordTypes {
     inboxItem,
     gymDay,
     gymSession,
+    book,
+    highlight,
     pageLayout,
     settings,
   ];
@@ -229,6 +245,18 @@ int _compareStudySessions(StudySession a, StudySession b) =>
 
 int _compareGymSessions(GymSession a, GymSession b) =>
     _then(b.at.compareTo(a.at), a, b);
+
+int _compareBooks(Book a, Book b) => switch ((a.readAt, b.readAt)) {
+  (final x?, final y?) => _then(y.compareTo(x), a, b),
+  (null, null) => _then(compareNames(a.title, b.title), a, b),
+  (null, _) => 1,
+  (_, null) => -1,
+};
+
+int _compareHighlights(Highlight a, Highlight b) {
+  final book = a.bookId.compareTo(b.bookId);
+  return _then(book != 0 ? book : a.place.compareTo(b.place), a, b);
+}
 
 /// Reads and writes the items of one type. Reads always show what is stored
 /// now.

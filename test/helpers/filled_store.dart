@@ -172,6 +172,27 @@ void fillStore(Store store) {
           'exercises': _exercises(name, 5 - week),
         }),
     ],
+    for (final (i, title) in [
+      'Introduction to Thermodynamics, with worked examples and answers',
+      'Le Petit Prince',
+      'Lecture notes week 4',
+    ].indexed)
+      Change.set('book', 'b$i', {
+        'title': title,
+        'author': i == 2 ? '' : 'A Writer',
+        'kind': i == 1 ? 'epub' : 'pdf',
+        'part': i,
+        'readPercent': i * 40,
+        if (i < 2) 'readAt': at(-i, 9),
+      }),
+    for (var i = 0; i < 3; i++)
+      Change.set('highlight', 'h$i', {
+        'bookId': 'b${i ~/ 2}',
+        'part': i,
+        'place': 40,
+        'text': 'A passage worth keeping',
+        'note': i == 0 ? 'Ask about this' : '',
+      }),
     const Change.set('inbox', 'i0', {
       'text': 'Idea for the essay intro',
       'kind': 'note',

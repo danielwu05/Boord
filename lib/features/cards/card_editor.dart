@@ -20,6 +20,7 @@ Future<Flashcard?> showCardEditor(
   BuildContext context, {
   Flashcard? card,
   String? topicId,
+  String? front,
 }) async {
   // The page of [context] can be gone when the question below is answered.
   final root = Navigator.of(context, rootNavigator: true);
@@ -28,6 +29,8 @@ Future<Flashcard?> showCardEditor(
     ProviderScope.containerOf(context, listen: false).read(cardDraftsProvider),
     topicId: topicId,
   );
+  // A card that was begun earlier is not replaced.
+  if (front != null && draft.front.isEmpty) draft.front = front;
   while (true) {
     final deleted = await showBorrdDialog<Flashcard>(
       root.context,
