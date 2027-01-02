@@ -8,7 +8,7 @@ import '../helpers/shell.dart';
 
 /// Pages that have no overflow test of their own, full and empty.
 void main() {
-  for (final page in ['exam', 'map']) {
+  for (final page in ['exam', 'map', 'plan']) {
     for (final full in [true, false]) {
       testWidgets('$page fits ${full ? 'with much on it' : 'empty'}', (
         tester,

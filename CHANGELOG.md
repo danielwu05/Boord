@@ -18,6 +18,10 @@
   count down to the next exam.
 - Topic map: which topics build on which, how well each is remembered, and what
   to review first.
+- Study plan: sessions for an exam or any topics, placed in the free time
+  around your calendar, and added to it in one step.
+- Focus timer: rounds of focus with breaks, on the study log and as a block on
+  Today. Finished rounds are saved to the log.
 - Edit layout moves widgets up and down as well, with arrows and by dragging,
   also into empty space. A widget stays in the row it was put in, and a widget
   that is added goes to the bottom of the page.

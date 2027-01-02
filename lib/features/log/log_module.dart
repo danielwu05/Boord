@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/providers.dart';
 import '../../data/repo.dart';
 import '../../shell/module.dart';
+import 'focus_block.dart';
 import 'log_page.dart';
 import 'log_today.dart';
 
@@ -24,6 +25,12 @@ class LogModule extends FeatureModule {
   @override
   List<BlockDef> get todayBlocks => const [
     BlockDef(key: 'study', title: 'Studied today', builder: _today),
+    BlockDef(
+      key: 'focus',
+      title: 'Focus timer',
+      builder: _focus,
+      startsHidden: true,
+    ),
   ];
 
   @override
@@ -55,5 +62,6 @@ class LogModule extends FeatureModule {
   }
 
   static Widget _page(BuildContext context) => const LogPage();
+  static Widget _focus(BuildContext context) => const FocusBlock();
   static Widget _today(BuildContext context) => const StudyToday();
 }

@@ -9,6 +9,7 @@ import '../features/habits/habits_module.dart';
 import '../features/history/history_module.dart';
 import '../features/life/life_module.dart';
 import '../features/log/log_module.dart';
+import '../features/plan/plan_module.dart';
 import '../features/planner/planner_module.dart';
 import '../features/review/review_module.dart';
 import '../features/schedule/schedule_module.dart';
@@ -25,6 +26,7 @@ const registry = <FeatureModule>[
   CalendarModule(),
   ScheduleModule(),
   PlannerModule(),
+  PlanModule(),
   CardsModule(),
   ReviewModule(),
   LogModule(),
@@ -56,6 +58,7 @@ const todayOrder = [
   'gym',
   'todo',
   'quick',
+  'focus',
   'examc',
   'fcast',
 ];

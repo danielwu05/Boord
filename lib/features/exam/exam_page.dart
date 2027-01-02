@@ -70,6 +70,11 @@ class _ExamPageState extends ConsumerState<ExamPage> {
           title: 'Exam mode',
           sub: 'Reviews come earlier, so that you remember most on exam day',
           actions: [
+            if (exam != null)
+              Btn(
+                'Make a study plan',
+                onPressed: () => goTo(context, 'plan', args: exam),
+              ),
             Btn(
               'Exam',
               icon: Icons.add,

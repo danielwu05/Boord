@@ -9,6 +9,7 @@ import '../../shell/nav.dart';
 import '../../shell/page_top.dart';
 import '../../shell/undo.dart';
 import '../../ui/ui.dart';
+import 'focus_block.dart';
 import 'session_dialog.dart';
 import 'session_draft.dart';
 import 'session_form.dart';
@@ -22,7 +23,14 @@ class LogPage extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       PageTop(title: 'Study log'),
-      TwoCol(first: _NewSession(), second: _Sessions()),
+      TwoCol(
+        first: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 16,
+          children: [_NewSession(), FocusBlock()],
+        ),
+        second: _Sessions(),
+      ),
     ],
   );
 }

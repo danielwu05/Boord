@@ -49,7 +49,11 @@ class MultiSeg<T> extends StatelessWidget {
     required this.options,
     required this.values,
     required this.onChanged,
+    this.even = false,
   });
+
+  /// As in [Seg.even].
+  final bool even;
 
   final List<(T, String)> options;
   final Set<T> values;
@@ -59,6 +63,7 @@ class MultiSeg<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Segments(
+    even: even,
     options: [
       for (final (option, text) in options)
         (
