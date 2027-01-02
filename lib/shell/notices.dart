@@ -22,6 +22,7 @@ bool _wanted(NoticeKind kind, Settings s) => switch (kind) {
   NoticeKind.exams => s.notifyExams,
   NoticeKind.habits => s.notifyHabits,
   NoticeKind.diary => s.notifyDiary,
+  NoticeKind.mail => s.notifyMail,
   NoticeKind.timer || NoticeKind.updates => true,
 };
 

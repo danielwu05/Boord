@@ -27,6 +27,7 @@ enum HistoryKind {
     Book.typeName,
     Highlight.typeName,
   ]),
+  mail('Mail', Icons.mail_outline, [MailAccount.typeName, MailMark.typeName]),
   reviews('Reviews', Icons.replay_outlined, [Review.typeName]),
   diary('Diary', Icons.book_outlined, [DiaryEntry.typeName]),
   habits('Habits', Icons.repeat_outlined, [

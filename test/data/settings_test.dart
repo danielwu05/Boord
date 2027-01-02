@@ -67,6 +67,7 @@ void main() {
       notifyReviews: false,
       notifyEvents: false,
       notifyExams: false,
+      notifyMail: false,
       notifyHabits: false,
       notifyDiary: true,
       quietHours: false,

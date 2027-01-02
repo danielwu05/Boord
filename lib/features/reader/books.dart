@@ -48,7 +48,11 @@ Future<Book?> addBook(WidgetRef ref, {Book? expected}) async {
   } on FilesException catch (error) {
     throw BookException(error.message);
   }
-  if (file == null) return null;
+  return file == null ? null : storeBook(ref, file, expected: expected);
+}
+
+/// Adds [file] to the library, as [addBook] does.
+Future<Book> storeBook(WidgetRef ref, PickedFile file, {Book? expected}) async {
   final book = await compute(identifyBook, file);
   if (expected != null && book.id != expected.id) {
     throw BookException(

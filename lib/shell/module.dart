@@ -178,7 +178,8 @@ enum NoticeKind {
   habits('Habits'),
   diary('Diary'),
   timer('Focus timer'),
-  updates('borrd can be updated');
+  updates('borrd can be updated'),
+  mail('New mail');
 
   const NoticeKind(this.title);
 

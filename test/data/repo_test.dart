@@ -712,6 +712,8 @@ void main() {
         GymSession(id: 'x', at: at, name: 'a'),
         const Book(id: 'x', title: 'a', kind: BookKind.pdf),
         const Highlight(id: 'x', bookId: 'x', place: TextPlace(), text: 'a'),
+        const MailAccount(id: 'x', address: 'a', user: 'a', host: 'a'),
+        const MailMark(id: 'x', tags: ['a']),
         const PageLayout(page: 'today', order: ['a']),
         const Settings().copyWith(userName: 'a'),
       ];

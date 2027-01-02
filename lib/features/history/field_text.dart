@@ -27,6 +27,8 @@ const _typeNames = {
   GymSession.typeName: 'Workout',
   Book.typeName: 'Book',
   Highlight.typeName: 'Highlight',
+  MailAccount.typeName: 'Mail account',
+  MailMark.typeName: 'Tags of an email',
   Settings.typeName: 'Settings',
 };
 
@@ -36,6 +38,10 @@ const _fieldNames = {
   'doneAt': 'Done',
   'goalId': 'Goal',
   'bookId': 'Book',
+  'host': 'Server',
+  'user': 'User name',
+  'startTls': 'Connect with STARTTLS',
+  'notifyMail': 'Notify about mail',
   'readAt': 'Last read',
   'part': 'Page or chapter',
   'readPercent': 'Read so far',
@@ -224,6 +230,8 @@ class FieldText {
       CalEvent.typeName ||
       Book.typeName => name(fields['title']),
       Flashcard.typeName => name(fields['front']),
+      MailAccount.typeName => name(fields['address']),
+      MailMark.typeName => name(fields['subject']),
       InboxItem.typeName || Highlight.typeName => name(fields['text']),
       DiaryEntry.typeName => switch (dayAt(id.indexOf(':'))) {
         final d? => day(d),

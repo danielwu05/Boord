@@ -10,6 +10,7 @@ import '../features/history/history_module.dart';
 import '../features/life/life_module.dart';
 import '../features/log/log_module.dart';
 import '../features/plan/plan_module.dart';
+import '../features/mail/mail_module.dart';
 import '../features/planner/planner_module.dart';
 import '../features/reader/reader_module.dart';
 import '../features/review/review_module.dart';
@@ -30,6 +31,7 @@ const registry = <FeatureModule>[
   CalendarModule(),
   ScheduleModule(),
   PlannerModule(),
+  MailModule(),
   PlanModule(),
   CardsModule(),
   ReviewModule(),

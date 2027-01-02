@@ -95,6 +95,12 @@ class _NoticesSectionState extends ConsumerState<NoticesSection> {
             (s, on) => s.copyWith(notifyDiary: on),
           ),
           kind(
+            'New mail',
+            'While borrd is open, for the accounts on the mail page',
+            s.notifyMail,
+            (s, on) => s.copyWith(notifyMail: on),
+          ),
+          kind(
             'Quiet hours',
             'No sound from ${hour(quietFrom)} to ${hour(quietTo)}',
             s.quietHours,

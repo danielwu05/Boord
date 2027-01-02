@@ -111,6 +111,12 @@ final bookRepoProvider = _repo(RecordTypes.book);
 final highlightsProvider = _list(RecordTypes.highlight);
 final highlightRepoProvider = _repo(RecordTypes.highlight);
 
+final mailAccountsProvider = _list(RecordTypes.mailAccount);
+final mailAccountRepoProvider = _repo(RecordTypes.mailAccount);
+
+final mailMarksProvider = _list(RecordTypes.mailMark);
+final mailMarkRepoProvider = _repo(RecordTypes.mailMark);
+
 final pageLayoutsProvider = _list(RecordTypes.pageLayout);
 final pageLayoutRepoProvider = _repo(RecordTypes.pageLayout);
 

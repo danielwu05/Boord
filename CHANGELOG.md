@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Mail: the inboxes of all your accounts in one list, from any provider with
+  IMAP, whatever its domain. Read emails in borrd, filter them by account, tag,
+  unread or flag, and search whole inboxes. Flag, archive and delete.
+- An email becomes an event, a task or a note. The day and time are taken from
+  its text or its invitation, for you to check. A PDF or EPUB goes to the Reader.
+- Notifications about new mail while borrd is open, and a block for Today.
+- Accounts and the tags of emails sync. Passwords and emails stay on each
+  device. Pictures from the internet are only loaded when you ask for them.
 - Reader: a library of your PDF and EPUB books. borrd remembers where you
   stopped. Select a passage to highlight it, add a note or make a flashcard.
   The text of an EPUB can be made bigger or smaller.

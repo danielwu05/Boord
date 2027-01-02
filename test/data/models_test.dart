@@ -62,6 +62,21 @@ final Map<String, (Model, _Read)> _models = {
     ),
     Highlight.fromRecord,
   ),
+  'mailAccount': (
+    const MailAccount(
+      id: 'a1',
+      address: 'ana@example.com',
+      user: 'ana',
+      host: 'imap.example.com',
+      port: 143,
+      startTls: true,
+    ),
+    MailAccount.fromRecord,
+  ),
+  'mailMark': (
+    const MailMark(id: 'm1', subject: 'Invoice', tags: ['g1']),
+    MailMark.fromRecord,
+  ),
   'feed': (
     const CalFeed(
       id: 'f1',
@@ -324,6 +339,8 @@ void main() {
           PageLayout m => m.copyWith(),
           Book m => m.copyWith(),
           Highlight m => m.copyWith(),
+          MailAccount m => m.copyWith(),
+          MailMark m => m.copyWith(),
           _ => throw StateError('no copy for $model'),
         },
     ];

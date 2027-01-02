@@ -171,6 +171,20 @@ abstract final class RecordTypes {
     _compareHighlights,
   );
 
+  /// Oldest first.
+  static const mailAccount = RecordType<MailAccount>(
+    MailAccount.typeName,
+    MailAccount.fromRecord,
+    _compareIds,
+  );
+
+  /// The tags of emails.
+  static const mailMark = RecordType<MailMark>(
+    MailMark.typeName,
+    MailMark.fromRecord,
+    _compareIds,
+  );
+
   /// At most one record, with the id [Settings.recordId].
   static const settings = RecordType<Settings>(
     Settings.typeName,
@@ -198,6 +212,8 @@ abstract final class RecordTypes {
     gymSession,
     book,
     highlight,
+    mailAccount,
+    mailMark,
     pageLayout,
     settings,
   ];

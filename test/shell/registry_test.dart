@@ -18,7 +18,7 @@ void main() {
       containsAll([
         'today', 'calendar', 'schedule', 'planner', 'cards', 'review', 'log', //
         'topics', 'diary', 'habits', 'gym', 'life', 'history', 'settings',
-        'stats', 'exam', 'map', 'plan', 'reader',
+        'stats', 'exam', 'map', 'plan', 'reader', 'mail',
       ]),
     );
     for (final page in pages) {

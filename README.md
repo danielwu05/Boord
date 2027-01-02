@@ -115,6 +115,11 @@ data from there afterwards. Use an emulator.
 
 ## Known limits
 
+- **Mail:** only the inbox, and nothing can be sent yet. New mail is noticed
+  while borrd is open. Accounts of Outlook.com and many of Microsoft 365 need
+  Microsoft's own sign-in, which borrd does not have yet; Gmail, iCloud and
+  Yahoo need an app password. Emails on the device are not encrypted and not
+  part of a backup. Dates are only found in emails in English or as numbers.
 - **Books:** their files are not synced, and are not part of a backup or an
   export. Books with copy protection and PDFs with a password cannot be opened.
   A highlight in an EPUB stays within one paragraph.

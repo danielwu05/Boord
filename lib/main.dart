@@ -10,6 +10,7 @@ import 'core/clock.dart';
 import 'data/providers.dart';
 import 'data/store.dart';
 import 'exit_binding.dart';
+import 'platform/mail_cache.dart';
 import 'shell/lock.dart';
 import 'start_error.dart';
 
@@ -38,12 +39,19 @@ Future<Widget> openApp({
     path = '${folder.path}${Platform.pathSeparator}borrd.db';
     folder.createSync(recursive: true);
     final store = Store.open(path, clock: clock);
+    final mail = MailCache.open(
+      '${folder.path}${Platform.pathSeparator}mail.db',
+    );
     if (WidgetsBinding.instance case final ExitBinding binding) {
-      binding.onExit = store.close;
+      binding.onExit = () {
+        mail.close();
+        store.close();
+      };
     }
     return ProviderScope(
       overrides: [
         storeProvider.overrideWithValue(store),
+        mailCacheProvider.overrideWithValue(mail),
         clockProvider.overrideWithValue(clock),
         lockedPages,
         ...overrides,
