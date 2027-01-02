@@ -160,7 +160,7 @@ final dayPlanProvider = Provider.autoDispose.family<DayPlan, Day>((ref, day) {
     ),
   );
   final today = ref.watch(todayProvider);
-  final (:queue, :waiting) = ref.watch(_queueProvider(day));
+  final (:queue, :waiting) = ref.watch(dayQueueProvider(day));
 
   final minutes = queue.minutes;
   var placed = const <PlacedReview>[];
@@ -221,7 +221,7 @@ final dayReviewsProvider = Provider.autoDispose.family<DayReviews, Day>((
   ref,
   day,
 ) {
-  final queue = ref.watch(_queueProvider(day)).queue;
+  final queue = ref.watch(dayQueueProvider(day)).queue;
   final cards = {for (final c in ref.watch(flashcardsProvider)) c.id: c};
   final topics = {for (final t in ref.watch(topicsProvider)) t.id: t};
   final counts = <Topic?, int>{};
@@ -274,7 +274,9 @@ List<PlannedBlock> _on(ScheduleBlock block, Day day) {
   return result;
 }
 
-final _queueProvider = Provider.autoDispose.family<DayQueue, Day>((ref, day) {
+/// What to review on a day: the queue for today, a forecast for later days, and
+/// nothing for past ones.
+final dayQueueProvider = Provider.autoDispose.family<DayQueue, Day>((ref, day) {
   final order = day.compareTo(ref.watch(todayProvider));
   if (order < 0 || !ref.watch(_startedProvider)) return noReviews;
   if (order > 0) return ref.watch(_forecastProvider).on(day);

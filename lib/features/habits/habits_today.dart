@@ -8,7 +8,7 @@ import '../../shell/nav.dart';
 import '../../shell/try_write.dart';
 import '../../ui/ui.dart';
 import 'habit_data.dart';
-import 'streak.dart';
+import '../../core/streak.dart';
 
 const _shown = 6;
 

@@ -12,6 +12,7 @@ import '../features/planner/planner_module.dart';
 import '../features/review/review_module.dart';
 import '../features/schedule/schedule_module.dart';
 import '../features/settings/settings_module.dart';
+import '../features/stats/stats_module.dart';
 import '../features/today/today_module.dart';
 import '../features/topics/topics_module.dart';
 import 'module.dart';
@@ -27,6 +28,7 @@ const registry = <FeatureModule>[
   ReviewModule(),
   LogModule(),
   TopicsModule(),
+  StatsModule(),
   DiaryModule(),
   HabitsModule(),
   GymModule(),
@@ -52,6 +54,7 @@ const todayOrder = [
   'gym',
   'todo',
   'quick',
+  'fcast',
 ];
 
 /// The modules in use. Tests can override it.

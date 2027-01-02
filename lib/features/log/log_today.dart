@@ -5,7 +5,7 @@ import '../../core/day.dart';
 import '../../data/providers.dart';
 import '../../shell/nav.dart';
 import '../../ui/ui.dart';
-import '../habits/streak.dart';
+import '../../core/streak.dart';
 
 /// The time studied today, and the days in a row with a session.
 class StudyToday extends ConsumerWidget {

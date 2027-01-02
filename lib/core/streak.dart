@@ -1,4 +1,4 @@
-import '../../core/day.dart';
+import 'day.dart';
 
 /// Ticked days in a row ending today, or ending yesterday while today is still
 /// open. Ticks after [today] are never reached.

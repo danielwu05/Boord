@@ -1,5 +1,5 @@
 import 'package:borrd/core/day.dart';
-import 'package:borrd/features/habits/streak.dart';
+import 'package:borrd/core/streak.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final today = Day(2027, 1, 2);

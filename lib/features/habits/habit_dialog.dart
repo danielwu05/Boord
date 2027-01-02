@@ -10,7 +10,7 @@ import '../../shell/try_write.dart';
 import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'habit_data.dart';
-import 'streak.dart';
+import '../../core/streak.dart';
 
 /// Adds a habit, or changes or deletes [habit].
 Future<void> openHabitDialog(BuildContext context, [Habit? habit]) async {

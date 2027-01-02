@@ -1,6 +1,7 @@
 /// borrd's own components. Screens are built only from these.
 library;
 
+export 'bars.dart';
 export 'big_number.dart';
 export 'block.dart';
 export 'btn.dart';

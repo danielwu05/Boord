@@ -903,7 +903,10 @@ void main() {
 
   group('fits everywhere', () {
     void fill(TestData data, {bool reviews = true}) {
-      final tags = [for (var i = 0; i < 2; i++) data.tag('The longest tag that the app will take $i')];
+      final tags = [
+        for (var i = 0; i < 2; i++)
+          data.tag('The longest tag that the app will take $i'),
+      ];
       for (var i = 0; i < 4; i++) {
         data.event(
           _long,

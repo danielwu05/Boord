@@ -13,7 +13,7 @@ import '../../theme/borrd_theme.dart';
 import '../../ui/ui.dart';
 import 'habit_data.dart';
 import 'habit_dialog.dart';
-import 'streak.dart';
+import '../../core/streak.dart';
 
 const _cell = 36.0;
 

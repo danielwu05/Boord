@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A Stats page: what you remembered, study time, reviews per day, the reviews
+  that are coming, how your confidence matches your results, recall by topic
+  and your best time to study. The coming reviews can be a block on Today.
 - The calendar and the schedule work by tags alone. The fixed types (class,
   study, personal, review) are gone, and there are no tags until you make them.
   Events and weekly blocks take the colour of their first tag.
