@@ -1,0 +1,174 @@
+# Publishes the version in pubspec.yaml as a GitHub release. Started by hand:
+# Actions > Release > Run workflow.
+#
+# The Android app needs the release key as secrets of the repository:
+#   ANDROID_KEY           the .jks file: base64 -w0 borrd-release.jks
+#   ANDROID_KEY_PASSWORD  its password
+# Without them the release has no Android file. Running this again once they are
+# there adds it.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: release
+
+env:
+  FLUTTER_VERSION: 3.47.9
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Read the version
+        id: version
+        run: |
+          version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo '::error::Releases come from main.'; exit 1; }
+          grep -qxF "## $version" CHANGELOG.md || { echo "::error::CHANGELOG.md does not describe $version."; exit 1; }
+          # A file that is added later must come from the same code.
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null &&
+            ! git diff --quiet "v$version" HEAD -- lib assets android pubspec.yaml pubspec.lock; then
+            echo "::error::$version is out already, and the app has changed since. Raise the version."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: check
+    uses: ./.github/workflows/windows.yml
+
+  linux:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      NAME: borrd-${{ needs.check.outputs.version }}-linux-x64
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get Flutter
+        run: |
+          git clone --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build linux --release
+      - name: Pack it
+        run: |
+          mkdir -p "dist/$NAME" out
+          cp -r build/linux/x64/release/bundle "dist/$NAME/app"
+          cp linux/package/install.sh linux/package/borrd.png "dist/$NAME/"
+          tar -C dist -czf "out/$NAME.tar.gz" "$NAME"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.NAME }}
+          path: out
+          if-no-files-found: error
+
+  android:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Look for the key
+        id: key
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo 'there=yes' >> "$GITHUB_OUTPUT"
+          else
+            echo '::warning::There is no ANDROID_KEY, so this release gets no Android file.'
+          fi
+      - uses: actions/checkout@v7
+        if: steps.key.outputs.there
+      - name: Get Flutter
+        if: steps.key.outputs.there
+        run: |
+          git clone --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build and sign
+        if: steps.key.outputs.there
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          trap 'rm -f "$RUNNER_TEMP/key.jks" android/key.properties' EXIT
+          printf %s "$KEY" | base64 -d > "$RUNNER_TEMP/key.jks"
+          # A properties file takes a backslash as an escape.
+          password=${KEY_PASSWORD//\\/\\\\}
+          printf '%s\n' "storeFile=$RUNNER_TEMP/key.jks" "storePassword=$password" \
+            keyAlias=borrd "keyPassword=$password" > android/key.properties
+          flutter pub get --enforce-lockfile
+          flutter build apk --release
+          mkdir out
+          cp build/app/outputs/flutter-apk/app-release.apk "out/borrd-$VERSION.apk"
+      - name: Make sure that phones take it as an update
+        if: steps.key.outputs.there
+        run: |
+          signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          # The certificate of every release since 1.0.0.
+          "$signer" verify --print-certs out/*.apk |
+            grep -q 3c0c0e3211391b2c38ba0aa72f061abcf81073437baad3b62c729c67cee60e09 ||
+            { echo '::error::This is not the key of the earlier releases.'; exit 1; }
+      - uses: actions/upload-artifact@v7
+        if: steps.key.outputs.there
+        with:
+          name: borrd-${{ needs.check.outputs.version }}-android
+          path: out
+          if-no-files-found: error
+
+  publish:
+    needs: [check, windows, linux, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: borrd-*
+          path: files
+          merge-multiple: true
+      - name: Publish
+        run: |
+          tag="v$VERSION"
+          apk="files/borrd-$VERSION.apk"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            # Only adds what was missing. Files that are out never change.
+            [ -f "$apk" ] || { echo "::error::$tag is out, and there is nothing to add."; exit 1; }
+            gh release upload "$tag" "$apk"
+            exit
+          fi
+          [ -f "files/borrd-$VERSION-linux-x64.tar.gz" ]
+          [ -f "files/borrd-$VERSION-windows-x64-setup.exe" ]
+          {
+            awk -v h="## $VERSION" '$0 == h { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md
+            echo '## Which file'
+            echo
+            if [ -f "$apk" ]; then
+              echo "- **Android 7 or newer:** \`borrd-$VERSION.apk\`"
+            else
+              echo '- **Android:** the file for this version follows.'
+            fi
+            echo "- **Windows 10 or newer (x64):** \`borrd-$VERSION-windows-x64-setup.exe\`. Windows may warn that it does not know the maker, because borrd is not signed for Windows."
+            echo "- **Linux (x64, glibc 2.38 or newer):** \`borrd-$VERSION-linux-x64.tar.gz\`. Unpack it and run \`./install.sh\`."
+          } > notes.md
+          # All files are there before anybody sees the release.
+          gh release create "$tag" files/* --target "$GITHUB_SHA" --title "borrd $VERSION" --notes-file notes.md --draft
+          gh release edit "$tag" --draft=false --latest

@@ -78,7 +78,11 @@ Flutter only builds Windows apps on Windows, so GitHub does that after each push
 to `main`: see `.github/workflows/windows.yml`. Take the file for the release
 from the artifacts of that run, under Actions.
 
-Publish the files as a GitHub release with the tag `v<version>`. Keep their
+Or let GitHub do all of it: once the version is on `main`, open Actions, Release,
+Run workflow. `.github/workflows/release.yml` says which secrets the Android file
+needs; without them it is left out, and added by a later run.
+
+By hand, publish the files as a GitHub release with the tag `v<version>`. Keep their
 names: installed apps look for the latest release and download the file with the
 name for their system. The text of the release is what they show as "What's new".
 Add all files before publishing it.
